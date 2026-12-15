@@ -1138,7 +1138,7 @@ def test_huge_int_manifest_json_returns_exit_2_json_error(tmp_path: Path) -> Non
 
 def test_deeply_nested_manifest_json_returns_exit_2_json_error(tmp_path: Path) -> None:
     repo = _make_aquarium_fixture(tmp_path)
-    depth = 100_000
+    depth = 1_000_000
     (repo / "plugins/aquarium/.claude-plugin/plugin.json").write_text(
         '{"name": "aquarium", "version": "0.1.23", "deep": '
         + ("[" * depth)

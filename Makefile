@@ -48,14 +48,13 @@ test-prepare: test-requirements
 	$(RUN_PREPARED) git --no-pager diff --check
 
 test-unit: test-requirements
-	$(RUN_PREPARED) $(PYTHON) -m pytest tests/unit
+	$(RUN_PREPARED) $(PYTHON) -m pytest -p xdist -n auto --dist worksteal tests/unit
 
 test-int: test-requirements
-	$(RUN_PREPARED) $(PYTHON) -m pytest tests/test_aquarium_status_integration.py tests/test_inspect_docs.py tests/test_inspect_global_tools.py tests/test_inspect_testing.py tests/test_vm_profiles.py
-	$(RUN_PREPARED) $(PYTHON) -m unittest tests/test_inspect_tools.py tests/test_task_commit_gate.py tests/test_normalize_manifest.py
+	$(RUN_PREPARED) $(PYTHON) -m pytest -p xdist -n auto --dist worksteal --ignore=tests/unit --ignore=tests/e2e --ignore=tests/vm tests
 
 test-e2e: test-requirements
-	$(RUN_PREPARED) $(PYTHON) -m pytest tests/e2e
+	$(RUN_PREPARED) $(PYTHON) -m pytest -p xdist -n auto --dist worksteal tests/e2e
 
 test-podway-compat: test-requirements
 	PODWAY_BIN="$(PODWAY_BIN)" $(RUN_PREPARED) $(PYTHON) tests/verify_podway_compatibility.py

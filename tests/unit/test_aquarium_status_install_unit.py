@@ -352,8 +352,14 @@ def test_diagnose_reports_managed_content_damage_without_repairing_it(
     damage,
 ):
     if damage == "interpreter":
-        private_python = tmp_path / "installed-python"
+        private_venv = tmp_path / "private-venv"
+        (private_venv / "bin").mkdir(parents=True)
+        private_python = private_venv / "bin" / "installed-python"
         shutil.copy2(Path(sys.executable).resolve(), private_python)
+        (private_venv / "pyvenv.cfg").write_text(
+            f"home = {Path(sys.base_prefix) / 'bin'}\n",
+            encoding="utf-8",
+        )
         monkeypatch.setattr(
             runtime_install,
             "sys",
