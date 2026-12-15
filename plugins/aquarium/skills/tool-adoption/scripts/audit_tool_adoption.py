@@ -134,7 +134,6 @@ BASE_CONTRACTS_AND_SKILLS = (
 BASE_CANONICAL_AND_PUBLIC_DOCS = (
     "docs/specs/tool-integrations.md",
     "docs/specs/local-interfaces.md",
-    "docs/ops/integrated-tool-rollout.md",
     "plugins/aquarium/references/production-status.md",
     "AGENTS.md",
     "README.md",
@@ -294,9 +293,6 @@ TOOL_SPECIFIC_TOUCHPOINTS: dict[str, dict[str, tuple[str, ...]]] = {
             "plugins/aquarium/skills/dev-setup-bundle/references/manifest.md",
         ),
         "canonical_and_public_docs": (
-            "docs/specs/development-channel.md",
-            "docs/architecture/development-channel.md",
-            "docs/ops/development-channel.md",
             "docs/specs/capabilities.md",
             "docs/specs/workflow-contracts.md",
             "docs/specs/safety-and-evidence.md",
@@ -960,6 +956,22 @@ def scan_roadmap(repo_root: Path) -> dict[str, Any]:
     text = _read_text(roadmap_path, "docs/roadmap/README.md")
     epic_numbers = [int(match) for match in EPIC_ID_RE.findall(text)]
     task_numbers = [int(match) for match in TASK_ID_RE.findall(text)]
+
+    archive_dir = safe_repo_path(repo_root, "docs/roadmap/archive")
+    if archive_dir.is_dir():
+        for child in _iter_dir(archive_dir, "docs/roadmap/archive"):
+            if child.name.endswith(".md"):
+                rel = f"docs/roadmap/archive/{child.name}"
+                checked = safe_repo_path(repo_root, rel)
+                if checked.is_file():
+                    archive_text = _read_text(checked, rel)
+                    epic_numbers.extend(
+                        int(match) for match in EPIC_ID_RE.findall(archive_text)
+                    )
+                    task_numbers.extend(
+                        int(match) for match in TASK_ID_RE.findall(archive_text)
+                    )
+
     max_epic = max(epic_numbers) if epic_numbers else 0
     max_task = max(task_numbers) if task_numbers else 0
 
@@ -2048,6 +2060,7 @@ def check_stale_reference_scan(
         "CHANGELOG.md",
         "docs/architecture-decision-records/",
         "docs/roadmap/README.md (completed/cancelled sections)",
+        "docs/roadmap/archive/",
         "tests/vm/recipes/mulgae_adoption.py (schema tokens)",
     ]
     if not token_specs:
@@ -2064,8 +2077,10 @@ def check_stale_reference_scan(
     seen: set[str] = set()
     for category_paths in touchpoints.values():
         for rel in category_paths:
-            if rel == "CHANGELOG.md" or rel.startswith(
-                "docs/architecture-decision-records/"
+            if (
+                rel == "CHANGELOG.md"
+                or rel.startswith("docs/architecture-decision-records/")
+                or rel.startswith("docs/roadmap/archive/")
             ):
                 continue
             if rel not in seen:

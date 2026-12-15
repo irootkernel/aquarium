@@ -39,7 +39,6 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 - **`canonical_and_public_docs` (`BASE_CANONICAL_AND_PUBLIC_DOCS`):**
   - `docs/specs/tool-integrations.md`
   - `docs/specs/local-interfaces.md`
-  - `docs/ops/integrated-tool-rollout.md`
   - `plugins/aquarium/references/production-status.md`
   - `AGENTS.md`, `README.md`, `README.ko.md`, `PRIVACY.md`, `TERMS.md`, `TESTING.md`, `CHANGELOG.md` (`CHANGELOG.md` is excluded from `stale_reference_scan` to preserve historical notes)
 - **`tests_and_compat` (`BASE_TESTS_AND_COMPAT`):**
@@ -91,7 +90,7 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 - **Tool-specific touchpoints:**
   - `inspectors`: `plugins/aquarium/tools/aquarium-status/status_contract.py`, `plugins/aquarium/shared/adaptive_channel.py`.
   - `contracts_and_skills`: `plugins/aquarium/references/{epic-squad-collaboration,epic-squad-execution,epic-squad-native,workflow-roles}.md`, `plugins/aquarium/skills/epic-squad/SKILL.md`, `plugins/aquarium/skills/dev-setup-bundle/{SKILL.md,references/manifest.md}`.
-  - `canonical_and_public_docs`: `docs/{specs,architecture,ops}/development-channel.md`, `docs/specs/{capabilities,workflow-contracts,safety-and-evidence}.md`, `docs/ops/haepari-vm-verification.md`.
+  - `canonical_and_public_docs`: `docs/specs/{capabilities,workflow-contracts,safety-and-evidence}.md`, `docs/ops/haepari-vm-verification.md`.
   - `tests_and_compat`: `tests/unit/test_{vm_squad,vm_recipes,vm_host_bundle,adaptive_channel,adaptive_channel_v3}_unit.py`.
   - `vm_suites`: `tests/vm/{host_suites.json,README.md}`, `tests/vm/recipes/{sorage_adoption,squad_channel}.py`, `tests/vm/recipes/scenarios/{sorage-adoption,squad-channel}.md`.
 
@@ -154,6 +153,6 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 
 Account for these deterministic scope boundaries surfaced during `TASK-268` whenever evaluating `aquarium-tool-adoption-audit/v1` output:
 
-1. **Curated touchpoints vs repository-wide prose/comments:** `stale_reference_scan` scans only the selected tool's merged touchpoint list plus active (non-`Completed`, non-`Cancelled`) sections of `docs/roadmap/README.md`, intentionally excluding `CHANGELOG.md`, `docs/architecture-decision-records/`, completed/cancelled roadmap sections, and schema tokens inside `tests/vm/recipes/mulgae_adoption.py`. Whenever retiring an older tool version, run a repository-wide case-insensitive `rg` (or `git grep -i`) alongside `audit_tool_adoption.py --mode post-change --previous-version <old>` so stale version strings in unmapped docs, comments, or fixtures are caught and dispositioned.
+1. **Curated touchpoints vs repository-wide prose/comments:** `stale_reference_scan` scans only the selected tool's merged touchpoint list plus active (non-`Completed`, non-`Cancelled`) sections of `docs/roadmap/README.md`, intentionally excluding `CHANGELOG.md`, `docs/architecture-decision-records/`, completed/cancelled roadmap sections, `docs/roadmap/archive/`, and schema tokens inside `tests/vm/recipes/mulgae_adoption.py`. Whenever retiring an older tool version, run a repository-wide case-insensitive `rg` (or `git grep -i`) alongside `audit_tool_adoption.py --mode post-change --previous-version <old>` so stale version strings in unmapped docs, comments, or fixtures are caught and dispositioned.
 2. **Full schema IDs vs short suffix shorthands:** `schema_version_consistency` and `--previous-global-schema` / `--previous-local-schema` normalize and match full schema identifiers (`aquarium-dev-setup-inspection.vN` and `aquarium-dev-setup-global-inspection.vN`, plus active-member set membership in `tests/vm/recipes/mulgae_adoption.py`). Short suffix shorthands in prose (for example `.v13` or `.v29` written without the full prefix) are **not** matched automatically by the auditor; always run an explicit manual grep when executing a schema bump.
 3. **Advisory-only metrics & `"unknown"` AST symbols:** `trusted_skills_count_references` reports advisory location hints in `dev-setup-global/SKILL.md`, `host-companions.md`, and `hosts/claude/adapter.md` without failing on unrelated numbers; `skill_budgets.combined_plugin_description_chars` is a **partial advisory metric** toward ZCode's `20,000`-char `skills.metadataBudget` (because personal `~/.agents/skills/` and `~/.zcode/skills/` also count); and any relocated or dynamic AST constant is reported honestly as `"unknown"` and must be verified manually rather than ignored.

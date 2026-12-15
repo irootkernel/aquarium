@@ -669,8 +669,8 @@ outside the Channel or flat identity. Repeat can read intact pre-envelope
 
 Epic Squad applies the shared selector to explicitly profiled Herdr roles.
 Omitted profiles run natively. Keep the original transport through recovery.
-`Release Evaluator` and `Release Executor` remain valid shared descriptors.
-EPIC-045 TASK-198 consumes completed EPIC-049 (`TASK-231` / ADR-0012), EPIC-051, and EPIC-052 Canonical Outcomes directly using the same selector, nested Channel envelope, flat role identity, and original settlement and recovery contracts for Release Squad. Ordinary Release Handler roles remain native.
+`Release Evaluator` and `Release Executor` remain valid shared descriptors, and
+ordinary Release Handler roles remain native.
 
 ## Standalone role commands
 

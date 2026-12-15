@@ -11,4 +11,4 @@ This package change does not mutate installed declarations or host state. An old
 - Protective production resolution still rejects executables under `.aquarium-dev`.
 - One Haepari Job retains the saved spec/key, resource, lease and evidence identity through execution, reconnection, consumer cleanup, native collection/cleanup and receipt-verified export. Preparation is not acceptance.
 
-The source repository's development specification, retirement runbook and VM guide own implementation and host sequencing. Historical producer/controller contracts remain in Git and retained ADR/dossier history; they are not current setup instructions.
+This contract owns the shipped retirement rules, while the source repository's VM guide and Haepari VM operations runbook own active host-only packaging and managed VM verification. Historical development-channel specifications, retirement runbooks, and producer/controller contracts remain preserved in Git history (including pre-deletion `5601ebd2`) and retained ADR records; they are not current setup instructions.

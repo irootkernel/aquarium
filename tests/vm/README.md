@@ -8,7 +8,7 @@ original tool identities. Installed verification runs in the authorized UTM Job.
 
 The guest-side `make test-vm` target executes the fixed cases through
 [run_acceptance.py](run_acceptance.py) for
-[EPIC-024](../../docs/roadmap/README.md#epic-024-restore-native-agent-workflows-and-add-manual-vm-release-acceptance).
+[EPIC-024](../../docs/roadmap/archive/README.md#epic-024-restore-native-agent-workflows-and-add-manual-vm-release-acceptance).
 A passing result requires the recorded upgrade and startup observations.
 
 ## EPIC-033 combination suite (retired in `TASK-251`)
@@ -77,9 +77,9 @@ measurement consumer; original collector failures remain preserved.
 The owned clean-install home was removed after its consumers settled; the target
 combination, protected preexisting history and declared custody were retained.
 Task/Epic acceptance, host detachment, release readiness and qualification of
-changed TASK-101 bytes remain separate. The [operations handoff](../../docs/ops/haepari-vm-verification.md#task-101-transition-and-reduction-handoff)
-owns the supported next steps; the [roadmap](../../docs/roadmap/README.md) owns
-Task and Epic lifecycle state.
+changed TASK-101 bytes remain separate. The [operations guide](../../docs/ops/haepari-vm-verification.md)
+owns active Haepari VM procedures, and the [archived EPIC-033 record](../../docs/roadmap/archive/README.md#epic-033-qualify-the-combined-environment-and-retire-the-development-channel)
+retains completed retirement history.
 
 ## TASK-102 current qualification
 
@@ -233,7 +233,7 @@ Haepari is not required.
 | --- | --- |
 | Executable gate and test contract | [Makefile](../../Makefile), [TESTING.md](../../TESTING.md#manual-vm-release-acceptance) |
 | Scenario steps and criteria | [Release acceptance](release-acceptance.md) |
-| Implementation scope and task acceptance | [Canonical scope and outcomes](../../docs/roadmap/README.md#epic-024-restore-native-agent-workflows-and-add-manual-vm-release-acceptance) |
+| Implementation scope and task acceptance | [Canonical scope and outcomes](../../docs/roadmap/archive/README.md#epic-024-restore-native-agent-workflows-and-add-manual-vm-release-acceptance) |
 | Release and installation authority | [release-policy.md](../../docs/ops/release-policy.md), installed release-handler |
 
 ## Manual preparation and execution

@@ -1654,3 +1654,41 @@ def test_r6_touchpoints_matrix_and_stale_reference_regressions(tmp_path: Path) -
         "plugins/aquarium/assets/podway/procedures/aquarium-goal-default-v3.yaml",
         "plugins/aquarium/assets/adaptive/reusable/technical-review-v3.fragment.json",
     }.issubset(mulgae_stale)
+
+
+def test_fixture_roadmap_archive_monotonic_ids_and_stale_exclusion(
+    tmp_path: Path,
+) -> None:
+    repo = _make_aquarium_fixture(tmp_path)
+    _write_text(
+        repo / "docs/roadmap/README.md",
+        "# Roadmap\n\n## EPIC-045: Active\n\n**Status:** `Planned`\n\n| TASK-210 | Keep | Active | Planned | — |\n",
+    )
+    _write_text(
+        repo / "docs/roadmap/archive/README.md",
+        "# Roadmap Archive\n\n## EPIC-058: Archived\n\n**Status:** `Completed`\n\n| TASK-281 | Old Podway v0.2.19 | Done | Completed | — |\n",
+    )
+    _git(repo, "add", "docs/roadmap/README.md", "docs/roadmap/archive/README.md")
+    _git(repo, "commit", "-qm", "add archived roadmap ids")
+
+    result = _run_auditor(
+        "--repository",
+        str(repo),
+        "--tool",
+        "podway",
+        "--mode",
+        "post-change",
+        "--previous-version",
+        "0.2.19",
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    report = json.loads(result.stdout)
+    assert report["roadmap"]["max_epic_number"] == 58
+    assert report["roadmap"]["next_epic_id"] == "EPIC-059"
+    assert report["roadmap"]["max_task_number"] == 281
+    assert report["roadmap"]["next_task_id"] == "TASK-282"
+    stale = report["checks"]["stale_reference_scan"]
+    assert "docs/roadmap/archive/" in stale["excluded_paths"]
+    assert all(
+        item["path"] != "docs/roadmap/archive/README.md" for item in stale["matches"]
+    )

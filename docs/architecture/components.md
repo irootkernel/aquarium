@@ -1,12 +1,5 @@
 # Components
 
-Repository setup exposes static project toolchain facts through its
-`project_toolchains` inspector result. The helper separates mise declarations,
-native support constraints and neutral PATH observations. The
-[toolchain contract](../../plugins/aquarium/references/project-toolchains.md)
-owns adoption and runtime selection; the existing status recorder owns the new
-`mise` scope without an additional state store.
-
 Aquarium is a declarative orchestration plugin. Most product behavior is expressed in skill instructions and shared Markdown contracts; small local programs inspect structure, normalize inputs, or enforce narrow gates.
 
 ## Package Map
@@ -34,7 +27,7 @@ The skill entrypoints form four kinds of component:
 - Coordinators own a complete lifecycle, such as `task-handler`, `epic-handler`, `release-handler`, and the three design entrypoints.
 - Leaf skills own bounded task phases such as planning, implementation, verification, review, closeout, and commit preparation.
 - Auditors produce read-only findings or readiness decisions, including `epic-validator`, `mulgae-review`, `herdr-review`, and `release-qa`. `subagent-review` uses three fresh base reviewers in the Coordinator harness plus a UI/UX specialist when applicable for a selected exact target and owns no Dolgorae, Mulgae, or Herdr runtime.
-- Setup skills inspect and optionally configure tools, documentation, and tests while preserving separate proposal and apply approvals. `setup` coordinates the three areas for one repository; detailed behavior remains in the standalone children and development-only bundles retain explicit manifests.
+- Setup skills inspect and optionally configure tools, documentation, and tests while preserving separate proposal and apply approvals. `setup` coordinates the three areas for one repository; detailed behavior remains in the standalone children and development-only bundles retain explicit manifests. Repository setup also exposes static project toolchain facts through its `project_toolchains` inspector result (separating `mise` declarations, native support constraints, and neutral `PATH` observations under [project-toolchains.md](../../plugins/aquarium/references/project-toolchains.md), using the existing status recorder for the `mise` scope without an additional state store).
 
 `task-commit` permits implicit workflow invocation. `herdr-review` defaults to `staged` on explicit standalone invocations naming a reviewer (remaining strictly report-only and no-stage), while implicit natural-language selection still requires both an explicit review target and an explicit reviewer. `herdr-review-repeat` permits implicit follow-up selection after an admitted standalone `herdr-review` when the user asks to apply valid feedback and reach consensus with the reviewer or negotiate a read-only consensus plan. `dev-setup` may be selected from an explicit natural-language repository setup request, including Sorage Project registration or binding, and stays within the requested component scope. `version` may be selected for a natural-language request to check Aquarium and tool versions. All other entrypoints require their skill name or an authorized parent-workflow handoff.
 
@@ -62,7 +55,6 @@ their own role and execution contracts.
 | Epic Handler | The [entrypoint](../../plugins/aquarium/skills/epic-handler/SKILL.md), [Epic orchestration](../../plugins/aquarium/references/epic-orchestration.md), and [four-host runtime adapter](../../plugins/aquarium/references/host-runtime-adapter.md) own Goal and Validation handoffs, single-host native delegation (AGY Invoke-First default plus Master-authorized selective `swarm` live-catalog pinning recorded as runtime `settings` `applied.model` / `observed.model` provenance with `adaptive_roles.py` and `adaptive_squad.py` unchanged), optional `supervision_hints`, selected review, integration and closeout. On the packaged native path, a Task Evaluator judges Task scope independently of the Epic Evaluator. A Support Operator handles optional factual work. Explicit `CLI + model` role profiles are refused and redirected to Epic Squad. | Retained native or formal sources keep their original bindings and receipts. Retained and explicitly opted-out Handler execution uses one logical Epic Evaluator for Task and Epic duties. Independent cold validation stays with [Epic Validator](../../plugins/aquarium/skills/epic-validator/SKILL.md) and its [Validation contract](../../plugins/aquarium/references/validation-orchestration.md). |
 | Epic Squad | The [Squad instruction boundary](#squad-instruction-boundary) identifies role coordination (`role instructions` in `epic-squad-native.md`, with native omitted-role delegation and AGY profile-omitted same-model selective `swarm` routed through [host-runtime-adapter.md](../../plugins/aquarium/references/host-runtime-adapter.md), and explicit `CLI + model` profiles routed fail-closed via Herdr + Sorage Channel), optional `supervision_hints`, and exact-composition consumers (`execution contract` in `epic-squad-execution.md`). | The [execution contract](../../plugins/aquarium/references/epic-squad-execution.md#select-an-exact-definition-before-work) distinguishes optional package templates from admitted bundles. Its [ordinary opt-out and design-return contract](../../plugins/aquarium/references/epic-squad-execution.md#design-continuation-and-explicit-opt-out) preserves the original owner and authority. |
 | Release Handler | The [entrypoint](../../plugins/aquarium/skills/release-handler/SKILL.md) uses ordinary v3 with `procedure: null`. The [Release orchestration contract](../../plugins/aquarium/skills/release-handler/references/release-orchestration.md#four-assessment-boundaries) owns the four assessment boundaries. | In-flight releases finish under their installed entrypoint and original contracts. Retarget-only and next-cycle-only actions use the handler's bounded routes. |
-| Release Squad | The current package has no Release Squad entrypoint or binding, while [host-runtime-adapter.md](../../plugins/aquarium/references/host-runtime-adapter.md) already defines `EPIC-045`-ready Release `EX`/`EV`/`SO` role slots. The Release policy and Squad collaboration references each govern their existing callers. | Release Handler remains the owner of its existing runs. |
 
 ### Capability and reference consumers
 
@@ -96,7 +88,6 @@ admission. These links carry only the obligations of the calling path.
 | [Agent orchestration specification](../specs/agent-orchestration.md) | Documents the Release assessment and recovery references, the Squad native, collaboration and exact-composition references, and an earlier Epic Goal candidate's orchestration reference. | The source contracts govern current use. The earlier Goal record keeps its original evidence scope. |
 | [Capability catalog](../specs/capabilities.md#task-and-epic-delivery) | The Squad delivery entry links to the exact-composition contract for Goal, Validation, recovery and commit. The skill also loads the corresponding runtime contract for a due Action. | The Squad execution contract and the admitted bundle or ordinary opt-out route still govern actual handoffs. |
 | [Testing and releasing guide](../implementation-tips/testing-and-releasing.md#release-modes) | Links to Release orchestration and preparation for release modes, original readiness evidence and check order. This is maintainer guidance. | The installed Handler and original policy, QA and observation records govern retained releases. |
-| [Deferred feedback DF-004](../deferred-feedback/README.md#df-004-reconcile-descriptive-goal-version-guidance) | Cites Epic Handler, the Goal node contract and Epic orchestration for the separate descriptive-version issue. | DF-004 owns that issue and keeps its source citations, including those for retained Goal versions. |
 | [Installed Squad Channel scenario](../../tests/vm/recipes/scenarios/squad-channel.md) | The scenario points to the installed collaboration contract for role expectations (consolidating the retired `epic-squad` suite), distinct from the capability catalog's exact-composition link. | The recipe and its case inventory retain original EPIC-027/028 provenance and per-case limits. Installed or ordinary opt-out behavior still belongs to its original invocation owner. |
 
 Specification and historical links describe the applicable owners. A scenario
@@ -112,15 +103,7 @@ invoked entrypoint, approved route and, where applicable, exact retained binding
 | [Refactor](../../plugins/aquarium/skills/refactor/SKILL.md) | The existing design contract governs scoped refactor design, approvals, retained work and explicit opt-out. |
 | [War Room](../../plugins/aquarium/skills/war-room/SKILL.md) | The existing diagnosis contract governs investigation, original evidence and consented recovery, with its own ordinary opt-out. |
 
-The [roadmap](../roadmap/README.md#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows)
-reserves redesign of these six workflows. The [public overview](../../README.md)
-and its [Korean translation](../../README.ko.md) describe the entrypoints and
-their verification limits. The [documentation index](../README.md),
-[workflow specifications](../specs/workflow-contracts.md),
-[runtime architecture](workflow-runtime.md) and [maintenance guidance](../implementation-tips/changing-skills.md)
-link to the contracts for those paths. The [verification records](../../tests/vm/README.md)
-and completed roadmap outcomes retain the observations and limits for each
-candidate. Preserve those links when updating a caller's references.
+The [public overview](../../README.md) and its [Korean translation](../../README.ko.md) describe these entrypoints and their verification limits. The [documentation index](../README.md), [workflow specifications](../specs/workflow-contracts.md), [runtime architecture](workflow-runtime.md), and [maintenance guidance](../implementation-tips/changing-skills.md) link to the contracts for those paths. The [verification records](../../tests/vm/README.md) and archived roadmap outcomes retain the observations and limits for each candidate. Preserve those links when updating a caller's references.
 
 ## Squad instruction boundary
 

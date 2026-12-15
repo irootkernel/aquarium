@@ -1,6 +1,18 @@
 # Deferred Feedback
 
-This index owns small actionable findings intentionally postponed from current work. It is not a second roadmap, completion history, or runtime evidence store.
+This index owns **TO-BE** small actionable findings intentionally postponed from current work. It is not a second roadmap, completion history, or runtime evidence store.
+
+## Active Findings
+
+| ID | Summary | Owner |
+| --- | --- | --- |
+| [DF-002](#df-002-replace-the-forgeable-commit-gate-authorization-marker) | Replace the forgeable commit-gate authorization marker | `task-commit` and hook contract |
+| [DF-003](#df-003-tear-down-in-flight-native-observation-children-on-wrapper-signals) | Tear down in-flight native observation children on wrapper signals | `tests/vm/host_wrapper.py` |
+| [DF-005](#df-005-reconcile-the-parent-epic-lifecycle-at-handler-work-start) | Reconcile the parent Epic lifecycle at Handler work start | `epic-handler` lifecycle guidance |
+| [DF-006](#df-006-review-squad-composition-boundaries-before-external-role-extension) | Review Squad composition boundaries before major extension | `adaptive_squad.py` composition/commit |
+| [DF-008](#df-008-investigate-terminal-observer-teardown-eperm-on-macos) | Investigate terminal observer teardown EPERM on macOS | `tests/vm/host_wrapper.py` |
+| [DF-009](#df-009-bound-prepared-runner-preflight-before-unattended-use) | Bound prepared-runner preflight before unattended use | `run_prepared.py` and test profiles |
+| [DF-010](#df-010-reconcile-full-gate-timing-before-unattended-release-checks) | Reconcile full-gate timing before unattended release checks | `Makefile`, `TESTING.md`, `.gaori/tester.yaml` |
 
 ## DF-002: Replace the forgeable commit-gate authorization marker
 
@@ -16,14 +28,6 @@ This index owns small actionable findings intentionally postponed from current w
 - Reason for deferral: the children are read-only and self-ending, change no state, and do not affect results or reconnect.
 - Re-entry condition: resolve before the wrapper is used unattended in automation that sends signals, by extending the observer's bounded teardown to those children.
 
-## DF-004: Reconcile descriptive Goal-version guidance
-
-- Actionable issue: descriptive Goal-version labels disagree. Epic Handler and Procedure node contracts name version 35, while Epic orchestration names version 37.
-- Sources: [Epic Handler](../../plugins/aquarium/skills/epic-handler/SKILL.md), [Procedure node contracts](../../plugins/aquarium/references/procedure-node-contracts.md#goal-procedure), and [Epic orchestration](../../plugins/aquarium/references/epic-orchestration.md#ordinary-execution-and-handler-roles).
-- Owner: workflow documentation for Epic Handler, Procedure node contracts and Epic orchestration.
-- Reason for deferral: the descriptive drift predates TASK-148 and is independent of its collaboration instructions and display-role changes; no current TASK-148 runtime behavior defect is established by this wording mismatch.
-- Re-entry condition: at the next maintenance of Goal-version guidance, reconcile the descriptions against current canonical Procedure sources while preserving admitted historical definitions, source identities and snapshots.
-
 ## DF-005: Reconcile the parent Epic lifecycle at Handler work start
 
 - Actionable issue: a Handler fixture completed both member Tasks while its parent Epic remained in the target roadmap's not-started state. The parent record update was omitted, and both the reviewed base and candidate Handler instructions lack an explicit Epic-start reconciliation step.
@@ -35,10 +39,10 @@ This index owns small actionable findings intentionally postponed from current w
 ## DF-006: Review Squad composition boundaries before external-role extension
 
 - Actionable issue: the composition and commit-handoff consumers in [adaptive_squad.py](../../plugins/aquarium/shared/adaptive_squad.py) combine evidence applicability, finding classification, acceptance and commit eligibility. Extending these consumers can make their contract boundaries harder to audit.
-- Owner: Squad composition/commit maintenance before EPIC-028 TASK-154 and TASK-155 extend those concerns.
+- Owner: Squad composition/commit maintenance in `plugins/aquarium/shared/adaptive_squad.py`.
 - Source: EPIC-027 whole-Epic review 1, F-7 (code review CODE-2).
 - Reason for deferral: this is an independent maintainability improvement, with no additional current behavior defect established. The current unresolved-finding defect was repaired separately; broad decomposition is unnecessary for that correction.
-- Re-entry condition: before TASK-154 or TASK-155 changes composition or commit eligibility, evaluate small extractions by concern and verify preserved contracts with the existing affected suite. The finding imposes no line-count limit, mandatory large refactor or new framework.
+- Re-entry condition: before the next major extension to `adaptive_squad.py` composition or commit-eligibility logic, evaluate small extractions by concern and verify preserved contracts with the existing affected suite. The finding imposes no line-count limit, mandatory large refactor or new framework.
 
 ## DF-008: Investigate terminal observer teardown EPERM on macOS
 

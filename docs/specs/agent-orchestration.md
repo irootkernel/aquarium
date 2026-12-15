@@ -34,11 +34,11 @@ Completion reads original Git/hosting evidence and settled highlights separately
 from validation. Recovery settles modifying effects and the original Job before
 replacement; actual grants and failed commit-first history stops remain. Existing
 v3 reports carry original evidence and the accepted Haepari handoff without a new schema,
-commit-leaf input or Podway release session. TASK-175/176 retain integrated
-scenarios and installed Codex observations. The [roadmap](../roadmap/README.md#epic-031-adopt-coordinator-evaluator-and-executor-roles-in-release-workflows)
-owns delivery state. Source integration establishes no installed result.
+commit-leaf input or Podway release session. Historical installed scenarios and
+initial Codex observations from [EPIC-031](../roadmap/archive/README.md#epic-031-adopt-coordinator-evaluator-and-executor-roles-in-release-workflows)
+are preserved in [`tests/vm/README.md`](../../tests/vm/README.md#epic-031-verification-and-directed-closeout). Source integration establishes no installed result.
 
-[EPIC-024](../roadmap/README.md#epic-024-restore-native-agent-workflows-and-add-manual-vm-release-acceptance)
+[EPIC-024](../roadmap/archive/README.md#epic-024-restore-native-agent-workflows-and-add-manual-vm-release-acceptance)
 established the preceding ordinary v2 contract. Its original role names and
 document identifiers remain in the
 [retained v2 contract](../../plugins/aquarium/references/ordinary-agent-orchestration-v2.md).
@@ -109,207 +109,26 @@ original interpretation.
 Current Handler, Squad, Release Handler and Validator entrypoints follow their
 existing role and execution contracts. A
 [shared workflow role reference](../../plugins/aquarium/references/workflow-roles.md)
-is available. [TASK-220](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution)
-delivers the packaged Handler path. The
+is available. The packaged Handler path ([EPIC-043](../roadmap/archive/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution))
+runs single-host native delegation with independent Task/Epic Evaluators and
+optional Support Operators without Sorage Channels or Squad panels. The
 [packaged Squad path](../../plugins/aquarium/references/epic-squad-execution.md)
-uses scoped panels, exact composition and invocation Channel delivery for
-due Herdr roles. The roadmap tracks Release adoption under [TASK-212/TASK-198](../roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad).
+separately uses scoped panels, exact composition, and invocation Channel
+delivery for due Herdr roles.
 
-## Formal v1 delivery contract
+## Retained formal v1 compatibility
 
-The formal v1 contract applies to retained formal sources, installed handlers
-that have not received an authorized update, and their admitted sessions. The remaining sections also preserve
-EPIC-021 qualification outcomes, historical records and admitted snapshots,
-including their original v1 meanings, source identities and digest domains.
-They do not add prerequisites to the ordinary v3 contract.
-
-`TASK-110` defines the shared Orchestrator, Judge, and Workers contract for
-`EPIC-021`. `TASK-111` through `TASK-116` implement the candidate native mappings,
-handlers, Procedures, and recovery boundaries. `TASK-117` owns bounded combined
-workflow qualification, including functional verification delegated by Master
-to the coordinating agent for this Epic. Installed skills and
-admitted Procedure snapshots retain their released contracts. Candidate source
-does not establish distribution or activation.
-
-Native qualification is bound to its original operative role snapshot and
-assignment. Changed frozen dependencies require a new Procedure candidate and
-fresh applicable native acknowledgement; earlier bounded results cannot qualify
-those changed bytes. Exact candidate installation and upgrade in the dedicated
-UTM VM remain a separate pre-release gate. Qualification evidence must resolve
-current applicability before a required placement runs.
-
-The exact owner is the
-[formal v1 orchestration contract](../../plugins/aquarium/references/formal-agent-orchestration-v1.md).
-It defines role ownership and logical Judge lifetimes, original-criterion
-assessment, applicability, all five Procedure evaluation boundaries, native
-acknowledgement responsibilities, recovery, and retained technical-review and
-approval constraints. Its versioned document interfaces are
-`aquarium.worker-handoff/v1`, `aquarium.judge-assessment/v1`, and
-`aquarium.orchestration-checkpoint/v1`; they are assessment documents, not native
-wire schemas or evidence that an adapter exists.
-
-The [roadmap](../roadmap/README.md#epic-021-adopt-supervised-agent-orchestration)
-owns delivery status, dependencies, and accepted canonical outcomes. Git history
-retains the settled execution and acceptance dossier. `TASK-111` qualifies Codex
-and Claude native mappings. `TASK-112` through `TASK-116` apply and align the handlers,
-Procedures, and compatibility contract; `TASK-117` qualifies the combined
-candidate and its task-specific delegated functional outcomes.
-
-## TASK-111 candidate instructions
-
-[Goal Judge](../../plugins/aquarium/skills/goal-evaluator/SKILL.md) supplies report-only
-assessment instructions; [Worker guidance](../../plugins/aquarium/references/executor-guidance.md)
-supplies bounded assignments and handoffs. The
-[native mapping profiles](../../plugins/aquarium/references/native-agent-mappings.md)
-identify the Codex and Claude public fields, acknowledgement obligations, and
-rejection paths. Bounded native assignments and serialized feedback on both
-hosts have exercised Podway acceptance, separate Action completion, and retained
-settlement. Current candidate scenarios cover Worker and Judge Actions for Task
-planning, Goal work, Validation audit, Design context, and War-room baseline,
-followed by the Primary's phase Decisions. Original unmet and unverified global
-criteria remain intact. Phase passage does not establish full handler execution
-or final Goal achievement. The coordinating agent checked these multi-step
-behaviors under Master's task-specific functional-verification delegation.
-That result does not supply Master's final Epic acceptance. Required delegation
-still needs an applicable qualified integration and admitted Procedure; installed
-released snapshots retain their existing behavior.
-
-The mapping profiles also own the caller's
-[local assignment helper](../../plugins/aquarium/skills/goal-evaluator/scripts/prepare_assignment.py).
-It preserves role, declared dependencies and full selected file evidence as exact
-bytes and prepares local digests. It does not dispatch an agent or prove native
-acceptance. Executable tests cover this preparation behavior separately from the
-combined host/workflow and skill qualification.
-
-The [native delivery mapper](../../plugins/aquarium/skills/goal-evaluator/scripts/map_native_delivery.py)
-correlates supplied public Codex thread records, journaled Codex initial spawns
-and serialized feedback, or synchronous Claude Agent records and same-agent
-SendMessage feedback with exact inputs and complete results. It produces
-separate task and result digests and
-reconciliation references. The binders establish acknowledged applicable
-configuration; the collector and Primary establish authenticity, acceptance,
-lifetime accounting, settlement and current Podway context. Supplied records and
-isolated tests alone cannot establish those facts.
-
-The [dispatch renderer](../../plugins/aquarium/skills/goal-evaluator/scripts/render_dispatch.py)
-preserves role/dependency UTF-8 text as operative instructions and includes the
-full node and selected evidence. The
-[prepared-delivery binder](../../plugins/aquarium/skills/goal-evaluator/scripts/bind_prepared_delivery.py)
-reruns rendering and native correlation to bind the complete role snapshot and
-acknowledged fork/model/effort configuration to the native task and full result.
-These components leave Primary acceptance, lifetime accounting, settlement,
-current Podway context and durable host qualification to the integration.
-
-The [Claude prepared-delivery binder](../../plugins/aquarium/skills/goal-evaluator/scripts/bind_claude_delivery.py)
-binds the exact operative role snapshot and echoed prompt to acknowledged
-synchronous Agent controls, the native resolved model and complete structured
-result. Serialized feedback keeps a separate complete public child result
-domain and per-run provenance. Actual isolated Claude delivery and feedback have
-exercised acceptance and retained settlement; synthetic checks cover correlation
-and rejection separately.
-
-The [Codex record producer](../../plugins/aquarium/skills/goal-evaluator/scripts/read_codex_thread.py)
-captures full native thread records through an explicitly selected existing Unix
-WebSocket endpoint. It initializes a read client and hydrates history without
-creating a Primary or changing configuration. The collector retains its
-request/response provenance separately from mapping and acceptance. Both hosts
-have recovered identical public histories after actual result-read response
-withholding without redispatch. TASK-116 also exercised physical withholding
-of a successful Claude SendMessage ACK at the SDK-facing transport boundary,
-recovering the same assignment without redispatch. Initial Agent ACK loss,
-inner-model ACK loss and Codex dispatch-response loss remain unqualified.
-Affected placement activation retains its native recovery requirements.
-
-## TASK-112 Task candidate
-
-TASK-112 delivered Task Procedure version `30` under the [formal v1 contract](../../plugins/aquarium/references/formal-agent-orchestration-v1.md), with Worker candidate Actions, retained Judge reports and Primary semantic Decisions to planning, implementation, refinement, verification, documentation, admitted review evidence and final normal/stopped Task outcomes. Technical route admission, ordinals, provenance, findings, backend checks, Low settlement, correction authority, actual approval and separate commit grants retain their own gates.
-
-The candidate declares complete role snapshot bindings and rejects Worker-only,
-missing or stale assessment evidence and uncovered followup authority structurally.
-Actual bounded Task-planning scenarios qualify native delivery, original-evidence
-assessment, retained Judge feedback, separate completion, and Primary phase
-Decisions on both hosts. Source and authoring checks alone do not prove those
-outcomes. Installed managed copies retain their released contract; required
-integration and recovery capabilities must be qualified for the admitted placement.
-
-## Epic execution candidate
-
-Goal version `33` and [Epic orchestration](../../plugins/aquarium/references/epic-orchestration.md)
-declare required Worker and Judge Actions for current work, admitted technical
-evidence and final normal/stopped assessment. The handler retains one logical
-Judge across members, corrections, successors, internal Validation and closeout;
-cold independent validation starts a fresh Judge. Final Epic assessment covers
-integration and overall purpose even when every member Task passed. Phase passage requires current applicability and satisfaction of actual due
-obligations and parent constraints. Complete original global rows and gaps remain
-unchanged for final assessment; final achievement requires zero mandatory gaps. Local effect
-authority, provider lineage, delegated exact member/correction acceptance,
-separate grants and actual final Master acceptance retain their boundaries.
-
-The final-closeout technical-review substitute binds unchanged successful
-Validation and current focused checks. It never applies to member/remediation
-Goals or removes the final Judge. Actual bounded Goal-work scenarios qualify
-current Worker and Judge delivery and Primary phase passage on both hosts while
-preserving original global gaps. They do not establish final Epic achievement or
-activate other repositories' placements.
-
-## Validation candidate
-
-Validation version `32` and [Validation
-orchestration](../../plugins/aquarium/references/validation-orchestration.md) declare
-twelve required Worker/Judge placements for audit, correction, refreshed audit, admitted
-technical evidence and final normal/stopped outcomes. Cold validation starts a fresh
-Judge that reads original criteria and artifacts directly; internal validation retains
-the Epic Judge. Faithful negative audits preserve original gaps and route to their
-actual owners. The Primary verifies each exact accepted correction-group commit before
-refreshed audit; Workers cannot commit. Final applicability and original criterion assessments
-prevent clean member labels or provider counts from hiding an integration or
-manual-verification gap.
-
-Stopped evidence reconciliation requires a fresh final Worker and Judge and preserves
-the stopped boundary. Cold user acceptance, internal delegation, distinct effect grants
-and final overall Master acceptance retain their existing limits. Source and native
-structural checks alone do not establish native behavior. Actual bounded audit
-scenarios qualify original-evidence assessment, the inapplicable-report route,
-and fresh cold-Judge correction while preserving faithful global rework results.
-Those phase outcomes do not establish completed validation or overall acceptance.
-
-## Compatibility alignment candidate
-
-TASK-116 aligns all five source versions and complete operative role snapshots.
-Nonfinal phase results verify the actual assigned work without requiring later
-workflow work to have happened. Original global verdicts and unmet/unverified
-rows remain intact; final Goal achievement still requires a current applicable
-Judge pass and every mandatory original criterion satisfied. Faithful negative
-audit, quality and technical evidence keeps its original correction and evidence
-routers and separate effect authority.
-
-Readiness distinguishes the current required graph from retained prior and
-customized bytes. A recognized prior source establishes provenance, not current
-handler readiness. Old admitted sessions continue only with their supported
-released contract. A new compatible successor or managed-file rollout needs its
-separate authority; reconcile pending effects and establish writer/descendant
-quiescence before replacement. Primary replacement remains unsupported unless
-an explicitly authorized native successor path establishes it.
-
-Current Gen2 observations use `podway.output/v4` and
-`podway.observation-result/v8` with a scoped cursor. Setup status accepts v7
-or scoped status v1. The Coordinator owns settlement, authority, scoped
-progression and Base effects, with independent technical judgments from the
-Evaluator and original delivery evidence from the Executor. Preserve
-historical delegation receipts, approval and native fences at their original
-identity.
-The following TASK-116 and TASK-117 qualification was performed with Podway v0.2.12 and does not establish v0.2.14 installed functionality. The delivery helpers preserve legacy profiles and full serialized lifetime
-records; source and synthetic checks cannot qualify a new native history or
-settlement surface. Bounded TASK-116 native fixtures exercised four serialized
-Codex assignments and five Claude assignments, including the SDK-facing feedback
-ACK recovery described in the native mapping contract. Their known report-only
-subtree evidence does not qualify arbitrary active or outliving descendants.
-TASK-117 exercises the installed candidate's bounded five-workflow scenarios on
-both hosts and records functional verification by the coordinating agent under
-Master's task-specific delegation. Initial Agent, inner-model, and Codex
-dispatch-ACK loss remain unqualified. Qualification does not widen unsupported
-recovery, prove arbitrary outliving descendant settlement, or activate released
-snapshots or other repositories.
+The [formal v1 orchestration contract](../../plugins/aquarium/references/formal-agent-orchestration-v1.md)
+and [native mapping profiles](../../plugins/aquarium/references/native-agent-mappings.md)
+(originating in [EPIC-021](../roadmap/archive/README.md#epic-021-adopt-supervised-agent-orchestration))
+apply strictly to retained formal sources, installed handlers that have not
+received an authorized update, and their admitted snapshots. They preserve
+original v1 document interfaces (`aquarium.worker-handoff/v1`,
+`aquarium.judge-assessment/v1`, `aquarium.orchestration-checkpoint/v1`),
+delegation receipt helpers (`prepare_assignment.py`, `map_native_delivery.py`,
+`render_dispatch.py`, `bind_prepared_delivery.py`, `bind_claude_delivery.py`,
+`read_codex_thread.py`), and original digest domains without adding prerequisites
+to the ordinary v3 contract. Never reinterpret a formal session as ordinary.
 
 ## Related authority
 
@@ -318,20 +137,6 @@ snapshots or other repositories.
 - [ADR-0015](../architecture-decision-records/0015-unified-four-host-runtime-adapter.md) records the unified four-host runtime adapter and amends [ADR-0014](../architecture-decision-records/0014-agy-two-track-native-delegation.md) Decision 3.
 - [ADR-0009](../architecture-decision-records/0009-supervised-agent-orchestration.md) records the accepted design and its consequences.
 - [Review routing](review-routing.md) remains the shipped owner map for selected technical-review operations.
-
-## Design and diagnosis candidate
-
-Design and War-room version `10` follow [Design and diagnosis orchestration](../../plugins/aquarium/references/design-diagnosis-orchestration.md). Their required Worker/Judge placements cover original context or baseline, discovery or investigation, proposals, challenge where applicable, quality, exact approved document application and final original-criterion assessment. Separate phase checkpoint results preserve original negative workflow rows while faithful negative QA and supported diagnosis outcomes reach their original owners.
-
-The Primary keeps cause/scope Decisions, actual effects, exact user proposal
-approval and final acceptance. Changed application proposals or target snapshots
-require original quality and actual exact-diff approval again. Approved incomplete
-diagnosis never claims a fixed defect. The Ouroboros leaf and non-Git new-project
-boundaries remain applicable. Actual bounded context and baseline scenarios
-qualify Worker/Judge handoffs and Primary phase Decisions on both hosts; they
-supply no product implementation, document application, commit, or publication
-authority. Source checks and candidate qualification do not activate other
-repositories' placements or establish completed diagnosis workflows.
 
 ## Mapped Epic Handler
 

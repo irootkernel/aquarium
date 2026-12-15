@@ -46,15 +46,14 @@ four boundaries. Preserve QA-native briefs/verdicts, create-once confirmation
 evidence, both gate orders and post-hook binding. Existing v3 fields carry release
 identity and Haepari request/spec/Job/result/cleanup evidence; do not add a report
 engine or commit-leaf schema. Review semantic applicability separately from link
-checks. TASK-172's source-only contract retains its intentional no-note decision.
-Operational activation owns the breaking note requiring active releases to
+checks. Operational activation owns the breaking note requiring active releases to
 finish before updating. Review commit-first failure preservation, all six QA-neutral
 eligibility conditions before actual equivalence approval, per-action v5 routing,
 settled Writer replacement and original-Job/result/cleanup handoffs. Trace normal
 post-publication continuation versus separately requested next-cycle and retarget
 headings, including branch synchronization and separate grants; heading edits,
-bookkeeping and diagnostic suffixes add no Evaluator cycle. TASK-175/176 retain
-integrated and installed verification; structural checks cannot establish those outcomes.
+bookkeeping and diagnostic suffixes add no Evaluator cycle. Integrated and
+installed release verification remain separate from structural checks.
 
 ## Extend Squad collaboration
 

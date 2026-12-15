@@ -1,13 +1,5 @@
 # Capability Catalog
 
-Development setup includes optional project toolchain adoption under
-[project toolchains](../../plugins/aquarium/references/project-toolchains.md).
-General repository setup and a mise-scoped request select static declarations
-and inherited-PATH version diagnosis explicitly; unrelated scoped and bundle
-requests retain their selected components. Global setup owns the optional mise
-executable, outside production-binary readiness. Local adoption, runtime
-preparation and status-runtime migration retain separate effect authority.
-
 Public orchestration skills require an explicit matching request under host-neutral 3-class [skill invocation gating](../../plugins/aquarium/references/skill-invocation-gating.md) (`disable-model-invocation: true` across 27 Class 1/2 skills, concise `160–240`-character negative-triggered descriptions on 6 Class 3 implicit utilities, `< 24,000`-byte `SKILL.md` bodies with `skills/<name>/references/` handoffs, and ZCode `0.18.0`'s non-enforcement accepted as a host limitation backed by explicit invocation guidance and the commit gate). `version` also supports natural-language version lookup. `task-commit` may be selected when the user asks to commit in a roadmap repository or when an Aquarium workflow hands off an approved commit. `herdr-review-repeat` may be selected implicitly after an admitted standalone `herdr-review` when the user asks to apply valid feedback and iterate with the reviewer to consensus or negotiate a read-only consensus plan. The bounded `epic-handler` to `new-feature` design route and `$aquarium:tool-adoption`'s narrow Stage 1/2 composition of `new-feature` and `epic-handler`/`epic-squad`/`task-handler` described below are the other exceptions.
 
 ## Design and Discovery
@@ -106,6 +98,8 @@ Release QA has a full mode and a bounded confirmation mode. Any substantive cand
 | `$aquarium:dev-setup-bundle` | Explicit manifest | Normalizes one external v2 manifest, prepares selected shared components and required global MCP registrations once, and applies target-specific MCP, Sorage, and Mulgae intent sequentially across named Git roots | It performs no implicit workspace discovery and persists no central bundle state |
 | `$aquarium:docs-setup` | Explicit | Audits, adopts, bootstraps, or migrates canonical documentation roles, roadmap identity, and explicitly selected directory `AGENTS.md` guidance | It never stages, commits, publishes, or turns structural inspection into semantic proof |
 | `$aquarium:test-setup` | Explicit | Audits and configures the common Make or Bun test contract and evidence-backed legacy waivers | Applying test files does not authorize side-effectful E2E execution |
+
+Development setup includes optional project toolchain adoption under [project toolchains](../../plugins/aquarium/references/project-toolchains.md). General repository setup and a `mise`-scoped request select static declarations and inherited-`PATH` version diagnosis explicitly; unrelated scoped and bundle requests retain their selected components. Global setup owns the optional `mise` executable outside production-binary readiness, while local adoption, runtime preparation, and status-runtime migration retain separate effect authority.
 
 ## Current Integration Corrections
 

@@ -64,7 +64,7 @@ These decisions constrain the shared contract in `TASK-006`:
 
 ## References
 
-- [Development channel retirement runbook](../ops/development-channel.md)
+- [Separate development and production environments](0008-separate-development-and-production-environments.md) (superseding record; shared development-channel runbook retired after `EPIC-033` and preserved in Git history)
 - [No central Aquarium state](0003-no-central-aquarium-state.md)
 - [Separate effect approvals](0005-separate-effect-approvals.md)
 - [State and evidence architecture](../architecture/state-and-evidence.md)

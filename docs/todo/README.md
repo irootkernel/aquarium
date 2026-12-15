@@ -1,66 +1,59 @@
 # TODO Candidates and Roadmap Work Dossiers
 
-This index owns future epic-sized development candidates that have not entered the roadmap and catalogs optional detailed work dossiers referenced by complex adopted roadmap epics or standing-group tasks. It never assigns roadmap IDs, dependencies, ordering, or lifecycle status; [`docs/roadmap/README.md`](../roadmap/README.md) remains the sole authority for those fields.
+This index owns **TO-BE** future epic-sized development candidates that have not entered the roadmap and catalogs optional temporary work dossiers referenced by complex adopted roadmap epics or standing-group tasks. It never assigns roadmap IDs, dependencies, ordering, or lifecycle status; [`docs/roadmap/README.md`](../roadmap/README.md) remains the sole authority for those fields.
 
-When the [Epic Execution SOT contract](../../plugins/aquarium/references/epic-execution-sot.md) requires one, an adopted work dossier declares its exact consumer roadmap epics or standing-group tasks and temporarily owns their detailed goal, purpose, scope, approach, task checklists, exclusions, and acceptance evidence contract. Checklist state is review evidence, not roadmap lifecycle state. Each task promotes accepted durable information to specifications, architecture, ADRs, implementation tips, operations, or public documentation while keeping the dossier current for all remaining consumers.
+When the [Epic Execution SOT contract](../../plugins/aquarium/references/epic-execution-sot.md) requires one, an adopted work dossier declares its exact consumer roadmap epics or standing-group tasks and temporarily owns their detailed goal, purpose, scope, approach, task checklists, exclusions, and acceptance evidence contract. Checklist state is review evidence, not roadmap lifecycle state. Each task promotes accepted durable information to AS-IS canonical owners (`specs/`, `architecture/`, `architecture-decision-records/`, `implementation-tips/`, `ops/`, or root public docs) while keeping the dossier current for all remaining consumers.
 
-Before an epic becomes `Completed`, its final closeout must classify and promote that epic's remaining durable statements and replace its `Detailed SOT` with valid `Canonical Outcomes` links. If another non-terminal consumer epic or canonical roadmap reference remains, keep the shared dossier and this index entry. Only the last consumer epic's closeout removes the index entry and deletes the declared dossier file without archiving a copy, after every consumer is successfully terminal and the approved deletion envelope includes that action. Git history preserves a deleted dossier.
-
-For a dossier linked only from a task in the standing `EPIC-000`, settle its durable content and remove its task link and index entry at that task's approved closeout. Delete the dossier then if no other roadmap consumer remains.
+Before an epic becomes `Completed`, its final closeout classifies and promotes that epic's remaining durable statements and replaces only that epic's `Detailed SOT` with valid `Canonical Outcomes` links. Before changing or deleting a dossier, inventory all canonical roadmap references (both epic and task links) to that exact dossier; if another non-terminal consumer epic or another canonical roadmap reference remains, keep the shared dossier and this index entry. Only the last consumer epic's closeout removes the index entry and deletes the declared dossier file without archiving a copy, after every declared consumer epic is successfully terminal, no other canonical roadmap reference remains, and the approved destructive/deletion envelope includes that action. Git history preserves deleted dossiers. For a dossier linked only from a task in the standing `EPIC-000`, inventory both task and epic references, settle its durable content and replace only its task-level link at that task's closeout, and remove the index entry and delete the dossier only when no other consumer or canonical roadmap reference remains and the approved last-consumer deletion envelope includes the deletion.
 
 ## Adopted Roadmap Work Dossiers
 
-- [Aquarium v0.1.24 release and legacy repository retirement dossier](TODO-RELEASE-V0.1.24.md) tracks the `v0.1.24` release and `aquarium-for-{claude,glm,grok}` retirement for `EPIC-053` (`In Progress`, sole consumer): `TASK-255` and `TASK-256` completed `v0.1.24` publication (`d51e8035`) and opened `v0.1.25 - Unreleased` (`e168c9a9`), while `TASK-257` remains open pending post-publication live distribution checks, Master's deferred deletion of `irootkernel/aquarium-for-{claude,glm,grok}`, and Master's Gate `(g)` verification.
+| Dossier | Sole Consumer | Scope Summary |
+| --- | --- | --- |
+| [TODO-RELEASE-V0.1.24.md](TODO-RELEASE-V0.1.24.md) | [`EPIC-053`](../roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories) (`In Progress`) | `v0.1.24` publication (`d51e8035`) and `v0.1.25 - Unreleased` opening (`e168c9a9`) completed in `TASK-255`–`TASK-256`; `TASK-257` tracks post-publication live four-host install verification, Master's deferred deletion of `irootkernel/aquarium-for-{claude,glm,grok}`, and Master's independent Gate `(g)` verification. |
+| [TODO-RELEASE-PROCEDURES.md](TODO-RELEASE-PROCEDURES.md) | [`EPIC-045`](../roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad) (`Planned`) | Common Release Procedures and Release Squad, reconciled against the released `v0.1.24` four-host baseline (active [`EPIC-053`](../roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories)), `Podway >= v0.2.20` (Store 18), `Sorage v0.1.6+`, `Herdr TUI/Core`, `host-runtime-adapter.md` (`EPIC-057`), and archived `EPIC-042`–`EPIC-044`, `EPIC-050`–`EPIC-052`, and `EPIC-054` Canonical Outcomes. |
+| [TODO-AUTO-DOSSIER.md](TODO-AUTO-DOSSIER.md) | [`EPIC-059`](../roadmap/README.md#epic-059-implement-auto-dossier-creation-independent-review-and-commit-podway-v3-workflow) (`Planned`) | `execute`-only in-flow missing-dossier synthesis, independent review, exact-diff `$aquarium:task-commit`, caller-owned `archive`, and same-session continuation reusing `aquarium-design-v3` (`TASK-282`–`TASK-284`, non-breaking). |
+| [TODO-INITIATIVE-COMMANDER.md](TODO-INITIATIVE-COMMANDER.md) | [`EPIC-060`](../roadmap/README.md#epic-060-add-initiative-commander-skill-and-cross-project-initiative-governance) (`Planned`) | `ADR-0016`, Class 1 `$aquarium:initiative-commander` skill, unified Initiative format, reusable `aquarium-initiative-v3` on `DIRWS` + non-Git `adaptive_bundles.py` + `XREFS`, upfront Master Envelope, nested Herdr supervision, and Tier-1/Tier-2 verification (`TASK-285`–`TASK-291`, non-breaking). |
 
-- [EPIC-045 dossier](TODO-RELEASE-PROCEDURES.md): Common Release Procedures and Release Squad. Sole consumer `EPIC-045`; settle the dossier and entry at its accepted closeout.
+### Sequencing Notes
 
-- [Auto-Dossier creation, independent review, and commit Podway v3 workflow dossier](TODO-AUTO-DOSSIER.md) defines the revised `epic-execution-sot.md` `execute`-only in-flow missing-dossier synthesis → independent review → Master exact-diff `$aquarium:task-commit` → caller-owned post-completion `archive` → same-session `P01`/`P02`/`P03` continuation path reusing existing `aquarium-design-v3` (keeping all shipped `v3` YAML/JSON assets byte-identical) for `EPIC-059` and `TASK-282` through `TASK-284` (sole consumer `EPIC-059`; `Planned / Not Executed`; non-breaking).
-
-- [`$aquarium:initiative-commander` skill and cross-project Initiative governance dossier](TODO-INITIATIVE-COMMANDER.md) defines `ADR-0016`, the Class 1 `$aquarium:initiative-commander` skill (`baseline + 1` bundled skills), unified `sudal-server` + `gul` Initiative format standard, reusable `initiative-v3` (`aquarium-initiative-v3`) in native `DIRWS` `~/.aquarium/initiative_podways/<INITIATIVE_ID>/` + non-Git `adaptive_bundles.py` + `XREFS` child correlation, upfront Master Envelope preserving v1 `source == "user"` Master escalation for child `P06`/closeout/interactive prompts, nested Herdr supervision, and Tier-1/Tier-2 verification (holding child Epics `In Review` post-Task-`handed_off`/pre-Validation until Tier-2 passes) for `EPIC-060` and `TASK-285` through `TASK-291` (sole consumer `EPIC-060`; `Planned / Not Executed`; non-breaking).
-
-[EPIC-052 Canonical Outcomes](../roadmap/README.md#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode) landed ahead of `EPIC-045` (followed by completed `EPIC-054`, `EPIC-055`, `EPIC-056`, and amended `ADR-0014` Invoke-First + selective `swarm`); `EPIC-045` remains `Planned` for after `v0.1.24` (Master's `2026-12-11` ordering `EPIC-058` -> `EPIC-053` -> `EPIC-045`) and reconciles its Release Procedures and Release Squad outputs against `EPIC-052`'s four-host package pipeline, completed `EPIC-049` (`herdr-tui`/`herdr-core`) and `EPIC-051` (`Sorage v0.1.6+` Channel and Exchange) Canonical Outcomes, `EPIC-054` (overlapping `epic-handler`/`epic-squad` references, VM suite registry/count `17` -> `18`, `TESTING.md` `SUITE=all` exclusions, and suite-count assertions), and the released `v0.1.24` baseline from `EPIC-053` (including `EPIC-058`'s Podway `>= v0.2.20` Store 18 floor) alongside its dependencies on `EPIC-044` and
-[EPIC-050](../roadmap/README.md#epic-050-adopt-podway-v0219-procedure-v3-and-execution-group-v1)
-(`Podway >=v0.2.19`, Procedure v3 + Execution Group v1) alongside the
-[EPIC-042 Canonical Outcomes](../roadmap/README.md#epic-042-establish-shared-role-aware-execution-foundations),
-[EPIC-043 Canonical Outcomes](../roadmap/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution),
-and [EPIC-044 Canonical Outcomes](../roadmap/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration).
-Completed `EPIC-057` ships in `v0.1.24` without blocking `EPIC-045` (`EPIC-045` `TASK-198` and `TASK-212` consume `references/host-runtime-adapter.md` directly), while completed `EPIC-058` lands ahead of `EPIC-053` in `v0.1.24` and post-`v0.1.24` `EPIC-059`–`EPIC-060` sit strictly outside `v0.1.24`. `EPIC-046` reserves follow-up role-aware orchestration on top of `EPIC-045` and `EPIC-050` without a release commitment and will consume whichever of `EPIC-057`, `EPIC-058`, and `EPIC-059` have landed ahead of it while keeping `EPIC-060` independent. The active dossiers retain their planning identity maps and baseline compatibility requirements.
+- Completed baselines landed in `v0.1.24` ahead of `EPIC-045` (Master's `2026-12-11` cadence `EPIC-058` -> `EPIC-053` -> `EPIC-045`); their Canonical Outcomes are preserved in [`docs/roadmap/archive/README.md`](../roadmap/archive/README.md) (including [`EPIC-042`](../roadmap/archive/README.md#epic-042-establish-shared-role-aware-execution-foundations), [`EPIC-043`](../roadmap/archive/README.md#epic-043-adopt-common-epic-procedures-and-native-handler-execution), [`EPIC-044`](../roadmap/archive/README.md#epic-044-integrate-channel-backed-epic-squad-collaboration), [`EPIC-049`](../roadmap/archive/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad), [`EPIC-050`](../roadmap/archive/README.md#epic-050-adopt-podway-v0219-procedure-v3-and-execution-group-v1), and [`EPIC-052`](../roadmap/archive/README.md#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode)).
+- Post-`v0.1.24` `EPIC-059` and `EPIC-060` sit outside `v0.1.24`. [`EPIC-046`](../roadmap/README.md#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows) reserves follow-up role-aware orchestration without a release commitment and keeps `EPIC-060` independent.
 
 ## Unadopted TODO Candidates
 
 - [Stop and resume Aquarium work across projects](TODO-HERDR-STOP-RESUME.md)
-  follows [`EPIC-049`](../roadmap/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad)
+  follows [`EPIC-049`](../roadmap/archive/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad)
   (Herdr TUI and Core support) and adds host-wide maintenance commands.
 
 ### Dolgorae and Gul adoption
 
-Master deferred EPIC-032's TASK-096 and TASK-097 until Dolgorae and Gul are ready
+Master deferred `EPIC-032`'s `TASK-096` and `TASK-097` until Dolgorae and Gul are ready
 for adoption together with Aquarium. A separate future Epic will select exact
-released artifacts, compatible Gul/Dolgorae interfaces and complete applicable
-skills, then verify native lifecycle/configuration preservation, recovery and
+released artifacts, compatible Gul/Dolgorae interfaces, and complete applicable
+skills, then verify native lifecycle/configuration preservation, recovery, and
 Gul's actual application/backend behavior. Preserve the original deferred Task
 scope and prior cleanup evidence; neither Task is completed by this decision.
 
 Retained adoption scope:
 
-- Dolgorae: use the actual released controller/broker/CLI and complete
+- **Dolgorae:** Use the actual released controller/broker/CLI and complete
   `use-dolgorae`; verify durable run/session/configuration preservation and native
   recovery. Preserve stable host/provider accounts and reuse source-removal
-  evidence. Retain independent Haepari Job observation, collection and cleanup
+  evidence. Retain independent Haepari Job observation, collection, and cleanup
   when Dolgorae cannot supervise work.
-- Gul: select the exact compatible Dolgorae backend and existing application/web
-  checks; verify test endpoints, applicable configuration migration and actual GUI
+- **Gul:** Select the exact compatible Dolgorae backend and existing application/web
+  checks; verify test endpoints, applicable configuration migration, and actual GUI
   behavior. Inventory shipped skills with evidenced `not_applicable` where absent,
-  preserve legacy absence/removal facts and keep host production backends outside
+  preserve legacy absence/removal facts, and keep host production backends outside
   fixtures.
 
 Re-entry requires Master's adoption decision and release-ready compatible
 products. This candidate allocates no Epic or Task IDs and starts no producer
-work, installation or verification campaign. Dolgorae remains optional in common
+work, installation, or verification campaign. Dolgorae remains optional in common
 Aquarium readiness, its Independent Review route remains disabled, and Gul adds
 no dependency to current execution. Existing explicit setup/operation contracts
-remain available. Any actual legacy references still need safe detachment or
-verified absence before EPIC-033 removes shared infrastructure.
+remain available.
 
 A work-definition workflow promotes an approved candidate by allocating the next
 roadmap-local Epic and Task IDs, applying the shared dossier threshold, and moving

@@ -100,7 +100,7 @@ Aquarium's Python helpers that need third-party packages use a shared user-globa
 
 Aquarium removes the optional `aquarium-dev` manager, launcher, MCP server and producer targets. Develop with supported installed releases and disposable fixtures; run installation-dependent checks in the dedicated UTM VM. The host-only VM adapter builds exact committed plugin artifacts without the channel.
 
-Existing installations need a separately approved native transition, session/client settlement and exact cleanup. Source removal does not establish host inactivity. Historical transition records remain in `tests/vm/README.md`, and the operational steps live in the [retirement runbook](docs/ops/development-channel.md).
+Existing installations need a separately approved native transition, session/client settlement, and exact cleanup; source removal alone does not establish host inactivity. Historical transition records remain in [`tests/vm/README.md`](tests/vm/README.md), and the production-namespace separation decision lives in [ADR-0008](docs/architecture-decision-records/0008-separate-development-and-production-environments.md).
 
 ## Main Workflows
 

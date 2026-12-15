@@ -4,7 +4,7 @@
 
 **Recorded:** `2026-12-09`
 
-**Acceptance scope:** Establishes the modular four-host runtime adapter architecture and explicitly amends [ADR-0014](0014-agy-two-track-native-delegation.md) Decision 3 ahead of runtime implementation in [EPIC-057](../roadmap/README.md#epic-057-establish-unified-four-host-runtime-adapter-and-align-epic-handler-and-epic-squad) (`TASK-272`–`TASK-276`, non-breaking, target release `v0.1.24`). Live functional behavior across all four hosts (`agy`, `claude`, `codex`, `zcode`)—including Master-authorized selective `swarm` role pinning in single-host AGY-native `$aquarium:epic-handler`—remains `runtime unverified` until UTM macOS VM `four-host-qualification` and Master's independent four-host verification.
+**Acceptance scope:** Establishes the modular four-host runtime adapter architecture and explicitly amends [ADR-0014](0014-agy-two-track-native-delegation.md) Decision 3 ahead of runtime implementation in [EPIC-057](../roadmap/archive/README.md#epic-057-establish-unified-four-host-runtime-adapter-and-align-epic-handler-and-epic-squad) (`TASK-272`–`TASK-276`, non-breaking, target release `v0.1.24`). Live functional behavior across all four hosts (`agy`, `claude`, `codex`, `zcode`)—including Master-authorized selective `swarm` role pinning in single-host AGY-native `$aquarium:epic-handler`—remains `runtime unverified` until UTM macOS VM `four-host-qualification` and Master's independent four-host verification.
 
 ## Context
 
@@ -68,4 +68,4 @@ Adopt a modular **four-host runtime adapter layer** under `plugins/aquarium/refe
 - [Epic Squad collaboration contract](../../plugins/aquarium/references/epic-squad-collaboration.md)
 - [Agent orchestration specification](../specs/agent-orchestration.md)
 - [Aquarium release policy](../ops/release-policy.md)
-- [EPIC-057 roadmap entry](../roadmap/README.md#epic-057-establish-unified-four-host-runtime-adapter-and-align-epic-handler-and-epic-squad)
+- [EPIC-057 roadmap entry](../roadmap/archive/README.md#epic-057-establish-unified-four-host-runtime-adapter-and-align-epic-handler-and-epic-squad)

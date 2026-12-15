@@ -2,8 +2,6 @@
 
 Aquarium verification is local and layered. Each layer has a bounded claim, and a higher-level workflow must not present one layer as proof of another.
 
-TASK-101's original non-installing observations retain their finite host-route and retained-guest scope, including incomplete and corrected results. The [retirement record](../ops/haepari-vm-verification.md#task-101-observed-retirement-scope) preserves those limits after the one-off case is retired. TASK-102 qualifies the changed installation and upgrade through the current combination suite. Source checks and preparation supply neither host-detachment nor VM acceptance evidence.
-
 ## Layers
 
 | Layer | Main authority | Claim |
@@ -14,7 +12,7 @@ TASK-101's original non-installing observations retain their finite host-route a
 | Approved legacy integration suites | [`tests/test_inspect_tools.py`](../../tests/test_inspect_tools.py), [`tests/test_task_commit_gate.py`](../../tests/test_task_commit_gate.py), [`tests/test_normalize_manifest.py`](../../tests/test_normalize_manifest.py) | Executable inspection, four-host commit-gate payloads, and bundle-normalization boundaries remain compatible |
 | Aggregate development gate | [`Makefile`](../../Makefile) | The enrolled preparation, unit, integration, and E2E stages pass for the candidate |
 | External-artifact compatibility gates | `make test-podway-compat`, `make test-gaori-compat`, `make test-sanho-compat` | Official external CLI artifacts (pinned `Podway v0.2.20` Store 18 `v3` Procedures, Store 16/17 refusal, `XREFS`, and `DIRWS` in a disposable `/tmp` checkout via `aquarium-podway-compatibility.v13`) satisfy candidate runtime contracts without touching live `.podway/runtime/` or host state |
-| Host-submitted managed VM suites | [`tests/vm/host_wrapper.py`](../../tests/vm/host_wrapper.py), [`tests/vm/profiles/`](../../tests/vm/profiles/), [`tests/vm/recipes/`](../../tests/vm/recipes/) | Runs 19 suites against sealed inputs without resetting the guest (sealing official `v0.2.20` alongside the released `v0.2.17` previous baseline for `podway-upgrade` Store 18; `TASK-281` executes the separately authorized VM run). AGY is the default. [Single-host qualification](../../tests/vm/recipes/scenarios/single-host-qualification.md) and [Haeryong adoption](../../tests/vm/recipes/scenarios/haeryong-adoption.md) select one of four native hosts per Job. Four-host qualification and release acceptance remain independent. |
+| Host-submitted managed VM suites | [`tests/vm/host_wrapper.py`](../../tests/vm/host_wrapper.py), [`tests/vm/profiles/`](../../tests/vm/profiles/), [`tests/vm/recipes/`](../../tests/vm/recipes/) | Runs 19 suites against sealed inputs without resetting the guest (sealing official `v0.2.20` alongside the released `v0.2.17` previous baseline for `podway-upgrade` Store 18). AGY is the default. [Single-host qualification](../../tests/vm/recipes/scenarios/single-host-qualification.md) and [Haeryong adoption](../../tests/vm/recipes/scenarios/haeryong-adoption.md) select one of four native hosts per Job. Four-host qualification and release acceptance remain independent. |
 | Exact release gate | Repository release policy | Version metadata, release notes, candidate SHA, compatibility artifacts, installed VM acceptance, and publication state satisfy the selected release mode |
 
 [`TESTING.md`](../../TESTING.md) owns the meaning, environment, frameworks, diagnostic mapping, and waivers for these stages.

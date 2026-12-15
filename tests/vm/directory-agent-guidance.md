@@ -2,7 +2,7 @@
 
 These scenarios verify an installed directory-guidance candidate. This definition
 record holds no results; candidate-bound results stay outside it, and the
-[roadmap](../../docs/roadmap/README.md#epic-029-add-directory-agentsmd-documentation-indexes)
+[archived roadmap](../../docs/roadmap/archive/README.md#epic-029-add-directory-agentsmd-documentation-indexes)
 summarizes EPIC-029's verified scope and limits.
 [TESTING.md](../../TESTING.md#directory-guidance-verification) owns their
 verification meaning. The acceptance table below retains EPIC-029's original

@@ -8,7 +8,7 @@
 
 **Current review-route status:** EPIC-015 disabled Dolgorae-backed Independent Review, EPIC-016 defines Independent Review through fresh native Codex subagents, and EPIC-020 replaces Orca Review with Herdr. Aquarium v0.1.20 names the host-native route Subagent Review. The production and development environment separation decided here remains in force; the statements below about Independent Review and Orca record the routes that existed when this ADR was accepted.
 
-**Channel retirement update (EPIC-033 / TASK-101):** The candidate removes the manager, launcher, producer targets and MCP declaration described below. Those mechanisms are superseded by installed-release host development, host-only committed packaging and separately approved native retirement. Production namespace/account separation remains effective. The original decision/history is retained; this update claims no host transition or installed qualification. See the [retirement specification](../specs/development-channel.md).
+**Channel retirement update (EPIC-033 / TASK-101):** The shared `aquarium-dev` manager, launcher, producer targets, and MCP declaration described below were retired in `EPIC-033` and replaced by installed-release host development and host-only committed VM packaging ([Haepari VM verification](../ops/haepari-vm-verification.md)). Production namespace and account separation remain effective. The original decision and retired specifications remain preserved in Git history.
 
 ## Context
 
@@ -48,6 +48,5 @@ For a managed service, publish a new immutable generation as pending and retain 
 
 ## References
 
-- [Development channel retirement runbook](../ops/development-channel.md)
-- [Development channel specification](../specs/development-channel.md)
+- [Haepari VM verification](../ops/haepari-vm-verification.md) (active host-only VM verification path; retired development-channel specification and runbook are preserved in Git history)
 - [Separate effect approvals](0005-separate-effect-approvals.md)

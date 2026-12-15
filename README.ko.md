@@ -100,7 +100,7 @@ Aquarium은 third-party skill이나 문서 source를 저장소에 내장(vendor)
 
 Aquarium은 선택 사항이던 `aquarium-dev` manager, launcher, MCP server와 producer target을 제거했습니다. 호스트에서는 설치된 정식 도구와 임시 fixture로 개발하고, 후보 설치가 필요한 검증은 전용 UTM VM에서 수행합니다. 호스트의 VM adapter는 공용 채널 없이도 commit이 고정된 플러그인 artifact를 만듭니다.
 
-기존 설치의 native 설정 전환, 활성 session·client 정리와 정확한 legacy 상태 삭제에는 별도 승인이 필요합니다. 소스 제거만으로 호스트에서 채널이 비활성화되었다고 판단하지 않습니다. 과거 전환 관찰 기록은 `tests/vm/README.md`에 보존되어 있으며, 운영 절차는 [종료 runbook](docs/ops/development-channel.md)을 따릅니다.
+기존 설치의 native 설정 전환, 활성 session·client 정리와 정확한 legacy 상태 삭제에는 별도 승인이 필요합니다. 소스 제거만으로 호스트에서 채널이 비활성화되었다고 판단하지 않습니다. 과거 전환 관찰 기록은 [`tests/vm/README.md`](tests/vm/README.md)에 보존되어 있으며, 운영·개발 환경 분리 결정은 [ADR-0008](docs/architecture-decision-records/0008-separate-development-and-production-environments.md)을 참고합니다.
 
 ## 주요 워크플로
 

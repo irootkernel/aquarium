@@ -53,9 +53,7 @@ These are semantic verification duties; do not encode prose matching as tests.
 
 Do not rerun omitted light checks or claim they ran. Full-mode VM timing follows target
 policy. Structural checks and fixture preparation do not establish native role
-progression, installed acceptance or user acceptance. TASK-175 prepares scenarios
-and the bounded installed startup case; TASK-176 observes the exact candidate
-in the dedicated UTM environment. Trace independent QA-neutral eligibility before
+progression, installed acceptance or user acceptance. Trace independent QA-neutral eligibility before
 actual equivalence approval, original-evidence publication readiness before the
 first mutation, fresh per-action routing and independent completion including
 highlights versus validation. Test unknown-effect settlement, recovered Evaluator
@@ -69,8 +67,7 @@ Publication is ordered: commit, push `main`, create and push the annotated tag, 
 
 Use the [full release-orchestration scenario](../../tests/vm/recipes/scenarios/release-orchestration.md)
 for separately authorized installed development verification. Its finite cases
-retain every original requirement, actual native versus fixture evidence and
+retain every original requirement, actual native versus fixture evidence, and
 same-Job recovery. The [J-RA release startup](../../tests/vm/recipes/scenarios/release-acceptance.md#release-startup)
-checks only plan readiness. Required actual installed results remain TASK-176
-work; neither source checks nor prepared scenarios establish them. Preserve
-the original dossier criteria through final settlement.
+checks only plan readiness; neither source checks nor prepared scenarios
+substitute for actual installed VM observations.

@@ -10,7 +10,7 @@ Installed qualification and overall Epic acceptance have separate authority.
 
 ## Context
 
-[EPIC-049](../roadmap/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad)
+[EPIC-049](../roadmap/archive/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad)
 extends standalone review, delegated review checkpoints and explicitly profiled
 Epic Squad roles to local Herdr TUI and Core. A shell can inherit stale pane
 markers, and a reachable Core alias can resolve to a different daemon after
@@ -59,7 +59,7 @@ In Epic Squad, exact `cli: "herdr-zcode"` with explicit model and effort
 is limited to an approved read-only factual `Support Operators` assignment
 with zero effects and no Writer or commit authority. All other profile
 roles refuse it. Native ZCode host roles are independent work under
-[EPIC-030 / TASK-167](../roadmap/README.md#epic-030-unify-aquarium-delivery-across-five-agent-hosts).
+[EPIC-030 / TASK-167](../roadmap/archive/README.md#epic-030-unify-aquarium-delivery-across-five-agent-hosts).
 
 ## Consequences
 

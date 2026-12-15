@@ -20,8 +20,8 @@ Deliver Aquarium's top-level multi-project, multi-epic delivery workflow — **`
 
 ### Prerequisites
 
-- Completed [`EPIC-057`](../roadmap/README.md#epic-057-establish-unified-four-host-runtime-adapter-and-align-epic-handler-and-epic-squad): Unified four-host runtime adapter, `epic-handler`/`epic-squad` alignment, and `supervision_hints`.
-- Completed [`EPIC-058`](../roadmap/README.md#epic-058-adopt-podway-v0220-store-18-xrefs-and-dirws-standalone-directory-workspaces): `Podway >= v0.2.20` (`Store 18`, `XREFS` `--context-ref`/`context show`, and `DIRWS` `--workspace-kind directory --workspace <PATH>`).
+- Completed [`EPIC-057`](../roadmap/archive/README.md#epic-057-establish-unified-four-host-runtime-adapter-and-align-epic-handler-and-epic-squad): Unified four-host runtime adapter, `epic-handler`/`epic-squad` alignment, and `supervision_hints`.
+- Completed [`EPIC-058`](../roadmap/archive/README.md#epic-058-adopt-podway-v0220-store-18-xrefs-and-dirws-standalone-directory-workspaces): `Podway >= v0.2.20` (`Store 18`, `XREFS` `--context-ref`/`context show`, and `DIRWS` `--workspace-kind directory --workspace <PATH>`).
 - Completed [`EPIC-059`](../roadmap/README.md#epic-059-implement-auto-dossier-creation-independent-review-and-commit-podway-v3-workflow): `execute`-only in-flow Auto-Dossier synthesis, independent review, and commit contract (`epic-execution-sot.md` via `aquarium-design-v3` continuation).
 
 ### Breaking-change classification

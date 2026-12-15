@@ -38,6 +38,10 @@ for exact recovery. Release handler remains `procedure: null`.
 
 Podway activation is workspace-local runtime state. A Procedure file in this plugin proves only the source that Aquarium can install; it does not prove installation, activation, session state, or downstream execution in another repository or standalone directory workspace.
 
+### Adaptive Procedure Composition and Retention
+
+The [adaptive Procedure contract](../../plugins/aquarium/references/adaptive-procedures.md) separates definition bindings from native Podway execution without adding an external scheduler or central state. Selected admission validates exact known or composed Procedure v3 Base and Execution Group v1 pairs (flattening whole/fragment imports and explicit control/evidence/rework ports while preserving native semantic operation identities), retains complete self-contained ignored bundles atomically, and resolves them by native tuple across the worktree. Unexpected active-topology replacement uses one explicitly consented native atomic preserve-start with archived lineage and same-key recovery, while optional reusable library preservation requires explicit content consent after original finalization ([procedure-promotion.md](../../plugins/aquarium/references/procedure-promotion.md)).
+
 ## Leaf Handoffs
 
 The task lifecycle separates planning, implementation, verification, refinement, documentation, review, closeout, and commit work. Each leaf receives a bounded task and returns a result suitable for its parent. A successful leaf result is not permission to skip later acceptance or Git checks.
@@ -71,8 +75,9 @@ records and Git/hosting objects support recovery without a resume manifest or ne
 publication requires applicable independent readiness before its first remaining
 mutation; all modifying work is settled before Executor replacement. Haepari's
 native request/spec/Job and recipe cleanup remain under their existing owners.
-TASK-175/176 retain scenarios and installed Codex evidence; source definitions
-prove neither those outcomes nor actual user acceptance.
+Historical integrated scenarios and initial Codex observations are preserved in
+[`tests/vm/README.md`](../../tests/vm/README.md#epic-031-verification-and-directed-closeout);
+source definitions prove neither installed outcomes nor actual user acceptance.
 
 ## Ordinary native orchestration
 

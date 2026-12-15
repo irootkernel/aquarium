@@ -1,12 +1,5 @@
 # Workflow Contracts
 
-Project development toolchain setup follows the
-[project toolchain contract](../../plugins/aquarium/references/project-toolchains.md).
-Repository diagnosis separates static mise declarations, native support
-constraints and PATH observations. Global mise preparation, local adoption and
-runtime installation retain their individual approval boundaries. Test execution
-requires prepared runtimes and dependencies with automatic installation disabled.
-
 Aquarium organizes work into shaping, delivery, validation, setup, and release lifecycles. The roadmap owns adopted work and status; every runtime workflow is a bounded projection of that authority.
 
 ## Commit messages and change origins
@@ -231,6 +224,8 @@ acceptance and assessment ordinals follow their own contracts.
 
 ## Set Up a Repository
 
+Project development toolchain setup follows the [project toolchain contract](../../plugins/aquarium/references/project-toolchains.md). Repository diagnosis separates static `mise` declarations, native support constraints, and `PATH` observations. Global `mise` preparation, local adoption, and runtime installation retain their individual approval boundaries, and test execution requires prepared runtimes and dependencies with automatic installation disabled.
+
 Mulgae v0.1.28 retains Config v5 and fails closed with `config_provider_retired` for retired policy references. Under the approved manual edit, remove retired provider blocks, role routes, obsolete credential profile and fallback fields from `.mulgae/config.yaml`, configure the selected active ZCode/Grok routes, then run `mulgae init --refresh-local --output json`. The native refresh preserves shared policy and rebuilds private `local.yaml`. In v25 a Doctor herdr-zcode gap proposes `$aquarium:dev-setup-global --component herdr-zcode`. Herdr Core gaps route upstream.
 
 [Single-project setup](../../plugins/aquarium/references/setup-orchestration.md) delegates dev → docs → tests. It carries bounded established facts, refreshes affected state at each phase and reconciles overlapping proposals before writing. Covered concrete approvals remain usable; migrations and new effects need their applicable authority. Documentation adoption preserves paths and IDs. A scoped failure blocks dependent work while independent areas continue. Planning-only projects report missing testable implementation without proposing a facade. Per-area verification and exact continuations remain separate; the development child alone records each native attempt. Candidate change-origin remains independent of that recording ownership.
@@ -308,9 +303,9 @@ binding before the first publication mutation. QA-neutral eligibility precedes
 actual equivalence approval within that boundary. Completion assesses original
 Git/hosting readback and settled highlights separately from validation text.
 Recover uncertain effects and settle modifying descendants and the original Job
-before replacement; retain current Evaluator applicability. TASK-175/176 retain
-integrated scenarios and installed Codex observations; the [roadmap](../roadmap/README.md#epic-031-adopt-coordinator-evaluator-and-executor-roles-in-release-workflows)
-owns delivery state. Finish active releases with their installed workflow before
+before replacement; retain current Evaluator applicability. Historical
+integrated scenarios and initial Codex observations from [EPIC-031](../roadmap/archive/README.md#epic-031-adopt-coordinator-evaluator-and-executor-roles-in-release-workflows)
+are preserved in [`tests/vm/README.md`](../../tests/vm/README.md#epic-031-verification-and-directed-closeout). Finish active releases with their installed workflow before
 updating; source integration establishes no installed result.
 
 Full release mode runs the complete repository gate after metadata changes. Light mode requires explicit test confirmation for the clean exact candidate after changelog settlement and permits only release metadata changes. Every later candidate change, including a settlement or remediation commit, requires fresh confirmation or full mode before the next QA pass or metadata step.

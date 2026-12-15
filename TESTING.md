@@ -411,7 +411,7 @@ different producer/evidence/Decision structures. Their synthetic hashes establis
 interface coverage only. Whole-graph guarantees, selected-source admission and
 actual independent execution remain outside this helper's claims.
 
-[EPIC-026](docs/roadmap/README.md#epic-026-adapt-goal-adaptive-procedure-orchestration)
+[EPIC-026](docs/roadmap/archive/README.md#epic-026-adapt-goal-adaptive-procedure-orchestration)
 implements definition and execution contracts. Its
 [acceptance scenarios](#adaptive-acceptance-scenarios)
 cover all seven entrypoints, native goal outcomes, capability/effect ordering,
@@ -563,7 +563,8 @@ functional observations; the compatibility target does not qualify them or
 change the host installation. The minimum-version increase requires this
 installed verification before release. See the bounded
 [TASK-093 direct UTM Gaori observations](tests/vm/README.md#task-093-direct-utm-gaori-observations)
-and [integrated-tool rollout](docs/ops/integrated-tool-rollout.md#task-093-shared-workflow-routing-and-gaori-rollout-5)
+and the [archived EPIC-032 summary](docs/roadmap/archive/README.md#epic-032-adopt-haepari-across-integrated-tools)
+(with the full pre-deletion `TASK-093` rollout record preserved in Git at `5601ebd2:docs/ops/integrated-tool-rollout.md`)
 for the recorded `v0.1.20` guest compatibility run, synthetic consumer
 checkpoints, and remaining manual and live-MCP boundaries.
 
@@ -629,17 +630,18 @@ is never recovery advice for a real workspace. Temporary data is removed on
 success or failure. The target reports failures rather than successful skips.
 
 These native CLI checks do not evaluate an installed agent's skill decisions.
-Candidate installation and manual skill verification remain separate UTM work,
-and do not complete TASK-095 or shared host retirement. The
-[TASK-095 rollout record](docs/ops/integrated-tool-rollout.md#task-095-sanho)
-binds its current native invocation and reused producer evidence, with explicit
-manual and host limits.
+Candidate installation and manual skill verification remain separate UTM work.
+The [archived EPIC-032 summary](docs/roadmap/archive/README.md#epic-032-adopt-haepari-across-integrated-tools)
+tracks `TASK-095`'s completion, while the full original `TASK-095` native invocation,
+reused producer evidence, and explicit manual/host limits remain preserved in Git at
+`5601ebd2:docs/ops/integrated-tool-rollout.md` (`#task-095-sanho`).
 
 ## Seongge rollout verification
 
-[TASK-098's rollout record](docs/ops/integrated-tool-rollout.md#task-098-seongge)
-binds one exact-source offline build and 11 selected existing native behavior
-cases to their source, binary and skill identities. The existing private fixtures
+The [archived EPIC-032 summary](docs/roadmap/archive/README.md#epic-032-adopt-haepari-across-integrated-tools)
+tracks `TASK-098`'s completion, while the full original `TASK-098` exact-source offline
+build, 11 selected existing native behavior cases, and source/binary/skill identities
+remain preserved in Git at `5601ebd2:docs/ops/integrated-tool-rollout.md` (`#task-098-seongge`). The existing private fixtures
 cover input/result/configuration, recovery and applicable historical-store
 preservation. Synthetic outcomes remain non-certifying; the selected lane does
 not establish a full producer gate, fresh live qualification, dynamic/manual
@@ -648,21 +650,21 @@ evidence retains its source and dirty-state limits.
 
 ## Gaebokchi and participating-tool verification
 
-[TASK-099's rollout record](docs/ops/integrated-tool-rollout.md#task-099-gaebokchi)
-binds the clean source-built CLI and complete two-file skill to applicable
-producer TASK-043/044/045 evidence. Native source, tests, Makefile and dependency
+The [archived EPIC-032 summary](docs/roadmap/archive/README.md#epic-032-adopt-haepari-across-integrated-tools)
+tracks `TASK-099`'s completion, while the full original `TASK-099` clean source-built CLI,
+complete two-file skill digests, and applicable producer `TASK-043/044/045` evidence
+remain preserved in Git at `5601ebd2:docs/ops/integrated-tool-rollout.md` (`#task-099-gaebokchi`). Native source, tests, Makefile and dependency
 inputs are unchanged from the documented 44-E2E gate. TASK-099 adds provider-free
 identity/help observations and current documentation checks; it runs no new
 product build, test or account query. The original helper failure, conditional
 skips and measured provider/platform scope remain preserved. Skill identity does
 not establish dynamic/manual functionality or published-release qualification.
 
-The [participating inventory](docs/ops/integrated-tool-rollout.md#participating-verification-inventory)
-retains all seven tools' separate artifact/skill identities, environments,
-profiles, native results, cleanup and manual limits for EPIC-033. Dolgorae and Gul
-remain Deferred to a separate adoption Epic. Their deferral does not exempt
-actual legacy references from shared-removal checks. Final Epic validation reuses
-applicable Task evidence and executes only changed or missing required checks.
+The [archived EPIC-032 summary](docs/roadmap/archive/README.md#epic-032-adopt-haepari-across-integrated-tools),
+[`docs/specs/tool-integrations.md`](docs/specs/tool-integrations.md), and the
+original participating inventory in Git (`5601ebd2:docs/ops/integrated-tool-rollout.md#participating-verification-inventory`)
+retain the seven participating tools' boundaries and manual limits, while Dolgorae and Gul
+remain deferred under [`docs/todo/README.md`](docs/todo/README.md#dolgorae-and-gul-adoption).
 
 ## EPIC-033 combined installed verification
 
@@ -700,8 +702,8 @@ retain their own scopes. `test_vm_acceptance_unit.py` covers nullable future
 artifact inputs and explicit original criterion declaration domains; prose matching
 and helper success do not establish native behavior. Reuse applicable focused
 checks for unchanged code and run only due documentation checks for a prose delta.
-The [operations guide](docs/ops/haepari-vm-verification.md#historical-epic-033-combination-job-retired-in-task-251)
-documents admission and settlement. Ordinary local checks never submit this suite.
+The [operations guide](docs/ops/haepari-vm-verification.md)
+documents current managed VM admission and settlement. Ordinary local checks never submit these suites.
 
 ## Test Frameworks
 

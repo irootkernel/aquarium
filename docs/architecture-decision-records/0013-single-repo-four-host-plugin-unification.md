@@ -4,7 +4,7 @@
 
 **Recorded:** `2026-12-04`
 
-**Acceptance scope:** Covers the architectural decisions delivered across [TASK-246 through TASK-254](../roadmap/README.md#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode) and `2026-12-04` UTM VM qualification (accepted by Master at `EPIC-052` overall closeout on `2026-12-04`). Separate host installations and `v0.1.24` publication / legacy repository retirement (`EPIC-053`) remain independent boundaries. Partially supersedes [ADR-0001](0001-codex-primary-runtime-and-defined-toolchain.md)'s Codex-only primary-runtime decision while keeping its upstream-ownership and no-vendoring invariants intact.
+**Acceptance scope:** Covers the architectural decisions delivered across [TASK-246 through TASK-254](../roadmap/archive/README.md#epic-052-unify-aquarium-across-agy-claude-code-codex-and-zcode) and `2026-12-04` UTM VM qualification (accepted by Master at `EPIC-052` overall closeout on `2026-12-04`). Separate host installations and `v0.1.24` publication / legacy repository retirement (`EPIC-053`) remain independent boundaries. Partially supersedes [ADR-0001](0001-codex-primary-runtime-and-defined-toolchain.md)'s Codex-only primary-runtime decision while keeping its upstream-ownership and no-vendoring invariants intact.
 
 ## Context
 

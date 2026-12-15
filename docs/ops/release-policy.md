@@ -4,10 +4,6 @@ This document is Aquarium's normative repository release policy and complete rel
 
 When Master asks to release `main`, use `$aquarium:release-handler` and establish the release mode before making release changes. Ask whether to use `full` or `light` unless Master already selected one explicitly. If Master did not provide a version, propose the open CHANGELOG version and obtain confirmation before changing version metadata.
 
-## v0.1.23 Release Prerequisite
-
-Aquarium v0.1.23 must not be released until `aquarium-dev` retirement is complete and verified against the [roadmap release prerequisite](../roadmap/README.md#v0123-release-prerequisite). At release readiness, apply its rules for candidate source, the installed host transition and evidence: resolve EPIC-033's accepted source and closeout commits, verify their inclusion in the release candidate, inspect subsequent changes and retain the acceptance and host-observation references. Both full and light releases require the complete prerequisite; passing tests or release QA does not replace it. This condition grants no authority to change host state, install or publish, and does not carry SHA-bound compatibility results or light confirmation to another candidate.
-
 ## v0.1.25 Release Prerequisite
 
 Before releasing Aquarium `v0.1.25` (full or light), replace the Master-approved temporary host development binary `mulgae v0.1.28+pathfix` (built from `v0.1.28` with startup `PATH` fix `be3e59d` pending the Gul initiative's `mulgae v0.1.29` release) with the official released `mulgae v0.1.29` (or later supported release) via `go install github.com/irootkernel/mulgae@<tag>`, synchronize `~/.agents/skills/use-mulgae`, restart long-lived `mulgae mcp` servers, refresh `.mulgae/local.yaml` if needed, and verify UTM release-acceptance and host baseline checks against official released binaries only. Remove this temporary notice once the official `mulgae` release is installed on host.
@@ -92,5 +88,3 @@ After the selected local gate passes, create one `[REL] Release v<version>` comm
 After publication is verified, ask Master for the next planned stable version. Opening its empty `Unreleased` section is a separate non-release commit and push with separate approval. If approval is withheld, leave the published release complete and stop later enrolled commits until one open target exists.
 
 The selected local gate is the release validation authority; this repository does not use GitHub Actions. Do not rewrite or delete a published tag without explicit authorization from Master. A light release reduces duplicated local execution but does not weaken its required local checks or publication-order safeguards.
-
-Aquarium `v0.1.24` is published (`d51e8035`) with `v0.1.25 - Unreleased` open; remaining post-publication verification (`TASK-257`, Master-deferred legacy `aquarium-for-*` repository deletion, and Master's independent manual `Gate (g)` verification) is tracked under [`EPIC-053`](../roadmap/README.md#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories) (`In Progress`) and the [Aquarium v0.1.24 release dossier](../todo/TODO-RELEASE-V0.1.24.md).

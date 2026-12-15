@@ -13,109 +13,6 @@ against its exact installed candidate; the [VM guide](../../tests/vm/README.md#q
 records the observed outcomes and limits. Each release retains its own
 exact-candidate verification and distribution identity requirements.
 
-## Historical EPIC-033 combination Job (retired in `TASK-251`)
-
-Historical note: `SUITE=haepari-combination` (and its legacy `AQUARIUM_VM_COMBINATION_PROFILE` / `AQUARIUM_VM_COMBINATION_INPUT` inputs, no longer read by `host_wrapper.py`) were retired in `TASK-251`. Haepari job/lock environment inheritance, lock exclusions, and recovery assertions are preserved across [Mulgae adoption](../../tests/vm/recipes/scenarios/mulgae-adoption.md), `guard-failure-probe`, and `tests/unit/` Haepari tests, and [Four-host qualification](../../tests/vm/recipes/scenarios/four-host-qualification.md) covers multi-host coexistence and cleanup. Historically in EPIC-033, the scenario supplied the finite phases, native prior-plugin transition, isolated clean home, and case map (with P's selected input kept below 48MiB) alongside pinned official Sorage/Haepari downloads and complete unpublished executables in whole archives or verified guest custody. A separate custody Job installs no
-baseline tools. Retain its original receipt and artifacts until last-consumer
-settlement. P verifies those bytes again before target installation; its native
-input digest covers declarations, not untransported external artifacts. Do not
-split files, use a custom server or silently substitute a different executable.
-Keep current/previous Podway inputs separate from the slim combination root.
-
-While P holds capacity, the host queues the distinct source-bound Q once.
-Finish every P case, stage originals, settle consumers, verify the retained target
-inventory, stage again and create the native manual-completion template.
-CO fills current native identity/revision fields and performs completion.
-After P's native collection/cleanup releases capacity, finish and export the
-original Q, then join P/Q receipts and events in the Task report. P never waits
-for Q's completed result. Do not resubmit either Job to recover observation.
-
-## TASK-101 transition and reduction handoff
-
-TASK-100 rehearsed this order: observe the released combination,
-disable its channel through the installed Codex public configuration interface,
-verify the interim state while the original launcher/runtime remains in place,
-then preserve and remove only the approved legacy paths before target upgrade.
-The original pre-removal observation acknowledged native boolean `false` at the
-selected plugin server key, kept the plugin/package unchanged and observed the
-original launcher/runtime present. A later interim observation reported effective
-`enabled=false`, zero exposed tools and successful ordinary status/setup without
-implicit reinstall. An unavailable runtime-status value remains unavailable;
-server-list presence alone does not establish launch or effective enablement.
-The later protected-path absence observation is a separate step.
-
-Host execution retains its separate approval and exact installed identity:
-
-1. Take the fresh passive producer/home inventory and record the current release,
-   marketplace, native configuration key and preservation decision. Include deferred
-   Dolgorae/Gul legacy references even though their functional adoption is excluded.
-2. Use the installed native `config/value/write` interface to set the observed
-   plugin's `aquarium-dev` server selector to boolean `false`, keeping the plugin
-   enabled and released package bytes intact. Verify fresh-context behavior and
-   ordinary status/setup while the original launcher/runtime still exists.
-3. Before any move or removal, inventory processes by exact executable and runtime
-   paths, including launcher and MCP consumers. Require no running actor for those
-   paths. End an active session through its supported native owner operation or
-   wait on that same operation until settled; preserve its state and never
-   invalidate a session or use a name-based kill to clear the inventory.
-4. Detach only the approved owned references/hooks/services after their consumers
-   settle. Remove the launcher/runtime next and the shared legacy root last,
-   under its explicit preservation/disposal decision. Keep production ledgers,
-   unrelated hooks, account homes and the selected Haepari installation intact.
-5. Re-observe the effective selector after any plugin upgrade. Keep original
-   failures and use the native contract for a stale override. Source retirement
-   and a later installed package require their own exact-candidate verification.
-
-Passive inventory covers enrollment/request/worker/generation-lease metadata,
-existing process/service registrations, hooks and `core.hooksPath`, launcher and
-PATH references, status/setup consumers and effective plugin declarations across
-selected Codex homes and the installed Claude edition. Deduplicate physical homes,
-complete relevant native pagination and record source, time, ownership, active or
-recovery dependency and disposition. Use an observation only when it cannot start
-a daemon; inaccessible or partial sources remain unknown. Removing source grants
-no host-state effect or producer broker operation.
-
-The [canonical retirement contract](../specs/development-channel.md) and
-[current qualification boundary](../../tests/vm/README.md#task-102-current-qualification)
-own the retained scope. The finite consumer inventory selects these reductions:
-
-| Owner | Retained requirement and TASK-101 action |
-| --- | --- |
-| Candidate builder / digest | Move the build-only capability into a host-only VM helper before deleting the legacy manager. Keep consumed manifest identifiers/fields and digest parity, then remove retired build interfaces. |
-| Host wrapper | Retain saved spec/key and installation binding, same-Job recovery, receipt-bound exports and owned observer teardown. Simplify duplicate queue/deadline policy only with an equivalent native contract. |
-| Profile / suite validation | Retain exact component/skill identity, declared suite/output paths and input safety. Consolidate duplicated native-limit checks; confirm external/dynamic callers before deleting test-only comparison helpers. |
-| Guest recipes / fixtures | Retain installation assertions, guest preservation, original evidence and consumer cleanup. Delete obsolete tests/fixtures with their removed behavior; historical age alone proves no redundancy. |
-| Setup / status / MCP consumers | Remove retired channel consumers after builder relocation, preserve ordinary setup and historical ledger rows, and update affected contracts/runbooks. Reconcile the canonical `Cancelled` lifecycle in the docs inspector without relabeling withdrawn work. |
-
-Keep the tested target in the dedicated guest. Frozen partial Task/Epic fixture
-sessions may remain as evidence after their actors settle; the native startup
-consumer contract does not require cancelling them. Preserve original archive
-members through collection. Record canonical QA recovery roots, protected
-preexisting peers and last-consumer binary custody as intentional retention,
-with their actual owners and removal conditions. Haepari's native Job cleanup
-and later last-consumer disposal remain separate from consumer settlement.
-
-## TASK-101 observed retirement scope
-
-The accepted host transition, shared-channel removal and fresh development
-operation keep their original observation date and installed identity. The first
-non-installing VM observation was incomplete: required identity, consumer and
-post-cleanup outputs were missing. Its corrected observation verified the five
-declared outputs and finite protected before/after facts on the retained earlier
-guest. Consumer preservation and native cleanup remain separate results.
-
-Cold TASK-102 integration consumed the original source and both results. The
-one-off executable and its instructions are retired after the Coordinator
-confirmed no selected live-source consumer. Preserve the original source pins,
-reports, exports, QA/preimages and custody for their existing acceptance and
-release consumers. Removing source does not dispose of that evidence.
-
-The [current TASK-102 boundary](../../tests/vm/README.md#task-102-current-qualification)
-records changed installed verification and remaining work. The final host
-observation must reconcile the actual selected Podway CLI and complete paired
-skill with that migration evidence. Historical host retirement does not qualify
-a later candidate, and VM success does not establish host inactivity.
-
 ## Prerequisites and diagnosis
 
 Use a verified Haepari release and complete same-release `use-haepari` skill
@@ -365,9 +262,8 @@ successful teardown resolves the gap. The cause remains unproven. Separately,
 private physical-restoration proof cannot replace missing required output in a
 native export; delivered consumer cleanup remains unverified in that case.
 
-Aquarium's own legacy-enrollment audit and TASK-101 retain the separate retirement
-boundary. This runbook authorizes no `~/.aquarium-dev` mutation, host candidate
-installation, controller replacement, VM power operation or publication.
+This runbook authorizes no host candidate installation, controller replacement,
+VM power operation, or publication.
 
 ## Haepari v0.1.1 installed qualification
 
@@ -402,24 +298,6 @@ Job bindings. Starting new work crosses the saved plan's rollback boundary.
 ## Explicit Podway upgrade qualification
 
 Use `SUITE=podway-upgrade MODE=manual` only under the exact VM-test authority described by the [operator scenario](../../tests/vm/recipes/scenarios/podway-upgrade.md). Supply physical paths for `AQUARIUM_VM_BASELINE_PROFILE`, matching the host's installed released combination, `AQUARIUM_VM_PODWAY_RELEASE` and `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`, in addition to the normal candidate, resource and private guest context. The selected Job retains that original baseline and a separate v0.2.20 candidate profile with both pinned skills and authentic sealed v0.2.17 previous-release input. Preserve the original Store 15 fixtures and evidence. Use fresh Store 18 workspaces for candidate verification. This contract records no installed pass. Historical v0.2.14 profiles remain unchanged. Seven native manual cases, actual installed skill observations and verified restoration remain required; the helper never installs tools or discards runtime state. Recover the original Job and phase captures after disconnect.
-
-## TASK-102 bounded host observation
-
-On 2026-11-15, bounded read-only host checks matched the existing Aquarium
-0.1.22 plugin manifest, selected Codex 0.167.2 binary, Podway 0.2.16 CLI and its
-complete five-file paired skill. The retired root and launcher remained absent;
-the protected operational Haepari home and service file remained present. These
-checks did not re-observe active daemons, establish global quiescence or perform
-a host upgrade. The guest candidate `09972644` and Podway 0.2.17 remain distinct
-from that host combination.
-
-TASK-101's original native transition and removal observations retain their
-recorded date and scope. The later bounded checks do not replay that transition or erase
-its original failures and unknowns. The [current qualification record](../../tests/vm/README.md#task-102-current-qualification)
-owns changed installed evidence, the delegated functional checks and actual
-overall acceptance. Release readiness resolves the accepted implementation and
-closeout ancestry through Git and these canonical owners; it must inspect later
-retirement-affecting changes under the existing release prerequisite.
 
 ## Project setup installed qualification
 
