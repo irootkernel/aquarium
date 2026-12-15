@@ -41,7 +41,7 @@ Completed and Cancelled Epics (`EPIC-001`–`EPIC-037`, `EPIC-042`–`EPIC-044`,
 | EPIC-053 | Release Aquarium v0.1.24 and Retire Legacy aquarium-for-* Repositories | In Progress |
 | EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | Planned |
 | EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | Planned |
-| EPIC-061 | Optimize Aquarium Test Environment, Adopt mise Preflight, and Accelerate Local Test Suites | In Progress |
+| EPIC-061 | Optimize Aquarium Test Environment, Adopt mise Preflight, and Accelerate Local Test Suites | Completed |
 
 ## EPIC-000: Independent Tasks
 
@@ -169,7 +169,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 ## EPIC-061: Optimize Aquarium Test Environment, Adopt mise Preflight, and Accelerate Local Test Suites
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** Unscheduled (post-`v0.1.24`)
 
@@ -181,7 +181,7 @@ Implementation spans four ordered tasks followed by standard post-`TASK-295` Epi
 
 This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/release-policy.md): all `21` shipped Podway `v3` YAML files, `8` JSON files, `known-sources-v3.json`, `procedure-binding-v3.schema.json`, host manifests, hooks, and skill contracts remain **100% byte-identical**, and touched shipped Python helpers preserve all CLI, schema, error, and refusal semantics. Independent of [EPIC-045](#epic-045-adopt-common-release-procedures-and-release-squad), [EPIC-046](#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows), [EPIC-053](#epic-053-release-aquarium-v0124-and-retire-legacy-aquarium-for--repositories), [EPIC-059](#epic-059-implement-auto-dossier-creation-independent-review-and-commit-podway-v3-workflow), and [EPIC-060](#epic-060-add-initiative-commander-skill-and-cross-project-initiative-governance).
 
-**Detailed SOT:** [Aquarium test environment optimization, mise preflight, and local test suite acceleration dossier](../todo/TODO-TEST-ENV-OPTIMIZATION.md)
+**Canonical Outcomes:** [`Makefile`](../../Makefile), [`pyproject.toml`](../../pyproject.toml), [`requirements.txt`](../../requirements.txt), [`TESTING.md`](../../TESTING.md), [`tests/AGENTS.md`](../../tests/AGENTS.md), [`docs/architecture/verification.md`](../architecture/verification.md), [`.gaori/tester.yaml`](../../.gaori/tester.yaml), [`plugins/aquarium/skills/test-setup/references/profiles.md`](../../plugins/aquarium/skills/test-setup/references/profiles.md), [`README.md`](../../README.md), [`README.ko.md`](../../README.ko.md), and [`CHANGELOG.md`](../../CHANGELOG.md) (closed after Master's final Epic acceptance; temporary dossier deleted).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
