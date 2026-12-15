@@ -4,6 +4,7 @@ import copy
 import json
 import re
 
+import yaml
 from adaptive_bundles import BundleError, contained, read_regular, sha256
 from adaptive_definitions import (
     ASSETS,
@@ -11,15 +12,50 @@ from adaptive_definitions import (
     BINDING_V3,
     FRAGMENT_V3,
     GROUP_V1,
+    YAML_SAFE_LOADER,
     canonical_json,
     definition_id,
     native_document,
     operation_contracts,
     parse_definition,
     validate_definition,
+    yaml_safe_load,
 )
 
 NATIVE_ID = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
+
+
+# Podway reads YAML 1.2 scalars. PyYAML's defaults also coerce YAML 1.1
+# words, sexagesimal numbers and dates, which can change predicate values.
+class _NativeYamlLoader(YAML_SAFE_LOADER):
+    pass
+
+
+_NativeYamlLoader.yaml_implicit_resolvers = {
+    key: [
+        (tag, pattern)
+        for tag, pattern in resolvers
+        if tag.rsplit(":", 1)[-1] not in {"bool", "int", "float", "timestamp"}
+    ]
+    for key, resolvers in YAML_SAFE_LOADER.yaml_implicit_resolvers.items()
+}
+
+for _kind, _pattern, _initial in (
+    ("bool", r"^(?:true|True|TRUE|false|False|FALSE)$", "tTfF"),
+    (
+        "int",
+        r"^[-+]?(?:0|[1-9][0-9]*|0x[0-9a-fA-F]+|0o[0-7]+|0b[01]+)$",
+        "-+0123456789",
+    ),
+    (
+        "float",
+        r"^[-+]?(?:(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[eE][-+]?[0-9]+|[0-9]+\.[0-9]*|\.[0-9]+)$",
+        "-+.0123456789",
+    ),
+):
+    _NativeYamlLoader.add_implicit_resolver(
+        f"tag:yaml.org,2002:{_kind}", re.compile(_pattern), _initial
+    )
 
 
 def fail(message, code="incompatible"):
@@ -112,40 +148,8 @@ def check_shapes(document, mapping):
 
 
 def graph_document(source):
-    import yaml
-
-    # Podway reads YAML 1.2 scalars. PyYAML's defaults also coerce YAML 1.1
-    # words, sexagesimal numbers and dates, which can change predicate values.
-    class NativeLoader(yaml.SafeLoader):
-        pass
-
-    NativeLoader.yaml_implicit_resolvers = {
-        key: [
-            (tag, pattern)
-            for tag, pattern in resolvers
-            if tag.rsplit(":", 1)[-1] not in {"bool", "int", "float", "timestamp"}
-        ]
-        for key, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
-    }
-
-    for kind, pattern, initial in (
-        ("bool", r"^(?:true|True|TRUE|false|False|FALSE)$", "tTfF"),
-        (
-            "int",
-            r"^[-+]?(?:0|[1-9][0-9]*|0x[0-9a-fA-F]+|0o[0-7]+|0b[01]+)$",
-            "-+0123456789",
-        ),
-        (
-            "float",
-            r"^[-+]?(?:(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[eE][-+]?[0-9]+|[0-9]+\.[0-9]*|\.[0-9]+)$",
-            "-+.0123456789",
-        ),
-    ):
-        NativeLoader.add_implicit_resolver(
-            f"tag:yaml.org,2002:{kind}", re.compile(pattern), initial
-        )
     try:
-        document = yaml.load(source, Loader=NativeLoader)
+        document = yaml.load(source, Loader=_NativeYamlLoader)
         canonical_json(document)
     except (yaml.YAMLError, TypeError, ValueError, RecursionError) as error:
         raise BundleError(
@@ -656,10 +660,8 @@ def _compose(repository, draft):
         elif component["kind"] == "whole":
             # document() preserves native YAML errors and approved source-byte checks.
             if "asset" in reference:
-                import yaml
-
                 try:
-                    native = yaml.safe_load(raw)
+                    native = yaml_safe_load(raw)
                 except (yaml.YAMLError, ValueError, RecursionError) as error:
                     raise BundleError(
                         "native-invalid", "Whole composition source is malformed"

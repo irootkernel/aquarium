@@ -7,6 +7,7 @@ import json
 import os
 import platform
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -50,7 +51,90 @@ sys.path.insert(0, str(SCRIPT.parent))
 import inspect_tools
 
 
+def _set_tree_writable(root: Path, writable: bool) -> None:
+    for dirpath, _dirnames, filenames in os.walk(root, topdown=writable):
+        current = Path(dirpath)
+        if writable:
+            current.chmod(current.stat().st_mode | stat.S_IWUSR)
+        for filename in filenames:
+            file_path = current / filename
+            if file_path.is_symlink():
+                continue
+            mode = file_path.stat().st_mode
+            file_path.chmod(mode | stat.S_IWUSR if writable else mode & ~0o222)
+        if not writable:
+            current.chmod(current.stat().st_mode & ~0o222)
+
+
 class InspectToolsTest(unittest.TestCase):
+    _template_directory: tempfile.TemporaryDirectory[str]
+    _template_repository: Path
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        cls._template_directory = tempfile.TemporaryDirectory()
+        try:
+            template_base = Path(cls._template_directory.name)
+            cls._template_repository = template_base / "repository"
+            template_home = template_base / "home"
+            template_codex_home = template_base / "codex"
+            cls._template_repository.mkdir()
+            template_home.mkdir()
+            template_codex_home.mkdir()
+            template_env = os.environ.copy()
+            template_env.update(
+                {
+                    "HOME": str(template_home),
+                    "CODEX_HOME": str(template_codex_home),
+                    "PATH": "/usr/bin:/bin",
+                    "HAEPARI_HOME": "",
+                }
+            )
+            for arguments in (
+                ("init", "--quiet"),
+                ("config", "user.email", "test@example.com"),
+                ("config", "user.name", "Test User"),
+            ):
+                subprocess.run(
+                    ["git", *arguments],
+                    cwd=cls._template_repository,
+                    env=template_env,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+            (cls._template_repository / "tracked.txt").write_text(
+                "initial\n", encoding="utf-8"
+            )
+            for arguments in (
+                ("add", "tracked.txt"),
+                ("commit", "--quiet", "-m", "Initial"),
+            ):
+                subprocess.run(
+                    ["git", *arguments],
+                    cwd=cls._template_repository,
+                    env=template_env,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+            _set_tree_writable(cls._template_repository, False)
+        except Exception:
+            if cls._template_repository.exists():
+                _set_tree_writable(cls._template_repository, True)
+            cls._template_directory.cleanup()
+            raise
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        try:
+            if cls._template_repository.exists():
+                _set_tree_writable(cls._template_repository, True)
+            cls._template_directory.cleanup()
+        finally:
+            super().tearDownClass()
+
     def setUp(self) -> None:
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.base = Path(self.temporary_directory.name)
@@ -58,7 +142,8 @@ class InspectToolsTest(unittest.TestCase):
         self.bin_directory = self.base / "bin"
         self.home = self.base / "home"
         self.codex_home = self.base / "codex"
-        self.repository.mkdir()
+        shutil.copytree(self._template_repository, self.repository)
+        _set_tree_writable(self.repository, True)
         self.bin_directory.mkdir()
         self.home.mkdir()
         self.codex_home.mkdir()
@@ -71,12 +156,6 @@ class InspectToolsTest(unittest.TestCase):
                 "HAEPARI_HOME": "",
             }
         )
-        self.git("init", "--quiet")
-        self.git("config", "user.email", "test@example.com")
-        self.git("config", "user.name", "Test User")
-        (self.repository / "tracked.txt").write_text("initial\n", encoding="utf-8")
-        self.git("add", "tracked.txt")
-        self.git("commit", "--quiet", "-m", "Initial")
 
     def tearDown(self) -> None:
         self.temporary_directory.cleanup()

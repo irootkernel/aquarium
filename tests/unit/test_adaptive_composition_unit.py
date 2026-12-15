@@ -1,6 +1,7 @@
 """Composition behavior; synthetic digests are not released-native proof."""
 
 import copy
+import importlib.util
 import json
 import subprocess
 import sys
@@ -2550,3 +2551,141 @@ def test_installed_pair_refuses_explicit_sources_before_native(
     with pytest.raises(composition.BundleError, match="cannot mix explicit"):
         composition.load_pair_sources(repository, entry)
     assert not calls
+
+
+def _load_composition_without_csafeloader(monkeypatch):
+    monkeypatch.delattr(yaml, "CSafeLoader", raising=False)
+    shared = ROOT / "plugins/aquarium/shared"
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        defs_spec = importlib.util.spec_from_file_location(
+            "adaptive_definitions_fallback_comp", shared / "adaptive_definitions.py"
+        )
+        assert defs_spec and defs_spec.loader
+        fallback_defs = importlib.util.module_from_spec(defs_spec)
+        defs_spec.loader.exec_module(fallback_defs)
+        monkeypatch.setitem(sys.modules, "adaptive_definitions", fallback_defs)
+
+        comp_spec = importlib.util.spec_from_file_location(
+            "adaptive_composition_fallback", shared / "adaptive_composition.py"
+        )
+        assert comp_spec and comp_spec.loader
+        fallback_comp = importlib.util.module_from_spec(comp_spec)
+        comp_spec.loader.exec_module(fallback_comp)
+        return fallback_defs, fallback_comp
+    finally:
+        sys.dont_write_bytecode = previous
+
+
+def test_native_yaml_loader_hoisted_and_preserves_base_resolvers():
+    from adaptive_definitions import YAML_SAFE_LOADER
+
+    assert issubclass(composition._NativeYamlLoader, YAML_SAFE_LOADER)
+    assert (
+        composition._NativeYamlLoader.yaml_implicit_resolvers
+        is not YAML_SAFE_LOADER.yaml_implicit_resolvers
+    )
+    # Base loader must retain PyYAML's default resolvers unmutated.
+    base_loaded = yaml.load("flag: yes\n", Loader=YAML_SAFE_LOADER)
+    assert base_loaded["flag"] is True
+
+
+def test_graph_document_yaml12_scalar_value_and_type_parity(monkeypatch):
+    c_safe_loader = getattr(yaml, "CSafeLoader", None)
+    if c_safe_loader is not None:
+        assert issubclass(composition._NativeYamlLoader, c_safe_loader)
+    fallback_defs, fallback_comp = _load_composition_without_csafeloader(monkeypatch)
+    assert fallback_defs.YAML_SAFE_LOADER is yaml.SafeLoader
+    assert issubclass(fallback_comp._NativeYamlLoader, yaml.SafeLoader)
+    if c_safe_loader is not None:
+        assert not issubclass(fallback_comp._NativeYamlLoader, c_safe_loader)
+
+    sample = (
+        "yes_val: yes\n"
+        "no_val: no\n"
+        "on_val: on\n"
+        "off_val: off\n"
+        "iso_date: 2026-12-15\n"
+        "iso_timestamp: 2026-12-15T10:00:00Z\n"
+        "sexagesimal: 12:34\n"
+        "legacy_octal: 0755\n"
+        "yaml12_octal: 0o755\n"
+        "hex_int: 0x10\n"
+        "bin_int: 0b10\n"
+        "bool_true: true\n"
+        "bool_false: false\n"
+        "bool_True: True\n"
+        "bool_False: False\n"
+        "bool_TRUE: TRUE\n"
+        "bool_FALSE: FALSE\n"
+        "int_pos: 42\n"
+        "int_neg: -7\n"
+        "int_zero: 0\n"
+        "float_dec: 3.14\n"
+        "float_exp: 1e3\n"
+        "float_lead_dot: .5\n"
+        "float_neg: -0.25\n"
+    )
+    expected = {
+        "yes_val": ("yes", str),
+        "no_val": ("no", str),
+        "on_val": ("on", str),
+        "off_val": ("off", str),
+        "iso_date": ("2026-12-15", str),
+        "iso_timestamp": ("2026-12-15T10:00:00Z", str),
+        "sexagesimal": ("12:34", str),
+        "legacy_octal": ("0755", str),
+        "yaml12_octal": (0o755, int),
+        "hex_int": (0x10, int),
+        "bin_int": (0b10, int),
+        "bool_true": (True, bool),
+        "bool_false": (False, bool),
+        "bool_True": (True, bool),
+        "bool_False": (False, bool),
+        "bool_TRUE": (True, bool),
+        "bool_FALSE": (False, bool),
+        "int_pos": (42, int),
+        "int_neg": (-7, int),
+        "int_zero": (0, int),
+        "float_dec": (3.14, float),
+        "float_exp": (1000.0, float),
+        "float_lead_dot": (0.5, float),
+        "float_neg": (-0.25, float),
+    }
+
+    primary_doc = composition.graph_document(sample)
+    fallback_doc = fallback_comp.graph_document(sample)
+    assert primary_doc == fallback_doc
+    for key, (expected_value, expected_type) in expected.items():
+        assert primary_doc[key] == expected_value
+        assert type(primary_doc[key]) is expected_type
+        assert fallback_doc[key] == expected_value
+        assert type(fallback_doc[key]) is expected_type
+
+
+@pytest.mark.parametrize(
+    "payload,expected_code",
+    [
+        ("", "invalid-input"),
+        (b"", "invalid-input"),
+        ("# comment only\n", "invalid-input"),
+        ("- item1\n- item2\n", "invalid-input"),
+        ("scalar\n", "invalid-input"),
+        ("a: [1, 2\n", "native-invalid"),
+        ("a: : b\n", "native-invalid"),
+        (b"\x80", "native-invalid"),
+        ("a: !!float .nan\n", "native-invalid"),
+    ],
+)
+def test_graph_document_empty_malformed_and_invalid_structure_parity(
+    monkeypatch, payload, expected_code
+):
+    _, fallback_comp = _load_composition_without_csafeloader(monkeypatch)
+    with pytest.raises(bundles.BundleError) as primary_err:
+        composition.graph_document(payload)
+    with pytest.raises(bundles.BundleError) as fallback_err:
+        fallback_comp.graph_document(payload)
+    assert primary_err.value.code == expected_code
+    assert fallback_err.value.code == expected_code
+    assert str(primary_err.value) == str(fallback_err.value)

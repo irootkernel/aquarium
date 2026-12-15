@@ -3,6 +3,8 @@
 import copy
 import importlib.util
 import json
+import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -561,3 +563,118 @@ def test_acceptance_and_review_declaration_negative_controls(
         ]
         == "incompatible"
     )
+
+
+def _load_definitions_without_csafeloader(monkeypatch):
+    monkeypatch.delattr(yaml, "CSafeLoader", raising=False)
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        fallback_spec = importlib.util.spec_from_file_location(
+            "adaptive_definitions_fallback", PLUGIN / "shared/adaptive_definitions.py"
+        )
+        assert fallback_spec and fallback_spec.loader
+        module = importlib.util.module_from_spec(fallback_spec)
+        fallback_spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.dont_write_bytecode = previous
+
+
+def test_yaml_safe_loader_and_unique_native_loader_parity(monkeypatch):
+    if hasattr(yaml, "CSafeLoader"):
+        assert adaptive.YAML_SAFE_LOADER is yaml.CSafeLoader
+        assert issubclass(adaptive.UniqueNativeLoader, yaml.CSafeLoader)
+    fallback = _load_definitions_without_csafeloader(monkeypatch)
+    assert fallback.YAML_SAFE_LOADER is yaml.SafeLoader
+    assert issubclass(fallback.UniqueNativeLoader, yaml.SafeLoader)
+
+    valid_yaml = (
+        f"schema: {adaptive.BASE_V3}\nid: sample\nversion: '1'\nnested:\n  a: 1\n"
+    )
+    assert adaptive.yaml_safe_load(valid_yaml) == fallback.yaml_safe_load(valid_yaml)
+    assert adaptive.native_document(
+        valid_yaml, adaptive.BASE_V3
+    ) == fallback.native_document(valid_yaml, fallback.BASE_V3)
+
+    for duplicate_yaml in (
+        f"schema: {adaptive.BASE_V3}\na: 1\na: 2\n",
+        f"schema: {adaptive.BASE_V3}\nnested:\n  key: first\n  key: second\n",
+    ):
+        with pytest.raises(adaptive.DefinitionError) as primary_err:
+            adaptive.native_document(duplicate_yaml, adaptive.BASE_V3)
+        with pytest.raises(fallback.DefinitionError) as fallback_err:
+            fallback.native_document(duplicate_yaml, fallback.BASE_V3)
+        assert primary_err.value.code == "invalid-definition"
+        assert fallback_err.value.code == "invalid-definition"
+        assert str(primary_err.value) == str(fallback_err.value)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        "",
+        b"",
+        "# comment only\n",
+        "a: [1, 2\n",
+        "a: : b\n",
+        b"\x80",
+        f"schema: {adaptive.BASE_V3}\nvalue: .nan\n",
+        "- item1\n- item2\n",
+        "scalar\n",
+        "schema: podway.procedure/v2\n",
+    ],
+)
+def test_native_document_empty_malformed_and_invalid_structure_parity(
+    monkeypatch, payload
+):
+    fallback = _load_definitions_without_csafeloader(monkeypatch)
+    with pytest.raises(adaptive.DefinitionError) as primary_err:
+        adaptive.native_document(payload, adaptive.BASE_V3)
+    with pytest.raises(fallback.DefinitionError) as fallback_err:
+        fallback.native_document(payload, fallback.BASE_V3)
+    assert primary_err.value.code == fallback_err.value.code == "invalid-definition"
+    assert str(primary_err.value) == str(fallback_err.value)
+
+
+def test_validator_cache_reuse_assets_isolation_and_clear(tmp_path, monkeypatch):
+    assert adaptive.clear_validator_cache == adaptive._definition_validator.cache_clear
+    value = example()
+    adaptive.clear_validator_cache()
+    try:
+        schema_name = adaptive.SCHEMAS[value["schema"]]
+        adaptive.validate_definition(value)
+        first_info = adaptive._definition_validator.cache_info()
+        assert first_info.misses == 1
+        assert first_info.hits == 0
+
+        first_validator = adaptive._definition_validator(adaptive.ASSETS, schema_name)
+        adaptive.validate_definition(value)
+        second_validator = adaptive._definition_validator(adaptive.ASSETS, schema_name)
+        assert first_validator is second_validator
+        assert adaptive._definition_validator.cache_info().hits >= 2
+
+        custom_schemas = tmp_path / "schemas"
+        shutil.copytree(adaptive.ASSETS / "schemas", custom_schemas)
+        custom_schema_path = custom_schemas / schema_name
+        original_schema_text = custom_schema_path.read_text(encoding="utf-8")
+        mutated_schema = json.loads(original_schema_text)
+        mutated_schema["required"] = [
+            *mutated_schema["required"],
+            "custom_isolated_marker",
+        ]
+        custom_schema_path.write_text(json.dumps(mutated_schema), encoding="utf-8")
+
+        monkeypatch.setattr(adaptive, "ASSETS", tmp_path)
+        with pytest.raises(adaptive.DefinitionError, match="custom_isolated_marker"):
+            adaptive.validate_definition(value)
+
+        # Same-path mutation remains cached until cache_clear() is called.
+        custom_schema_path.write_text(original_schema_text, encoding="utf-8")
+        with pytest.raises(adaptive.DefinitionError, match="custom_isolated_marker"):
+            adaptive.validate_definition(value)
+
+        adaptive.clear_validator_cache()
+        adaptive.validate_definition(value)
+    finally:
+        adaptive.clear_validator_cache()

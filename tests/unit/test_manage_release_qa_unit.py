@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
+import stat
 import subprocess
 import tempfile
 import threading
@@ -26,9 +28,24 @@ def git(repo: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
-@pytest.fixture
-def release_case(tmp_path: Path):
-    repo = tmp_path / "repo"
+def _set_tree_writable(root: Path, writable: bool) -> None:
+    for dirpath, _dirnames, filenames in os.walk(root, topdown=writable):
+        current = Path(dirpath)
+        if writable:
+            current.chmod(current.stat().st_mode | stat.S_IWUSR)
+        for filename in filenames:
+            file_path = current / filename
+            if file_path.is_symlink():
+                continue
+            mode = file_path.stat().st_mode
+            file_path.chmod(mode | stat.S_IWUSR if writable else mode & ~0o222)
+        if not writable:
+            current.chmod(current.stat().st_mode & ~0o222)
+
+
+@pytest.fixture(scope="module")
+def release_repo_template(tmp_path_factory: pytest.TempPathFactory):
+    repo = tmp_path_factory.mktemp("release-qa-template") / "repo"
     repo.mkdir()
     git(repo, "init", "-b", "main")
     git(repo, "config", "user.name", "QA")
@@ -40,6 +57,19 @@ def release_case(tmp_path: Path):
     (repo / "surface.txt").write_text("candidate\n", encoding="utf-8")
     git(repo, "commit", "-am", "candidate")
     candidate = git(repo, "rev-parse", "HEAD")
+    _set_tree_writable(repo, False)
+    try:
+        yield repo, candidate
+    finally:
+        _set_tree_writable(repo, True)
+
+
+@pytest.fixture
+def release_case(tmp_path: Path, release_repo_template: tuple[Path, str]):
+    template_repo, candidate = release_repo_template
+    repo = tmp_path / "repo"
+    shutil.copytree(template_repo, repo)
+    _set_tree_writable(repo, True)
     evidence = Path(tempfile.mkdtemp(prefix="release-qa.", dir="/tmp")).resolve()
     yield repo, candidate, evidence
     shutil.rmtree(evidence, ignore_errors=True)

@@ -32,6 +32,7 @@ from adaptive_definitions import (
     pair_key,
     parse_definition,
     validate_definition,
+    yaml_safe_load,
 )
 
 SUCCESSOR_AUTHORING = "podway.successor-authoring-result/v1"
@@ -531,7 +532,7 @@ class NativeClient:
         if self.workspace_kind == "directory":
             validate_directory_workspace_path(self.raw_repository)
             try:
-                config = yaml.safe_load(config_bytes)
+                config = yaml_safe_load(config_bytes)
             except yaml.YAMLError as exc:
                 raise BundleError(
                     "WORKSPACE_CONFIG_INVALID",
@@ -1527,7 +1528,7 @@ def known_source(source, *, group_source=None, generation=3):
                     "ambiguous", "Explicit known-source digest is duplicated"
                 )
             explicit_binding(version, record)
-        document = yaml.safe_load(source)
+        document = yaml_safe_load(source)
         if "binding" in record and (
             not isinstance(document, dict)
             or document.get("id") != record["id"]
@@ -1695,7 +1696,7 @@ def selection_contract(
     squad_package = entrypoint == "epic-squad" and squad_package_binding(binding)
     if squad_package or handler_validation_binding(binding):
         if document is None:
-            document = yaml.safe_load(source)
+            document = yaml_safe_load(source)
         namespace = "task" if binding["family"] == "goal" else "epic"
         items = (
             document["node_definitions"]
@@ -1723,7 +1724,7 @@ def selection_contract(
                 "route-unavailable", "Selected review route is unsupported"
             )
         if document is None:
-            document = yaml.safe_load(source)
+            document = yaml_safe_load(source)
         signatures = {
             **capability_signatures(1 if retained else 2),
             **binding.get("capability_definitions", {}),

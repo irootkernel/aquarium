@@ -46,6 +46,7 @@ from adaptive_definitions import (
     capability_signatures,
     definition_id,
     native_document,
+    yaml_safe_load,
 )
 
 
@@ -448,7 +449,7 @@ def document(repository, entry):
     else:
         raw = read_basis(repository, entry)
     try:
-        value = yaml.safe_load(raw)
+        value = yaml_safe_load(raw)
     except (yaml.YAMLError, UnicodeError, ValueError, RecursionError) as error:
         raise BundleError(
             "native-invalid", "Selected Procedure source is malformed YAML"
@@ -471,7 +472,7 @@ def discover(repository, plan):
                 continue
             try:
                 raw = read_regular(repository, path)
-                value = yaml.safe_load(raw)
+                value = yaml_safe_load(raw)
                 if (
                     isinstance(value, dict)
                     and value.get("schema") == "podway.procedure/v2"
@@ -516,7 +517,7 @@ def discover(repository, plan):
         if path.is_symlink():
             continue
         raw = path.read_bytes()
-        value = yaml.safe_load(raw)
+        value = yaml_safe_load(raw)
         if not isinstance(value, dict) or value.get("schema") != "podway.procedure/v2":
             continue
         entries.append(

@@ -17,7 +17,7 @@ from adaptive_admission import (
     valid_digest,
 )
 from adaptive_bundles import BundleError, read_regular, sha256
-from adaptive_definitions import canonical_json
+from adaptive_definitions import canonical_json, yaml_safe_load
 
 OBSERVATION = "podway.observation-result/v8"
 WRAPPED = "podway.mutation-observation-result/v2"
@@ -1179,7 +1179,7 @@ def release_contract(executable, identity):
         "Native request identity or stored outcome scope differs",
     )
     verify_mutation_output(load, rules["commands"])
-    catalog = yaml.safe_load(load("spec/command-catalog.yaml"))
+    catalog = yaml_safe_load(load("spec/command-catalog.yaml"))
     routes = {entry["name"]: entry for entry in catalog["commands"]}
     require(
         len(routes) == len(catalog["commands"])

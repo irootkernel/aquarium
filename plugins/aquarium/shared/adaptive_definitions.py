@@ -1,11 +1,27 @@
 """Definition identities and declaration signatures; not runtime admission."""
 
+import functools
 import hashlib
 import json
 from pathlib import Path
 
 import yaml
 from jsonschema import Draft202012Validator
+
+YAML_SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def yaml_safe_load(data):
+    return yaml.load(data, Loader=YAML_SAFE_LOADER)
+
+
+@functools.lru_cache
+def _definition_validator(assets_dir: Path, schema_name: str) -> Draft202012Validator:
+    schema = json.loads((assets_dir / "schemas" / schema_name).read_text())
+    return Draft202012Validator(schema)
+
+
+clear_validator_cache = _definition_validator.cache_clear
 
 ASSETS = Path(__file__).resolve().parents[1] / "assets"
 FAMILY_ENTRYPOINTS = {
@@ -108,8 +124,7 @@ def validate_definition(value):
         raise DefinitionError(
             "Unsupported Aquarium compatibility contract", "unsupported-compatibility"
         )
-    schema = json.loads((ASSETS / "schemas" / schema_name).read_text())
-    errors = list(Draft202012Validator(schema).iter_errors(value))
+    errors = list(_definition_validator(ASSETS, schema_name).iter_errors(value))
     if errors:
         error = errors[0]
         location = "/".join(str(part) for part in error.absolute_path)
@@ -283,7 +298,7 @@ def _validate_pair_binding(value):
                         node_ref(endpoint)
 
 
-class UniqueNativeLoader(yaml.SafeLoader):
+class UniqueNativeLoader(YAML_SAFE_LOADER):
     def construct_mapping(self, node, deep=False):
         self.flatten_mapping(node)
         return _unique_pairs(
