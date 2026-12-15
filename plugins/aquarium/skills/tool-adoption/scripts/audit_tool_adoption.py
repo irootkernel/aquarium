@@ -2077,10 +2077,8 @@ def check_stale_reference_scan(
     seen: set[str] = set()
     for category_paths in touchpoints.values():
         for rel in category_paths:
-            if (
-                rel == "CHANGELOG.md"
-                or rel.startswith("docs/architecture-decision-records/")
-                or rel.startswith("docs/roadmap/archive/")
+            if rel == "CHANGELOG.md" or rel.startswith(
+                ("docs/architecture-decision-records/", "docs/roadmap/archive/")
             ):
                 continue
             if rel not in seen:

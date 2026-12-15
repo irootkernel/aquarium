@@ -16,10 +16,9 @@ import os
 import re
 import shutil
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
-
-import tomllib
 
 sys.dont_write_bytecode = True
 

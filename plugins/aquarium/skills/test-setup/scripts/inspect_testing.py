@@ -11,10 +11,9 @@ import math
 import re
 import shlex
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any, NamedTuple
-
-import tomllib
 
 SCHEMA_VERSION = "aquarium-test-setup-inspection.v1"
 ERROR_SCHEMA_VERSION = "aquarium-test-setup-inspection-error.v1"

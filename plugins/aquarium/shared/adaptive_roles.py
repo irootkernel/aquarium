@@ -1449,7 +1449,12 @@ def _batch_argv(request, repository, criteria):
     args = iter(argv[1:])
     for arg in args:
         option, equal, value = arg.partition("=")
-        if option in ("--workspace", "--worktree", "--contract-generation", "--timeout"):
+        if option in (
+            "--workspace",
+            "--worktree",
+            "--contract-generation",
+            "--timeout",
+        ):
             if option in options:
                 return False
             options[option] = value if equal else next(args, None)

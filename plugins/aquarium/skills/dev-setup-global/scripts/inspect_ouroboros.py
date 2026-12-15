@@ -10,7 +10,7 @@ import re
 import stat
 import tempfile
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -189,7 +189,7 @@ def release_freshness(
         result.update(
             latest_stable=latest,
             latest_supported=supported,
-            checked_at=datetime.now(timezone.utc).isoformat(),
+            checked_at=datetime.now(UTC).isoformat(),
         )
         installed = cli["version"]
         if not cli["installed"]:

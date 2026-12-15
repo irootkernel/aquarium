@@ -12,12 +12,12 @@ import signal
 import stat
 import subprocess
 import time
+import tomllib
 import unicodedata
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-import tomllib
 import yaml
 from status_contract import valid_language_declaration
 
@@ -454,7 +454,7 @@ def scan(root: Path, deadline: float | None = None) -> dict[str, Any]:
     _remaining(deadline)
     return {
         "git_root": str(root),
-        "observed_at": datetime.now(timezone.utc)
+        "observed_at": datetime.now(UTC)
         .isoformat(timespec="seconds")
         .replace("+00:00", "Z"),
         "languages": languages,

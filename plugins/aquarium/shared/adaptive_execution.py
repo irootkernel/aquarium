@@ -2106,18 +2106,17 @@ def validate_report_origin(source, report):
                 "not-established",
                 "Ordinary report differs from the selected producer and scope",
             )
-    elif "observed_producer" in report:
-        if (
-            not isinstance(report["observed_producer"], dict)
-            or report.get("author") != source["producer"]
-            or report.get("observed_producer", {}).get("name") != source["producer"]
-            or report.get("task") != source["work"]["task"]
-            or report.get("target") != source["target"]
-        ):
-            raise BundleError(
-                "not-established",
-                "Original plan differs from the selected producer and target",
-            )
+    elif "observed_producer" in report and (
+        not isinstance(report["observed_producer"], dict)
+        or report.get("author") != source["producer"]
+        or report.get("observed_producer", {}).get("name") != source["producer"]
+        or report.get("task") != source["work"]["task"]
+        or report.get("target") != source["target"]
+    ):
+        raise BundleError(
+            "not-established",
+            "Original plan differs from the selected producer and target",
+        )
 
 
 def complete_original_assignment(original, report, *, invalid_report_code=None):

@@ -1368,14 +1368,11 @@ def remove_owned_marketplace(
                 f"registered at {active}"
             )
             return report
-    elif active is None:
+    elif active is None and not ledger.owns("marketplaces", kind):
         # No active registration: deletion additionally requires a declared
         # end state that says absent, recorded by the caller.
-        if not ledger.owns("marketplaces", kind):
-            report["preserved"] = (
-                "no active registration and no declared-absent end state"
-            )
-            return report
+        report["preserved"] = "no active registration and no declared-absent end state"
+        return report
     shutil.rmtree(target)
     owner_sidecar_path(home, kind).unlink(missing_ok=True)
     report["removed"] = True

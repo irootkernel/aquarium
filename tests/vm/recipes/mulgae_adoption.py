@@ -10,13 +10,13 @@ import re
 import shutil
 import stat
 import tempfile
+import tomllib
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 
 import mulgae_payload as payload
 import recipe_lib as lib
-import tomllib
 from tree_digest import inventory_entries
 
 SUITE = payload.SUITE

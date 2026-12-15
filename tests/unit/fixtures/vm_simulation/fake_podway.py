@@ -66,29 +66,26 @@ def _parse_global_options(
         if token == "--":
             stripped.extend(arg_list[index:])
             break
-        if token == "--contract-generation":
-            if index + 1 < len(arg_list):
-                generation_val = arg_list[index + 1]
-                index += 2
-                continue
+        if token == "--contract-generation" and index + 1 < len(arg_list):
+            generation_val = arg_list[index + 1]
+            index += 2
+            continue
         if token.startswith("--contract-generation="):
             generation_val = token.split("=", 1)[1]
             index += 1
             continue
-        if token == "--workspace":
-            if index + 1 < len(arg_list):
-                workspace = arg_list[index + 1]
-                index += 2
-                continue
+        if token == "--workspace" and index + 1 < len(arg_list):
+            workspace = arg_list[index + 1]
+            index += 2
+            continue
         if token.startswith("--workspace="):
             workspace = token.split("=", 1)[1]
             index += 1
             continue
-        if token == "--worktree":
-            if index + 1 < len(arg_list):
-                worktree = arg_list[index + 1]
-                index += 2
-                continue
+        if token == "--worktree" and index + 1 < len(arg_list):
+            worktree = arg_list[index + 1]
+            index += 2
+            continue
         if token.startswith("--worktree="):
             worktree = token.split("=", 1)[1]
             index += 1
@@ -97,7 +94,11 @@ def _parse_global_options(
             has_json = True
             index += 1
             continue
-        if token.startswith("--") and "=" not in token and token not in _PODWAY_BOOLEAN_FLAGS:
+        if (
+            token.startswith("--")
+            and "=" not in token
+            and token not in _PODWAY_BOOLEAN_FLAGS
+        ):
             stripped.append(token)
             if index + 1 < len(arg_list):
                 stripped.append(arg_list[index + 1])
@@ -111,8 +112,8 @@ def _parse_global_options(
 
 
 arguments = sys.argv[1:]
-_GEN_RAW, _INIT_WORKSPACE, _INIT_WORKTREE, _INIT_JSON, _STRIPPED_ARGS = _parse_global_options(
-    arguments
+_GEN_RAW, _INIT_WORKSPACE, _INIT_WORKTREE, _INIT_JSON, _STRIPPED_ARGS = (
+    _parse_global_options(arguments)
 )
 GENERATION = int(_GEN_RAW) if _GEN_RAW in {"1", "2"} else 1
 PROFILE = os.environ.get("FAKE_PODWAY_PROFILE", "historical")
@@ -161,7 +162,9 @@ def fail(code: str, message: str) -> int:
     return 2
 
 
-def fail_v2(code: str, message: str, exit_code: int = 2, details: dict | None = None) -> int:
+def fail_v2(
+    code: str, message: str, exit_code: int = 2, details: dict | None = None
+) -> int:
     payload = {"schema": "podway.error/v2", "code": code, "message": message}
     if details is not None:
         payload["details"] = details
@@ -271,7 +274,9 @@ def candidate():
             try:
                 resolved_link = candidate_path.resolve(strict=True)
             except OSError:
-                return fail_v2("WORKSPACE_PATH_UNSAFE", "Symlink workspace path is unsafe", 5)
+                return fail_v2(
+                    "WORKSPACE_PATH_UNSAFE", "Symlink workspace path is unsafe", 5
+                )
             if not _has_enclosing_git(resolved_link):
                 return fail_v2(
                     "WORKSPACE_PATH_UNSAFE",
@@ -581,23 +586,36 @@ def candidate():
             if flag == "--archived":
                 archived = True
                 idx += 1
-            elif flag in ("--session", "--if-workspace-uuid", "--if-session-id") and idx + 1 < len(argv):
+            elif flag in (
+                "--session",
+                "--if-workspace-uuid",
+                "--if-session-id",
+            ) and idx + 1 < len(argv):
                 if flag == "--session":
                     req_session = argv[idx + 1]
                 elif flag == "--if-workspace-uuid" and argv[idx + 1] != workspace:
-                    return fail_v2("WORKSPACE_UUID_MISMATCH", "Workspace UUID differs", 4)
-                elif flag == "--if-session-id" and argv[idx + 1] != store["observation"]["cursor"]["session"]:
+                    return fail_v2(
+                        "WORKSPACE_UUID_MISMATCH", "Workspace UUID differs", 4
+                    )
+                elif (
+                    flag == "--if-session-id"
+                    and argv[idx + 1] != store["observation"]["cursor"]["session"]
+                ):
                     return fail_v2("SESSION_ID_MISMATCH", "Session ID differs", 4)
                 idx += 2
             else:
-                return fail_v2("REQUEST_INVALID", f"Unsupported context show arg: {flag}", 2)
+                return fail_v2(
+                    "REQUEST_INVALID", f"Unsupported context show arg: {flag}", 2
+                )
         if archived and req_session is None:
             return fail_v2("REQUEST_INVALID", "--archived requires --session", 2)
         current_session = store["observation"]["cursor"]["session"]
         if archived:
             archived_entry = store.get("archived_context", {}).get(req_session)
             if archived_entry is None:
-                return fail_v2("SESSION_ARCHIVE_NOT_FOUND", "Archived session not found", 1)
+                return fail_v2(
+                    "SESSION_ARCHIVE_NOT_FOUND", "Archived session not found", 1
+                )
             session_id = req_session
             refs = archived_entry
             location = "archived"

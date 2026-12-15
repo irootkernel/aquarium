@@ -182,7 +182,7 @@ def install(source=SOURCE, *, approved=False):
         raise RuntimeFailure(
             "Installation requires --approve-install", "approval-required"
         )
-    if sys.version_info < (3, 11):
+    if sys.version_info < (3, 11):  # noqa: UP036
         raise RuntimeFailure(
             f"Aquarium requires Python 3.11 or newer; found {sys.executable} ({sys.version.split()[0]})",
             "unsupported-runtime",

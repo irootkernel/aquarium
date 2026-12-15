@@ -1817,7 +1817,7 @@ def _claude_hook_time(value):
         "hook timestamps require their original UTC encoding",
     )
     try:
-        return round(datetime.fromisoformat(value[:-1] + "+00:00").timestamp() * 1000)
+        return round(datetime.fromisoformat(value).timestamp() * 1000)
     except ValueError as error:
         raise MappingError(
             "INVALID_RECORD", "native hook timestamp is invalid"
