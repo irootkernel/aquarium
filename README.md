@@ -220,12 +220,13 @@ Invoking `$aquarium:tool-adoption` inside `irootkernel/aquarium` authorizes Stag
 ## Validate
 
 ```bash
-python3 -m venv .venv
+mise install
+mise exec -- python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 make test
 ```
 
-The gate needs Python 3.11 or newer, Ruby 3.3 or newer, and dependency versions at or above the minimums in `requirements.txt`. Ruff may be installed separately. This repository is licensed under the [MIT License](LICENSE).
+The gate runs through the `mise`-pinned Python declared in `mise.toml` (Python 3.11 or newer), requires `.venv` to be created from that `mise`-managed Python alongside Ruby 3.3 or newer and dependency versions at or above the minimums in `requirements.txt`, and refuses missing runtimes without installing them implicitly. Ruff may be installed separately. This repository is licensed under the [MIT License](LICENSE).
 
 ## Upgrading and Legacy Migration
 
