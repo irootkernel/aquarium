@@ -4,32 +4,42 @@ commands:
     command: ["make", "test"]
     tags: [full, make, python, ruby]
     parser: generic
-    timeout_sec: 3600
+    timeout_sec: 1200
   test-prepare:
     command: ["make", "test-prepare"]
     tags: [make, prepare, python, ruby]
     parser: generic
-    timeout_sec: 1800
+    timeout_sec: 300
   test-unit:
     command: ["make", "test-unit"]
     tags: [python, unit]
     parser: pytest
-    timeout_sec: 1800
+    timeout_sec: 900
   test-int:
     command: ["make", "test-int"]
     tags: [integration, python]
-    parser: generic
-    timeout_sec: 1800
+    parser: pytest
+    timeout_sec: 600
   test-e2e:
     command: ["make", "test-e2e"]
     tags: [e2e, python]
     parser: pytest
-    timeout_sec: 1800
+    timeout_sec: 300
   test-podway-compat:
     command: ["make", "test-podway-compat"]
     tags: [compatibility, make, podway]
     parser: generic
     timeout_sec: 9000
+  test-gaori-compat:
+    command: ["make", "test-gaori-compat"]
+    tags: [compatibility, make, gaori]
+    parser: generic
+    timeout_sec: 1800
+  test-sanho-compat:
+    command: ["make", "test-sanho-compat"]
+    tags: [compatibility, make, sanho]
+    parser: generic
+    timeout_sec: 1800
 redaction:
   patterns:
     - name: credential-assignment

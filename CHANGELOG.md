@@ -4,6 +4,16 @@ This file records concise shipped outcomes and the planned next stable release.
 
 ## v0.1.25 - Unreleased
 
+### Changed
+
+- Scope Ruff formatting and lint in `pyproject.toml` (`[tool.ruff] include = ["*.py"]`) across `plugins` and `tests`, enforce zero-auto-install stage-level `mise exec --` execution via repo-owned `tests/run_prepared.py` with `.venv` pinned to `mise.toml`'s Python (`check_test_requirements.py` verifying `execnet` and `pytest-xdist`), and enable explicit `pytest-xdist` parallel execution (`-p xdist -n auto --dist worksteal` under `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`) across `test-unit`, `test-int`, and `test-e2e`.
+- Optimize shared adaptive YAML parsing (`CSafeLoader` with `SafeLoader` fallback, duplicate-key rejection, and YAML 1.2 scalar parity), cache `Draft202012Validator` instances by `(ASSETS, schema_name)`, deduplicate Git repository test fixtures via read-only templates, migrate `test_normalize_manifest.py`, `test_task_commit_gate.py`, and `test_vm_profiles.py` to native `pytest` under a unified `test-int` stage, and narrow `AQ-WAIVER-001` strictly to the five remaining pre-existing `unittest.TestCase` suites.
+- Reconcile `.gaori/tester.yaml` (`test-int` upgraded to `parser: pytest`, calibrated stage and aggregate timeouts, and `test-gaori-compat` / `test-sanho-compat` entries) and canonical testing documentation (`TESTING.md`, `tests/AGENTS.md`, `docs/architecture/verification.md`), resolving `DF-009` and `DF-010`.
+
+### Fixed
+
+- Repair `test-prepare` Ruff drift across existing (`audit_tool_adoption.py`) and previously omitted Python files (`adaptive_roles.py`, `fake_podway.py`) and bound `run_prepared.py`'s `mise` selection preflight with a 30-second timeout and owned-child termination/reaping (`DF-009`).
+
 ## v0.1.24 - 2026-12-14
 
 ### Added
