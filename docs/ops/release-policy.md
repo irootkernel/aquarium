@@ -8,6 +8,10 @@ When Master asks to release `main`, use `$aquarium:release-handler` and establis
 
 Aquarium v0.1.23 must not be released until `aquarium-dev` retirement is complete and verified against the [roadmap release prerequisite](../roadmap/README.md#v0123-release-prerequisite). At release readiness, apply its rules for candidate source, the installed host transition and evidence: resolve EPIC-033's accepted source and closeout commits, verify their inclusion in the release candidate, inspect subsequent changes and retain the acceptance and host-observation references. Both full and light releases require the complete prerequisite; passing tests or release QA does not replace it. This condition grants no authority to change host state, install or publish, and does not carry SHA-bound compatibility results or light confirmation to another candidate.
 
+## v0.1.25 Release Prerequisite
+
+Before releasing Aquarium `v0.1.25` (full or light), replace the Master-approved temporary host development binary `mulgae v0.1.28+pathfix` (built from `v0.1.28` with startup `PATH` fix `be3e59d` pending the Gul initiative's `mulgae v0.1.29` release) with the official released `mulgae v0.1.29` (or later supported release) via `go install github.com/irootkernel/mulgae@<tag>`, synchronize `~/.agents/skills/use-mulgae`, restart long-lived `mulgae mcp` servers, refresh `.mulgae/local.yaml` if needed, and verify UTM release-acceptance and host baseline checks against official released binaries only. Remove this temporary notice once the official `mulgae` release is installed on host.
+
 ## Pre-QA Reconciliation and Compatibility Gates
 
 Before release QA, reconcile every material change after the previous release with the open CHANGELOG section and obtain approval for any entry addition, merge, edit, or removal. Commit that exact preparation through `$aquarium:task-commit`, then run a new release-qa pass against the resulting clean exact candidate. After release QA passes, preserve entry text byte-for-byte; a substantive note edit creates a new candidate and requires release QA again.
