@@ -8,13 +8,13 @@ Aquarium deliberately keeps several authority planes separate. A value observed 
 | --- | --- | --- |
 | Product and workflow contract | Manifest, skill, reference, Procedure source, and tests | What the shipped plugin declares and checks |
 | Delivery planning | Canonical roadmap, TODO, and deferred-feedback owners | Adopted identity, status, ordering, and remaining work |
-| Procedure runtime | Podway workspace-local state (Git worktree or opt-in standalone non-Git directory workspace) | Immutable Base, selected Group and retained history, current scoped cursor, attribution-only `XREFS` refs, and native receipts |
+| Procedure runtime | Podway workspace-local state (Git worktree `<repo>/.podway/` or user-private non-Git `DIRWS` slot `~/.aquarium/initiative_podways/<INITIATIVE_ID>/`) | Immutable Base, selected Group and retained history, current scoped cursor, attribution-only `XREFS` refs, and native receipts |
 | Source control | Git objects, refs, index, and worktree | Exact content identity and repository mutation state |
 | Host goal / task state | Host-managed goal lifecycle | The current conversational objective and completion status |
 | External tool runtime | The invoked tool | Tool-specific run, review, test, terminal, or session evidence |
 | Distribution | Tags, release artifacts, checksums, and remote release state | What exact artifact or release was published and observed |
 
-No central `.aquarium` file reconciles these planes. Workflows read the authoritative source needed for the current decision and record only the bounded handoff the next owner requires.
+No central `.aquarium` file inside any project repository reconciles these planes ([ADR-0003](../architecture-decision-records/0003-no-central-aquarium-state.md)). Under [ADR-0016](../architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md), `~/.aquarium/initiative_podways/<INITIATIVE_ID>/` (`0700` directories, `0600` files, strictly outside any `.git` tree) is a caller-owned, user-private Podway `DIRWS` procedure/recovery runtime slot where Commander writes bounded JSON metadata only (operation handles, repository SHAs, Epic handoff digests, E2E summaries) alongside Podway's own `.podway/config.yaml`, runtime database, and locally retained adaptive procedure bundles (`procedure.yaml`, `group.yaml`, `binding.json`), with zero credentials or copied project source code — **never** a central repository state authority. On every `resume`, `$aquarium:initiative-commander` always re-reads live Git commits, per-repo roadmaps, and `initiatives/README.md` as sole canonical truth before reconciling runtime state, and `adaptive_bundles.py` enforces strict `0700`/`0600` checks plus physical symlink-safe per-repository provenance separation across participating Git repositories. Workflows read the authoritative source needed for the current decision and record only the bounded handoff the next owner requires.
 
 ## Evidence Classes
 
@@ -40,7 +40,7 @@ A green structural inspector does not prove semantic correctness. A local tool r
 
 ## Residency
 
-Ignored `.podway`, `.gaori`, Mulgae, terminal, `~/.aquarium/backups/{skills,plugins}/`, and similar runtime or backup artifacts stay with their native tools or user-local backup roots. They are not tracked documentation authority. When a downstream workflow needs durable proof, Aquarium promotes only a reviewed, bounded, non-sensitive structured artifact under `evidence/aquarium/`, unless repository configuration declares another relative Aquarium evidence root.
+Ignored `.podway`, `.gaori`, Mulgae, terminal, `~/.aquarium/backups/{skills,plugins}/`, `~/.aquarium/initiative_podways/` (`0700`/`0600` shared parent directory for user-private `DIRWS` runtime slots, which may hold sibling Initiatives; post-closeout `$use-podway` `workspace remove` under separate explicit Master authorization removes only the selected workspace's `.podway/` tree after verifying exact root and workspace UUID — never the entire parent directory), and similar runtime or backup artifacts stay with their native tools or user-local roots. They are not tracked documentation authority. When a downstream workflow needs durable proof, Aquarium promotes only a reviewed, bounded, non-sensitive structured artifact under `evidence/aquarium/`, unless repository configuration declares another relative Aquarium evidence root.
 
 Promoted evidence records bounded work-unit identity, purpose, producer, exact target binding, payload digests, and limitations. It omits credentials, raw transcripts, unrelated source, timestamps, and ambient runtime history. Promotion is a deliberate documentation change, not an automatic side effect of a successful run.
 

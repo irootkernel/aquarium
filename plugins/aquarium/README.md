@@ -6,9 +6,10 @@ Aquarium connects AI agent fleets and engineering tools into governed, evidence-
 
 - **Design and Diagnosis**: Plan new projects (`new-project`), design features (`new-feature`), structure refactors (`refactor`), and investigate hard failures (`war-room`) with explicit review before modifying source code.
 - **Delivery and Validation**: Execute tracked roadmap tasks (`task-handler`), sequential epics (`epic-handler`), collaborative squads (`epic-squad`), cold post-delivery audits (`epic-validator`), and roadmap-attributed commits (`task-commit`).
+- **Cross-Project Initiatives**: Coordinate multi-repository Initiatives (`initiative-commander`, Class 1 explicit-only; 34 bundled skills total) across Git repositories using an isolated non-Git Podway `DIRWS` workspace (`~/.aquarium/initiative_podways/`), `XREFS` child correlation, nested Herdr supervision, and Tier-1/Tier-2 verification gates while keeping each repository in charge of its own roadmap and commits.
 - **Review and Quality**: Run bounded report-only or embedded reviews through Mulgae (`mulgae-review`), Herdr (`herdr-review`, `herdr-review-repeat`), and multi-reviewer subagents (`subagent-review`).
 - **Setup, Status, and Releases**: Prepare user-global tools (`dev-setup-global`), repository configuration (`dev-setup`), canonical documentation (`docs-setup`), common test contracts (`test-setup`), version checks (`version`), production status reporting (`status`), and governed releases (`release-handler`, `release-qa`).
-- **Ecosystem Tool Adoption**: Adopt newly released versions of Aquarium's 9 ecosystem tools into `irootkernel/aquarium` (`tool-adoption`, Class 1 explicit-only; brings Aquarium to 33 bundled skills total) via fail-closed source-repository admission, read-only AST/budget/diff audits, and Podway v3 delivery.
+- **Ecosystem Tool Adoption**: Adopt newly released versions of Aquarium's 9 ecosystem tools into `irootkernel/aquarium` (`tool-adoption`, Class 1 explicit-only) via fail-closed source-repository admission, read-only AST/budget/diff audits, and Podway v3 delivery.
 
 ## Installation
 
@@ -35,3 +36,4 @@ After installing (1) open a new session (and trust `/hooks` on Codex), (2) run `
 - [Skill invocation gating](references/skill-invocation-gating.md)
 - [Tool catalog](references/tool-catalog.md)
 - [Python runtime setup](references/python-runtime.md)
+- [Initiative Commander](skills/initiative-commander/SKILL.md)

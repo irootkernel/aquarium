@@ -45,6 +45,7 @@ tuples and both raw sources. Managed source updates apply only to successors.
 
 See the [managed inventory](../../plugins/aquarium/assets/podway/procedures/)
 and the [dedicated Handler and Squad packages](../../plugins/aquarium/references/adaptive-procedures.md#packaged-epic-handler-task-goal).
+Alongside the five managed single-repo pairs (which stay byte-identical), Aquarium bundles the additive reusable `aquarium-initiative-v3` pair ([`initiative-v3.yaml`](../../plugins/aquarium/assets/adaptive/reusable/initiative-v3.yaml), [`initiative-default-v3.yaml`](../../plugins/aquarium/assets/adaptive/reusable/initiative-default-v3.yaml), and [`initiative-v3.binding.json`](../../plugins/aquarium/assets/adaptive/reusable/initiative-v3.binding.json), `family: "initiative"`, `entrypoint: "initiative-commander"`) exclusively for isolated non-Git `DIRWS` workspaces (`workspace_kind: directory`).
 Active admission requires `podway.procedure/v3` plus
 `podway.execution-group/v1` and refuses legacy bindings.
 
@@ -84,8 +85,8 @@ identities are preserved. No incompatible shape change is introduced. See
 | `tests/vm/host_wrapper.py` and `tests/vm/host_bundle.py` | Explicit host `make test-vm-host` parameters (`HAEPARI`, `RESOURCE`, `MODE`, `SUITE`, `RUN_DIR`, `GUEST_CONTEXT`) and environment | `aquarium.vm-host-run/v1` in `run.json`, `aquarium.vm-host-inputs/v1` in sealed `harness/inputs.json`, and `haepari.job/v2` specs | Seals committed plugin and prior-release artifacts, Git history, recipes, profiles and locked requirements; persists keys/specs before submission; reconnects to the same Job; emits stdout observations and verifies exported native and consumer results |
 | `tool-adoption/scripts/audit_tool_adoption.py` | `--repository <repo-root>`, `--tool <9-tools>`, optional `--mode baseline\|post-change`, `--base-ref <git-ref>`, `--previous-version <semver>`, `--previous-global-schema`, `--previous-local-schema` | `aquarium-tool-adoption-audit/v1` | Read-only, stdlib-only (`python3 -I -B`) fail-closed Aquarium ecosystem tool-adoption auditor with zero target imports, writes, bytecode, or network calls; reports `auditor_origin`, AST constants (`"unknown"` fallback), monotonic Roadmap IDs, and 8 objective consistency/budget/diff checks |
 
-The compatibility gate checks 23 unique YAML documents and 12 joined pairs,
-including five packaged bindings. It qualifies the v0.2.20 scoped Store 18 runtime in
+The compatibility gate checks 25 unique YAML documents and 13 joined pairs,
+including six packaged bindings (adding reusable `initiative-v3.yaml` / `initiative-default-v3.yaml` / `initiative-v3.binding.json`). It qualifies the v0.2.20 scoped Store 18 runtime in
 disposable fixtures (`aquarium-podway-compatibility.v14`, adding `store18_runtime`,
 `xrefs`, `dirws`, and `auto_dossier_transition`). Follow [TESTING](../../TESTING.md#podway-v0220-adoption)
 for runtime coverage and separate installed verification.
@@ -194,26 +195,26 @@ agent execution. The shared `adaptive_admission.py` and `adaptive_bundles.py`
 helpers admit exact known sources and implement atomic locally ignored
 retention and exact native `(id, version, digest)` recovery across all approved
 searched roots. Their retained complete source/binding does not depend on mutable
-origin libraries. Fit selection and source-only preparation now use ordinary
+origin libraries. For `family: "initiative"` / `entrypoint: "initiative-commander"`, `procedure-binding-v3.schema.json`, `adaptive_definitions.py`, `adaptive_admission.py`, `adaptive_entrypoint.py` (opt-out parity returning `podway-inapplicable` with zero `~/.aquarium/initiative_podways/` writes), `adaptive_preparation.py`, `adaptive_qualification.py`, `adaptive_suitability.py`, `manage_adaptive_procedure.py`, and `adaptive_execution.py` additively support `aquarium-initiative-v3` with fail-closed `workspace_kind == "directory"` enforcement on non-inspect Initiative actions, `review_route: "not-applicable"`, `source == "user"` `master-final-acceptance` and record-only `achieved` closeout gates, guarded `group.return` verification, and multi-Epic same-repo archived-predecessor Validation `start` verification (admitting post-Tier-2 child Validation from pinned archived terminal, `handed_off` disposition, and commit proof when another Epic executed in the same checkout in between). In `adaptive_bundles.py`, non-Git `DIRWS` workspaces (`workspace_kind: directory`) skip Git commands (`git rev-parse`, `git ls-files`, `git check-ignore`) on the `DIRWS` root, enforce strict `0700` directory and `0600` file permissions on publish and reuse, use bounded non-blocking advisory locking, and maintain physical symlink-safe per-repository provenance separation across participating Git repositories. Fit selection and source-only preparation now use ordinary
 Executor assignment/plan data and retain ignored `.candidates` bundles without
 adoption. `adaptive_composition.py` expands explicit whole/fragment inputs and
 typed ports through that same preparation CLI. It retains operation identities,
 resolves native references and dependencies, and rejects unresolved/private
 rework or unavailable required evidence. The explicit helpers below implement
-guarded whole-graph qualification and exact suitability/bootstrap. Task, Goal, Validation, Design and Diagnosis activation is implemented.
+guarded whole-graph qualification and exact suitability/bootstrap. Task, Goal, Validation, Design, Diagnosis, and Initiative activation is implemented.
 
 The [preparation CLI](../../plugins/aquarium/shared/prepare_adaptive_procedure.py)
-takes `--repository`, `--assignment <file-or->`, optional Design `--podway-opt-out`, and, for approved native preparation,
+takes `--repository` (or `--workspace` / `--worktree` with optional `--workspace-kind git_worktree|directory`, where `directory` requires `--workspace`), `--assignment <file-or->`, optional `--podway-opt-out` for supported opt-out entrypoints (`new-project`, `new-feature`, `refactor`, `epic-squad`, `initiative-commander`), and, for approved native preparation,
 `--podway <exact-binary>`. The ordinary assignment's `target.procedure_plan.mode`
 selects read-only `plan-only` or approved source-only `prepare`. Its full input,
 coverage identities, output and exit contract are in the
 [shared adaptive contract](../../plugins/aquarium/references/adaptive-procedures.md#selection-and-source-only-preparation).
-Exit 0 returns JSON `planned`, `prepared` or Design `podway-inapplicable`. That status skips source selection/rendering and native imports for explicit `--podway-opt-out` or non-Git `new-project`; no binary or runtime dependency is needed. The Design-only flag rejects unsupported or absent entrypoints as `invalid-arguments` JSON with exit 2 before native/source work. The API uses `opt_out=True` with the same boundary. Other failures exit 2 with a distinct status. A prepared target names exact source and binding paths, native tuple,
+Exit 0 returns JSON `planned`, `prepared`, or `podway-inapplicable`. That status skips source selection/rendering and native imports for explicit `--podway-opt-out` on those five entrypoints or non-Git `new-project`; no binary or runtime dependency is needed. `--podway-opt-out` rejects unsupported or absent entrypoints as `invalid-arguments` JSON with exit 2 before native/source work. The API uses `opt_out=True` with the same boundary. Other failures exit 2 with a distinct status. A prepared target names exact source and binding paths, native tuple,
 source SHA, coverage plan and outstanding qualification. This interface performs
 no session operation or generated-source adoption and changes no handler default.
 
 The [adaptive launcher](../../plugins/aquarium/shared/manage_adaptive_procedure.py)
-accepts `inspect`, `retain`, `resume`, `context`, `transition-plan`, `apply` or `transition-recover` with the owning repository and invoking entrypoint. The native path requires every approved root and applicable selected review route. Design `--podway-opt-out` and non-Git `new-project` return `podway-inapplicable` before native imports or discovery, without roots, source, qualification, binary or session. Inspect/retain take a source;
+accepts `inspect`, `retain`, `resume`, `context`, `transition-plan`, `apply` or `transition-recover` with `--repository` (or `--workspace` / `--worktree` with optional `--workspace-kind git_worktree|directory`, where `directory` requires `--workspace`) and the invoking entrypoint. The native path requires every approved root and applicable selected review route. Explicit `--podway-opt-out` on supported entrypoints (`new-project`, `new-feature`, `refactor`, `epic-squad`, `initiative-commander`) and non-Git `new-project` return `podway-inapplicable` before native imports or discovery, without roots, source, qualification, binary, `~/.aquarium/initiative_podways/` creation, or session. Inspect/retain take a source;
 retention also takes an approved write root. It emits JSON with source/binding,
 retention disposition and actual session context, or a distinct failure status.
 An optional bootstrap reference is a cross-check. It uses native check/preview for
@@ -230,8 +231,9 @@ and `--binding`. `retain` additionally requires `--qualification` and
 `--write-root`. The static registered-package form of `inspect --graph
 --installed-package <base-locator>` pins Base, Group and binding using
 `known-sources-v3.json` and `mapping_version: "3"`. Use
-`adaptive/reusable/epic-{handler,squad}-{goal,validation}-v3.yaml` with
-the matching entrypoint, repository and roots. It rejects explicit source,
+`adaptive/reusable/epic-{handler,squad}-{goal,validation}-v3.yaml` or
+`adaptive/reusable/initiative-v3.yaml` with
+the matching entrypoint (`epic-handler`, `epic-squad`, or `initiative-commander`), repository (or `DIRWS` workspace) and roots. It rejects explicit source,
 Group, binding, qualification and review-route flags. Both graph forms
 return `qualified-graph` with `generation: 3`, exact member keys, structural
 proof, native previews, documents, artifact pins and `activation: not-performed`.
@@ -290,7 +292,7 @@ non-Git directory workspaces use `init --workspace-kind directory --workspace <P
 writing closed `podway.workspace/v4` (`workspace_kind: directory`) strictly
 outside any enclosing `.git` tree and `/` with pre-canonicalization symlink-leaf
 refusal (`WORKSPACE_PATH_UNSAFE`, exit 5), kind-tagged maintenance markers
-(`podway.workspace-maintenance-details/v2`), Git-only `publication_lock`, and
+(`podway.workspace-maintenance-details/v2`), workspace-kind-scoped `publication_lock` (default `git_worktree` lock path vs. explicit `workspace_kind="directory"` bounded-timeout non-blocking advisory lock via `fcntl.flock` in `adaptive_bundles.py`), and
 `$use-podway`-only `workspace remove`. `start --context-ref` and bounded ambient
 `AQUARIUM_CONTEXT` record attribution-only correlation refs outside request
 digests, journals, templates, and prompts; write-free `context show` returns
@@ -352,9 +354,9 @@ and `error.message` shape and their declared exit status (2 for invalid argument
 or repository selection, 1 for failed Git-status inspection). These results never
 authorize repair, replacement or session mutation.
 
-The adaptive launcher takes positional `inspect`, `retain`, `resume`, `context`, `transition-plan`, `apply` or `transition-recover`, required `--repository` and `--entrypoint`, plus applicable `--review-route`. Repeated `--root` is required only on the native path. Optional `--podway-opt-out` is Design-only; an unsupported or absent entrypoint with this flag returns `invalid-arguments` JSON and exit 2 before native imports, discovery or source work. Valid Design opt-out and non-Git `new-project` return `podway-inapplicable` and exit 0 without native dependencies or session requirements. Inspect/retain require `--source`; retain also requires
+The adaptive launcher takes positional `inspect`, `retain`, `resume`, `context`, `transition-plan`, `apply` or `transition-recover`, target `--repository` (or `--workspace` / `--worktree` with optional `--workspace-kind git_worktree|directory`, where `directory` requires `--workspace`) and `--entrypoint` (the eight single-repo entrypoints plus `initiative-commander`, which enforces fail-closed `workspace_kind: directory` on non-inspect actions with `--review-route not-applicable`), plus applicable `--review-route`. Repeated `--root` is required only on the native path. Optional `--podway-opt-out` supports `new-project`, `new-feature`, `refactor`, `epic-squad`, and `initiative-commander`, returning `podway-inapplicable` and exit 0 (alongside non-Git `new-project`) without native imports, dependencies, `~/.aquarium/initiative_podways/` creation, or session requirements; an unsupported or absent entrypoint with this flag returns `invalid-arguments` JSON and exit 2 before native imports, discovery or source work. Inspect/retain require `--source`; retain also requires
 `--write-root`. `--bootstrap` is optional for resume and context with applicable original evidence. `--podway <executable>` overrides PATH discovery. Repository paths resolve
-through `expanduser().resolve()` before applicability checks; native repository paths then resolve to their owning Git root. The launcher emits source/binding, byte size/hash for
+through `expanduser().resolve()` before applicability checks; native Git-worktree repository paths then resolve to their owning Git root, while `DIRWS` directory workspaces remain outside any `.git` tree. The launcher emits source/binding, byte size/hash for
 source bytes, lookup diagnostics and actual session context. `retain` returns
 `retained` and may prepare material while disclosing an existing session conflict;
 it does not resolve that conflict. The v3 `context` returns the current scoped frame and affordances. The
