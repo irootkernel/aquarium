@@ -19,8 +19,8 @@ interface here only when explicitly labeled unimplemented.
 
 | Document | Scope |
 | --- | --- |
-| [Capabilities](capabilities.md) | Public and delegated skills (33 bundled entrypoints), invocation gating, and effect boundaries |
-| [Workflow contracts](workflow-contracts.md) | Shaping, Task, Epic, Squad, Validation, Tool-Adoption, Haeryong authoring, Setup, and Release lifecycles |
+| [Capabilities](capabilities.md) | Public and delegated skills (34 bundled entrypoints), invocation gating, and effect boundaries |
+| [Workflow contracts](workflow-contracts.md) | Shaping, Task, Epic, Squad, Validation, Initiative, Tool-Adoption, Haeryong authoring, Setup, and Release lifecycles |
 | [Tool integrations](tool-integrations.md) | Supported tool versions, platforms, readiness dimensions, MCP scopes, and ownership boundaries |
 | [Local interfaces](local-interfaces.md) | Managed Procedure IDs, local CLIs, inspectors, hooks, adaptive v3/role/Channel helpers, and JSON schemas |
 | [Safety and evidence](safety-and-evidence.md) | Authority planes, approval boundaries, review/check evidence, and evidence-residency contracts |

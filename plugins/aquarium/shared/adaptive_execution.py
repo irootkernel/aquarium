@@ -9712,6 +9712,7 @@ def validation_member_roster(
     author_reports=None,
     client=None,
     archived=False,
+    current_session_id=None,
 ):
     """Verify substantive member handoffs against the approved order."""
     work = work_identity(assignment)
@@ -9764,7 +9765,12 @@ def validation_member_roster(
         receipt = handler_pinned_body(repository, member.get("commit"))
         if scoped:
             status, lifecycle, group_key = scoped_validation_member(
-                client, work, member, terminal, archived=archived
+                client,
+                work,
+                member,
+                terminal,
+                archived=archived,
+                current_session_id=current_session_id,
             )
             goal_outcome = (status.get("goal") or {}).get("outcome")
         else:
@@ -9842,7 +9848,9 @@ def validation_member_roster(
     return {"status": "verified-member-roster"}
 
 
-def scoped_validation_member(client, work, member, terminal, *, archived=False):
+def scoped_validation_member(
+    client, work, member, terminal, *, archived=False, current_session_id=None
+):
     """Recover the completed member's exact native Base and returned Group."""
     from adaptive_admission import read_pair_package
     from adaptive_definitions import member_key, pair_key
@@ -9868,7 +9876,10 @@ def scoped_validation_member(client, work, member, terminal, *, archived=False):
         "source-drift",
     )
     execution = uuid_argument(member.get("group_execution"))
-    if archived:
+    member_archived = archived or (
+        current_session_id is not None and cursor["session"] != current_session_id
+    )
+    if member_archived:
         view = client.group_show(
             cursor["session"],
             execution,
@@ -9911,7 +9922,7 @@ def scoped_validation_member(client, work, member, terminal, *, archived=False):
                 and closure_cause != "replan"
                 and summary_closure_cause != "replan"
             )
-            if not archived
+            if not member_archived
             else (
                 uint(cursor.get("goal_revision"), low=1)
                 and uint(group.get("goal_revision"), low=1)
@@ -13647,7 +13658,13 @@ def scoped_reconcile_effect_owner(client, observation, packet, grant, *, receipt
         )
         resolution = {"receipt_digest": sha256(canonical_json(receipt))}
     scoped_journal_state(
-        repository, path.parent, path.name, proof, status="verified", **resolution
+        repository,
+        path.parent,
+        path.name,
+        proof,
+        status="verified",
+        **_client_workspace_kwargs(client),
+        **resolution,
     )
 
 
@@ -13696,7 +13713,7 @@ def scoped_effect_owner(client, observation, packet, grant, *, kind, expected):
             "The one-time owner grant already has a reserved operation",
             "authority-required",
         )
-        scoped_save_pending(repository, path.parent, path.name, proof)
+        scoped_save_pending(repository, path.parent, path.name, proof, **ws_kwargs)
         locked()
         yield proof
 
@@ -15125,6 +15142,7 @@ def scoped_build_request(
                         .decode()
                         .strip(),
                         client=client,
+                        current_session_id=cursor["session"],
                     )
                     require(
                         last["task"] == predecessor["task"]
@@ -15620,16 +15638,42 @@ def _client_workspace_kwargs(client):
     )
 
 
+def _check_dirws_journal_modes(repository, journal, parent_fd):
+    from adaptive_bundles import _check_private_directory_mode
+
+    repo_root = Path(repository).resolve()
+    journal_path = contained(repo_root, journal)
+    _check_private_directory_mode(os.fstat(parent_fd).st_mode, journal_path)
+    journal_parent = journal_path.parent
+    if journal_parent != repo_root:
+        with directory(repo_root, journal_parent) as fd:
+            _check_private_directory_mode(os.fstat(fd).st_mode, journal_parent)
+        if (
+            journal_parent.parent != repo_root
+            and journal_parent.parent.name == ".local"
+        ):
+            with directory(repo_root, journal_parent.parent) as fd:
+                _check_private_directory_mode(
+                    os.fstat(fd).st_mode, journal_parent.parent
+                )
+
+
 @contextmanager
 def scoped_store_lock(repository, workspace, *, workspace_kind="git_worktree"):
     """Serialize v3 Aquarium writers for this Store through final readback."""
     import fcntl
 
-    from adaptive_bundles import git, validate_directory_workspace_path
+    from adaptive_bundles import (
+        _check_private_directory_mode,
+        git,
+        validate_directory_workspace_path,
+    )
     from adaptive_native_runtime import require
 
     if workspace_kind == "directory":
         root = validate_directory_workspace_path(repository)
+        with directory(root, root) as root_fd:
+            _check_private_directory_mode(os.fstat(root_fd).st_mode, root)
     else:
         root = Path(repository).resolve(strict=True)
     folder = scoped_store_journal(root, workspace)
@@ -15640,7 +15684,10 @@ def scoped_store_lock(repository, workspace, *, workspace_kind="git_worktree"):
             "Store lock must be ignored",
             "unsafe",
         )
-    with directory(root, folder, create=True) as parent:
+    dir_mode = 0o700 if workspace_kind == "directory" else 0o777
+    with directory(root, folder, create=True, dir_mode=dir_mode) as parent:
+        if workspace_kind == "directory":
+            _check_dirws_journal_modes(root, folder, parent)
         fd = os.open(
             lock.name,
             os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC,
@@ -15663,6 +15710,8 @@ def scoped_store_lock(repository, workspace, *, workspace_kind="git_worktree"):
 
             def verify():
                 with directory(root, folder) as current:
+                    if workspace_kind == "directory":
+                        _check_private_directory_mode(os.fstat(current).st_mode, folder)
                     require(
                         os.path.samestat(
                             identity,
@@ -15719,10 +15768,15 @@ def scoped_pending_record(repository, journal, name):
         return None
 
 
-def scoped_save_pending(repository, journal, name, record):
+def scoped_save_pending(
+    repository, journal, name, record, *, workspace_kind="git_worktree"
+):
     from adaptive_native_runtime import require
 
-    with directory(repository, journal, create=True) as parent:
+    dir_mode = 0o700 if workspace_kind == "directory" else 0o777
+    with directory(repository, journal, create=True, dir_mode=dir_mode) as parent:
+        if workspace_kind == "directory":
+            _check_dirws_journal_modes(repository, journal, parent)
         temp = "." + uuid.uuid4().hex
         descriptor = os.open(
             temp,
@@ -15762,11 +15816,19 @@ def scoped_pending_state(repository, journal, name, original):
     return state
 
 
-def scoped_journal_state(repository, journal, name, original, **state):
+def scoped_journal_state(
+    repository, journal, name, original, *, workspace_kind="git_worktree", **state
+):
     state["original"] = sha256(canonical_json(original))
     previous = scoped_pending_state(repository, journal, name, original)
     if previous is None:
-        scoped_save_pending(repository, journal, name + ".state", state)
+        scoped_save_pending(
+            repository,
+            journal,
+            name + ".state",
+            state,
+            workspace_kind=workspace_kind,
+        )
     elif previous != state:
         raise BundleError("outcome-unknown", "Original verified journal state differs")
 
@@ -15826,7 +15888,13 @@ def scoped_recover_start_incident(runtime, native, journal, name, state, consent
     resolution = {"incident": sha256(canonical_json(state)), "consent": approval}
     previous = scoped_pending_record(client.repository, journal, name + ".resolved")
     if previous is None:
-        scoped_save_pending(client.repository, journal, name + ".resolved", resolution)
+        scoped_save_pending(
+            client.repository,
+            journal,
+            name + ".resolved",
+            resolution,
+            **_client_workspace_kwargs(client),
+        )
     else:
         require(
             previous == resolution,
@@ -16434,6 +16502,7 @@ def scoped_apply(
                 journal,
                 name,
                 pending,
+                **ws_kwargs,
             )
             verify_store()
             try:
@@ -16449,6 +16518,7 @@ def scoped_apply(
                         code=error.code,
                         message=str(error),
                         details=error.details,
+                        **ws_kwargs,
                     )
                     raise
                 if error.code not in {
@@ -16482,6 +16552,7 @@ def scoped_apply(
                 code=error.code,
                 message=str(error),
                 details=error.details | {"request_digest": native.digest},
+                **ws_kwargs,
             )
             raise
         except (BundleError, KeyError, TypeError, OSError) as error:
@@ -16498,6 +16569,7 @@ def scoped_apply(
             status="verified",
             request_id=envelope["request_id"],
             cursor=current["cursor"],
+            **ws_kwargs,
         )
     return {
         "status": "recovered" if recovered else "applied",

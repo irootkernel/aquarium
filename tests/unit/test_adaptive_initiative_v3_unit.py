@@ -2075,3 +2075,404 @@ def test_existing_single_repo_v3_assets_remain_byte_identical_to_head():
         assert working_bytes == head_bytes, (
             f"Existing single-repo v3 asset drifted from HEAD: {rel}"
         )
+
+
+def test_squad_direct_validation_start_queries_earlier_members_archived_and_last_live(
+    tmp_path, monkeypatch
+):
+    """F1: Multi-Task epic-squad direct Validation start queries archived T1 with --archived and live T2 directly."""
+    from test_adaptive_recovery_matrix_unit import retained_pair_case
+
+    client, qualification, observed, retained = retained_pair_case(
+        tmp_path, "validation", "epic-squad-validation", "epic-squad"
+    )
+    assignment, packet = qualification["assignment"], qualification["v3_runtime"]
+    work = assignment["work"]
+    epic_id = "EPIC-020"
+    work.update(epic=epic_id, task=None)
+    plan = "Approved multi-Task Squad member plan"
+    assignment["target"]["plan"] = plan
+
+    goal_record = installed_package("adaptive/reusable/epic-squad-goal-v3.yaml")
+    _, _, goal_binding = read_pair_package(goal_record)
+    goal_base_key, goal_group_key = pair_key(goal_binding)
+
+    t1_session, t2_session = str(uuid4()), str(uuid4())
+    t1_group_exec, t2_group_exec = str(uuid4()), str(uuid4())
+    t1_sha, t2_sha = "1" * 40, "2" * 40
+    members = [
+        {"task": "TASK-201", "scope": "substantive"},
+        {"task": "TASK-202", "scope": "substantive"},
+    ]
+    scoped_work = execution.work_identity(assignment)
+    approval = {
+        "source": "user",
+        "decision": "approved",
+        "plan": plan,
+        "work": scoped_work,
+        "members": members,
+    }
+    assignment["authority"]["user_directions"] = [approval]
+
+    def pin(name, body):
+        raw = canonical_json(body)
+        target = tmp_path / name
+        target.write_bytes(raw)
+        return {
+            "path": name,
+            "media_type": "application/json",
+            "sha256": sha256(raw),
+            "bytes": len(raw),
+        }
+
+    workspace = observed["workspace"]
+    native_workspace = {"uuid": workspace}
+
+    def make_member_artifacts(prefix, task_id, session_id, group_exec, commit_sha):
+        obs = copy.deepcopy(observed)
+        obs.update(
+            base=dict(zip(("id", "version", "digest"), goal_base_key, strict=True)),
+            lifecycle="completed",
+            goal={"outcome": "achieved"},
+            lifecycle_guidance={"current_terminal_disposition": True},
+        )
+        obs["cursor"]["session"] = session_id
+        obs["cursor"]["session_revision"] = 5
+        obs["cursor"]["goal_revision"] = 1
+        obs["cursor"]["selected_group"] = None
+        obs["selection"] = None
+        obs["mutation_templates"] = [
+            {
+                "command": "session.start",
+                "authority": "optimistic_concurrency_only",
+                "preconditions": {
+                    k: v for k, v in obs["cursor"].items() if k != "session"
+                },
+            }
+        ]
+        receipt = {
+            "task": task_id,
+            "epic": epic_id,
+            "workflow": work["workflow_owner"],
+            "reconciled_diff": True,
+            "reconciled_identity": True,
+            "commit": commit_sha,
+            "parent": "a" * 40,
+            "tree": "b" * 40,
+        }
+        commit_pin = pin(f"{prefix}-commit.json", receipt)
+        disp_payload = {
+            "kind": "handed_off",
+            "reference": commit_pin["path"],
+            "summary": f"Verified {task_id}",
+        }
+        handoff = {
+            "schema": "podway.output/v4",
+            "command": "session.terminal_disposition",
+            "workspace": native_workspace,
+            "result": {
+                "schema": "podway.terminal-disposition-result/v2",
+                "session_id": session_id,
+                "session_revision": obs["cursor"]["session_revision"],
+                "disposition": disp_payload,
+            },
+        }
+        entry = {
+            "task": task_id,
+            "scope": "substantive",
+            "group_execution": group_exec,
+            "terminal": pin(
+                f"{prefix}-terminal.json",
+                {
+                    "schema": "podway.output/v4",
+                    "command": "session.observe",
+                    "workspace": native_workspace,
+                    "result": obs,
+                },
+            ),
+            "disposition": pin(f"{prefix}-disposition.json", handoff),
+            "commit": commit_pin,
+        }
+        return obs, disp_payload, handoff, entry
+
+    _, _, _, t1_entry = make_member_artifacts(
+        "t1", "TASK-201", t1_session, t1_group_exec, t1_sha
+    )
+    t2_obs, t2_disp_payload, t2_handoff, t2_entry = make_member_artifacts(
+        "t2", "TASK-202", t2_session, t2_group_exec, t2_sha
+    )
+    t2_cursor = copy.deepcopy(t2_obs["cursor"])
+
+    packet["handler_member_roster"] = pin(
+        "squad-roster.json",
+        {
+            "plan": plan,
+            "work": scoped_work,
+            "members": [t1_entry, t2_entry],
+        },
+    )
+    packet["validation_predecessor"] = {
+        "cursor": t2_cursor,
+        "approval": "approved-start",
+        "task": "TASK-202",
+        "disposition_request": disposition_request(
+            "session.terminal_disposition",
+            workspace,
+            "handed-off",
+            t2_cursor,
+            t2_disp_payload,
+        ).pending(),
+    }
+    expected = {
+        "workspace_uuid": workspace,
+        "cursor": t2_cursor,
+        "bundle_id": retained["bundle_id"],
+        "operation": None,
+    }
+    start_data = {"title": "Epic Squad Validation", "existing": "archive-disposed"}
+    operation = {
+        "schema": "aquarium.adaptive-apply-input/v1",
+        "command": "session.start",
+        "input": start_data,
+        "idempotency_key": "start-squad-validation-multi-member",
+        "expected": expected,
+    }
+    consent = {
+        "source": "user",
+        "reference": "approved-start",
+        "expected": expected,
+        "input_digest": sha256(canonical_json(start_data)),
+    }
+    packet["authorizations"] = [
+        {
+            **consent,
+            "command": "session.start",
+            "consumed": False,
+            "members": ["TASK-201", "TASK-202"],
+        }
+    ]
+
+    client.observe = lambda **_: copy.deepcopy(t2_obs)
+    group_calls = []
+    t1_closure_cause = {"value": "completion"}
+
+    def group_show(session, group, **fence):
+        group_calls.append((session, group, dict(fence)))
+        if session == t1_session:
+            if fence.get("archived") is not True:
+                raise BundleError(
+                    "SESSION_ID_MISMATCH",
+                    "Archived earlier member session requires --archived",
+                )
+            assert fence == {"if_workspace_uuid": workspace, "archived": True}
+            assert group == t1_group_exec
+            return {
+                "workspace": workspace,
+                "session": session,
+                "session_revision": 6,
+                "truncated": False,
+                "next_page_token": None,
+                "group": {
+                    "base_digest": goal_base_key[2],
+                    "goal_revision": 1,
+                    "closure": {"cause": t1_closure_cause["value"]},
+                    "summary": {
+                        "execution": t1_group_exec,
+                        "outcome": "completed",
+                        "closure_cause": t1_closure_cause["value"],
+                        "definition_digest": goal_group_key[2],
+                    },
+                },
+            }
+        assert session == t2_session and group == t2_group_exec
+        if fence.get("archived") is True:
+            raise BundleError(
+                "SESSION_ID_MISMATCH",
+                "Current active session must not be queried with --archived",
+            )
+        assert fence == {"if_workspace_uuid": workspace}
+        return {
+            "workspace": workspace,
+            "session": session,
+            "session_revision": t2_cursor["session_revision"],
+            "truncated": False,
+            "next_page_token": None,
+            "group": {
+                "base_digest": goal_base_key[2],
+                "closure": {"cause": "returned"},
+                "summary": {
+                    "execution": t2_group_exec,
+                    "outcome": "completed",
+                    "definition_digest": goal_group_key[2],
+                },
+            },
+        }
+
+    client.group_show = group_show
+    monkeypatch.setattr(
+        adaptive_squad, "scoped_squad_planning_approval", lambda *_: approval
+    )
+    monkeypatch.setattr(
+        execution, "handler_early_ee", lambda *args, **kwargs: {"approval": approval}
+    )
+    monkeypatch.setattr(execution, "scoped_settlement", lambda *args: "settled")
+    monkeypatch.setattr(
+        execution,
+        "scoped_journal_location",
+        lambda *args, **kwargs: (tmp_path / "pending", "request.json"),
+    )
+    monkeypatch.setattr(
+        execution,
+        "scoped_store_lock",
+        lambda *args, **kwargs: nullcontext(lambda: None),
+    )
+    monkeypatch.setattr(
+        execution,
+        "handler_git",
+        lambda repo, command, *args: (t2_sha + "\n").encode(),
+    )
+    monkeypatch.setattr(
+        execution, "handler_member_git_identity", lambda *args, **kwargs: None
+    )
+    monkeypatch.setattr(NativeRuntimeClient, "outcome", lambda self, native: t2_handoff)
+    sent = []
+
+    class ReachedNativeMutation(Exception):
+        pass
+
+    def submit(self, native):
+        sent.append(native)
+        raise ReachedNativeMutation
+
+    monkeypatch.setattr(NativeRuntimeClient, "execute", submit)
+
+    with pytest.raises(ReachedNativeMutation):
+        scoped_apply(
+            tmp_path,
+            ["definitions"],
+            "epic-squad",
+            qualification,
+            client,
+            operation,
+            consent=consent,
+        )
+    assert len(sent) == 1 and sent[0].command == "session.start"
+    assert group_calls == [
+        (t1_session, t1_group_exec, {"if_workspace_uuid": workspace, "archived": True}),
+        (t2_session, t2_group_exec, {"if_workspace_uuid": workspace}),
+    ]
+
+    # Negative check: archived earlier member with replan closure still fails closed.
+    (tmp_path / "pending" / "request.json").unlink()
+    t1_closure_cause["value"] = "replan"
+    sent.clear()
+    with pytest.raises(
+        BundleError,
+        match="Member roster Group differs from the registered v3 Goal pair",
+    ) as replan_err:
+        scoped_apply(
+            tmp_path,
+            ["definitions"],
+            "epic-squad",
+            qualification,
+            client,
+            operation,
+            consent=consent,
+        )
+    assert replan_err.value.code == "source-drift"
+    assert sent == []
+
+
+def test_dirws_recovery_journal_enforces_strict_0700_under_0022_umask(tmp_path):
+    """F3: DIRWS recovery journal directories are created with 0700 under umask 0022 and reject lax reuse."""
+    old_umask = os.umask(0o022)
+    try:
+        dirws = tmp_path / "dirws-journal" / "INIT-060"
+        dirws.mkdir(parents=True, mode=0o700)
+        os.chmod(dirws, 0o700)
+        workspace = str(uuid4())
+        folder = execution.scoped_store_journal(dirws, workspace)
+
+        with execution.scoped_store_lock(
+            dirws, workspace, workspace_kind="directory"
+        ) as verify_lock:
+            verify_lock()
+            assert stat.S_IMODE(folder.stat().st_mode) == 0o700
+            assert stat.S_IMODE(folder.parent.stat().st_mode) == 0o700
+            assert stat.S_IMODE(folder.parent.parent.stat().st_mode) == 0o700
+            assert stat.S_IMODE((folder / ".lock").stat().st_mode) == 0o600
+
+            pending_record = {"request": "init-start"}
+            execution.scoped_save_pending(
+                dirws,
+                folder,
+                "request.json",
+                pending_record,
+                workspace_kind="directory",
+            )
+            execution.scoped_journal_state(
+                dirws,
+                folder,
+                "request.json",
+                pending_record,
+                status="verified",
+                workspace_kind="directory",
+            )
+            assert stat.S_IMODE((folder / "request.json").stat().st_mode) == 0o600
+            assert stat.S_IMODE((folder / "request.json.state").stat().st_mode) == 0o600
+            saved_state = json.loads((folder / "request.json.state").read_text())
+            assert saved_state["status"] == "verified"
+            assert "workspace_kind" not in saved_state
+
+        # Reuse with insecure group/other permissions on journal folder is rejected fail-closed.
+        os.chmod(folder, 0o755)
+        try:
+            with (
+                pytest.raises(BundleError, match="strict 0700") as lock_err,
+                execution.scoped_store_lock(
+                    dirws, workspace, workspace_kind="directory"
+                ),
+            ):
+                pass
+            assert lock_err.value.code == "unsafe"
+            with pytest.raises(BundleError, match="strict 0700") as save_err:
+                execution.scoped_save_pending(
+                    dirws,
+                    folder,
+                    "second.json",
+                    {"request": "second"},
+                    workspace_kind="directory",
+                )
+            assert save_err.value.code == "unsafe"
+        finally:
+            os.chmod(folder, 0o700)
+
+        # Reuse with insecure group/other permissions on journal parent is rejected fail-closed.
+        os.chmod(folder.parent, 0o755)
+        try:
+            with (
+                pytest.raises(BundleError, match="strict 0700") as parent_err,
+                execution.scoped_store_lock(
+                    dirws, workspace, workspace_kind="directory"
+                ),
+            ):
+                pass
+            assert parent_err.value.code == "unsafe"
+        finally:
+            os.chmod(folder.parent, 0o700)
+
+        # Lax DIRWS root is also refused by scoped_store_lock.
+        os.chmod(dirws, 0o755)
+        try:
+            with (
+                pytest.raises(BundleError, match="strict 0700") as root_err,
+                execution.scoped_store_lock(
+                    dirws, workspace, workspace_kind="directory"
+                ),
+            ):
+                pass
+            assert root_err.value.code == "unsafe"
+        finally:
+            os.chmod(dirws, 0o700)
+    finally:
+        os.umask(old_umask)
