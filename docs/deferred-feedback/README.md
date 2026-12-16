@@ -11,6 +11,7 @@ This index owns **TO-BE** small actionable findings intentionally postponed from
 | [DF-005](#df-005-reconcile-the-parent-epic-lifecycle-at-handler-work-start) | Reconcile the parent Epic lifecycle at Handler work start | `epic-handler` lifecycle guidance |
 | [DF-006](#df-006-review-squad-composition-boundaries-before-external-role-extension) | Review Squad composition boundaries before major extension | `adaptive_squad.py` composition/commit |
 | [DF-008](#df-008-investigate-terminal-observer-teardown-eperm-on-macos) | Investigate terminal observer teardown EPERM on macOS | `tests/vm/host_wrapper.py` |
+| [DF-011](#df-011-register-and-verify-aquarium-on-agy-partner-marketplace) | Register and verify Aquarium on AGY Partner Marketplace | AGY distribution / `README.md` |
 
 ## DF-002: Replace the forgeable commit-gate authorization marker
 
@@ -48,3 +49,10 @@ This index owns **TO-BE** small actionable findings intentionally postponed from
 - Owner: the VM host wrapper's observer lifecycle (`tests/vm/host_wrapper.py`).
 - Reason for deferral: this is separate from the Mulgae consumer correction. Same-Job terminal reconnection recovered the authoritative result and export without another workload, consumer mutation or VM reservation.
 - Re-entry condition: at the next observer-lifecycle maintenance, establish the cause with owned-child exit and reap evidence and verify the macOS terminal-exit boundary. Do not suppress permission errors, infer termination without proof, signal an unrelated process group or weaken the fail-closed unknown result.
+
+## DF-011: Register and verify Aquarium on AGY Partner Marketplace
+
+- Actionable issue: AGY `v0.1.24` distribution was verified from the packaged `.zip`/local install (`aquarium-v0.1.24-agy.zip`), while listing and live install verification on the AGY Partner Marketplace (`aquarium@antigravity-plugins-partners`) were not completed during `EPIC-053`.
+- Owner: AGY distribution packaging and public install guidance (`README.md`, `README.ko.md`).
+- Reason for deferral: Master chose to defer Partner Marketplace submission until a later release/distribution pass; `README.md` and `README.ko.md` already mark Partner Marketplace installation as contingent on listing.
+- Re-entry condition: when Master decides to publish Aquarium to the AGY Partner Marketplace, submit the current validated AGY package, verify live `agy plugin install aquarium@antigravity-plugins-partners`, and update `README.md`/`README.ko.md` if install wording changes.
