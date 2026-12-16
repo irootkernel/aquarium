@@ -201,7 +201,7 @@ def test_goal_review_ordinal_is_bound_to_the_current_group_plan():
     assert decision["routes"]["replan"]["effect"] == "replan"
 
 
-def test_workspace_removal_replay_requires_success_with_v13_receipt() -> None:
+def test_workspace_removal_replay_requires_success_with_v14_receipt() -> None:
     runtime = verify_podway_compatibility.podway_runtime_qualification
     result = runtime.workspace_removal_result(
         removal_replay_process(), "/tmp/repository", None
@@ -209,7 +209,7 @@ def test_workspace_removal_replay_requires_success_with_v13_receipt() -> None:
     assert result["already_absent"] is True
     assert result["workspace_uuid"] is None
     assert (
-        verify_podway_compatibility.RESULT_SCHEMA == "aquarium-podway-compatibility.v13"
+        verify_podway_compatibility.RESULT_SCHEMA == "aquarium-podway-compatibility.v14"
     )
     assert verify_podway_compatibility.EXPECTED_VERSION == "v0.2.20"
 
@@ -744,3 +744,58 @@ def test_scoped_runtime_call_enforces_expected_exit_code(tmp_path):
         runtime.RuntimeQualificationError, match="LEGACY_RUNTIME_STATE_UNSUPPORTED"
     ):
         client.call("status", error="LEGACY_RUNTIME_STATE_UNSUPPORTED", expected_exit=5)
+
+
+@pytest.mark.parametrize(
+    ("auto_dossier_transition", "should_pass"),
+    [
+        (None, False),
+        (
+            {
+                "committed_handler_t01_zero_collision": True,
+                "committed_squad_t01_zero_collision": False,
+                "semantic_gap_abort_slot_released": True,
+            },
+            False,
+        ),
+        (
+            {
+                "committed_handler_t01_zero_collision": True,
+                "committed_squad_t01_zero_collision": True,
+                "semantic_gap_abort_slot_released": True,
+            },
+            True,
+        ),
+    ],
+)
+def test_v14_verify_requires_auto_dossier_transition_flags(
+    monkeypatch, tmp_path, auto_dossier_transition, should_pass
+):
+    module = verify_podway_compatibility
+    runtime = module.podway_runtime_qualification
+
+    monkeypatch.setattr(
+        runtime, "check_repository", lambda *_args, **_kwargs: ("deadbeef", "cafebabe")
+    )
+    monkeypatch.setattr(module, "exact_binary", lambda value: Path(value))
+    monkeypatch.setattr(module, "require_version", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(module, "run", lambda *_args, **_kwargs: (0, "{}"))
+    monkeypatch.setattr(runtime, "process_for_payload", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(runtime, "release_identity", lambda *_args, **_kwargs: {})
+    monkeypatch.setattr(module, "pair_inventory", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(module, "negative_declarations", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(
+        runtime, "sha256_file", lambda *_args, **_kwargs: "sha256:" + "0" * 64
+    )
+    payload = {"store18_runtime": {"store_generation": 18}}
+    if auto_dossier_transition is not None:
+        payload["auto_dossier_transition"] = auto_dossier_transition
+    monkeypatch.setattr(runtime, "qualify_runtime", lambda *_args, **_kwargs: payload)
+
+    if should_pass:
+        result = module.verify(tmp_path / "podway", tmp_path)
+        assert result["schema"] == "aquarium-podway-compatibility.v14"
+        assert result["auto_dossier_transition"] == auto_dossier_transition
+    else:
+        with pytest.raises(module.CompatibilityError, match="auto_dossier_transition"):
+            module.verify(tmp_path / "podway", tmp_path)

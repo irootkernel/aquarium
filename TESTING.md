@@ -1375,7 +1375,9 @@ and `tests/vm/host_bundle.py` qualify the official v0.2.20 artifact at
 `d323777460080b2a31f52cf3cbf589067d5f7b78` and manifest
 `sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`,
 using Store 18 (`XREFS` generation 17 plus `DIRWS` generation 18,
-`podway.workspace/v4`) and explicit Gen2 (`aquarium-podway-compatibility.v13`). The
+`podway.workspace/v4`), `auto_dossier_transition` (`aquarium-design-v3` `+ XREFS` →
+caller-owned `archive` → `T01` + semantic-gap abort slot release), and explicit
+Gen2 (`aquarium-podway-compatibility.v14`). The
 harness checks 12 joined pairs across 23 unique YAML files, with five packaged
 bindings, and seals the authentic v0.2.17 previous input and both fixed
 v0.2.20 skill trees. The caller and delegation fixture pairs are in

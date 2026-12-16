@@ -26,7 +26,7 @@ RUNTIME_SPEC.loader.exec_module(podway_runtime_qualification)
 EXPECTED_VERSION = "v0.2.20"
 OUTPUT_SCHEMA = "podway.output/v4"
 AUTHORING_SCHEMA = "podway.successor-authoring-result/v1"
-RESULT_SCHEMA = "aquarium-podway-compatibility.v13"
+RESULT_SCHEMA = "aquarium-podway-compatibility.v14"
 COMMAND_TIMEOUT_SECONDS = 30
 BASE_SCHEMA = "podway.procedure/v3"
 GROUP_SCHEMA = "podway.execution-group/v1"
