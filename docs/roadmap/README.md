@@ -40,7 +40,7 @@ Completed and Cancelled Epics (`EPIC-001`–`EPIC-037`, `EPIC-042`–`EPIC-044`,
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
 | EPIC-053 | Release Aquarium v0.1.24 and Retire Legacy aquarium-for-* Repositories | Completed |
 | EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | Completed |
-| EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | In Progress |
+| EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | In Review |
 | EPIC-061 | Optimize Aquarium Test Environment, Adopt mise Preflight, and Accelerate Local Test Suites | Completed |
 
 ## EPIC-000: Independent Tasks
@@ -143,7 +143,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 ## EPIC-060: Add initiative-commander Skill and Cross-Project Initiative Governance
 
-**Status:** `In Progress`
+**Status:** `In Review`
 
 **Target Release:** Unscheduled (post-`v0.1.24`)
 
@@ -165,7 +165,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 | TASK-288 | Align cross-cutting governance and child-workflow contracts (`sorage-collaboration`, `herdr-supervision`, `aquarium-agy-runtime`, `documentation-governance`, `epic-handler`/`epic-squad`, `docs-setup`) | Update `sorage-collaboration.md` (Commander initiates Initiative-level Exchanges/Handoffs; envelope-named child `epic-squad` Coordinators/`epic-handler` owners join as their Project's participant with unanimous voting while unnamed children/delegated roles stay excluded), `herdr-supervision.md` (cross-repo launch `cwd`, persist-before-dispatch handles, Level-2-before-Level-1 cleanup, mandatory Master prompt escalation), `rules/aquarium-agy-runtime.md`, `documentation-governance.md` (optional hub-owned & multi-scope Initiative Homes preserving single-repo roadmap sole authority and `ADR-0003`), `epic-handler`/`epic-squad` references (`ADR-0016` `XREFS`, pre-Validation `In Review` hold -> `pre-validation-remediation` Goal -> post-Tier-2 Validation, and `source == "user"` verification requiring exact plan path/`plan_sha256` + direct Master reply or verbatim-provenance relay), and verify `inspect_docs.py` on both layouts; pass `make test`. | Completed | TASK-287 |
 | TASK-289 | Synchronize specifications, architecture, root `AGENTS.md`, and public/legal documentation | Update `docs/specs/{capabilities,workflow-contracts,agent-orchestration,local-interfaces}.md`, `docs/architecture/{components,workflow-runtime,state-and-evidence}.md`, `plugins/aquarium/README.md`, root `AGENTS.md` (`<= 12,288` B), `README.md`, `README.ko.md`, `PRIVACY.md`, and `TERMS.md` with prose passes; pass `inspect_docs.py`, `ruby tests/validate.rb`, and `make test`. | Completed | TASK-288 |
 | TASK-290 | Add Podway `v0.2.20` `DIRWS`+`XREFS` compat/qualification tests and VM scenario documentation | Extend `verify_podway_compatibility.py` and `podway_runtime_qualification.py` (verifying `aquarium-initiative-v3` in a `DIRWS` directory alongside a concurrent child Git worktree `.podway/` session linked via `XREFS`, non-Git retention/lock hygiene, and multi-Epic same-repo A-held-`handed_off` -> B-run -> A-Validation-`start` from archived proof); add `tests/vm/recipes/scenarios/initiative-commander.md` and update `TESTING.md`/`tests/vm/README.md`; pass `make test`, `ruby tests/validate.rb` (+ `AQUARIUM_VALIDATE_NATIVE_CLIS=1`), and disposable `/tmp` official `v0.2.20` `make test-podway-compat`. | Completed | TASK-289 |
-| TASK-291 | Complete qualification handoff, CHANGELOG entry, and close `EPIC-060` | Run separately authorized UTM VM checks (`four-host-qualification` `baseline + 1` skills / `DIRWS`+`XREFS` coexistence) and record observations; hand off Master's manual functional verification across four hosts and real multi-repo Initiatives (`sudal-server` / `gul`); record post-`v0.1.24` `CHANGELOG.md` Unreleased entry; obtain Master acceptance, promote `Canonical Outcomes`, and delete `TODO-INITIATIVE-COMMANDER.md`. | Planned | TASK-290 |
+| TASK-291 | Complete qualification handoff, CHANGELOG entry, and close `EPIC-060` | Run separately authorized UTM VM checks (`four-host-qualification` `baseline + 1` skills / `DIRWS`+`XREFS` coexistence) and record observations; hand off Master's manual functional verification across four hosts and real multi-repo Initiatives (`sudal-server` / `gul`); record post-`v0.1.24` `CHANGELOG.md` Unreleased entry; obtain Master acceptance, promote `Canonical Outcomes`, and delete `TODO-INITIATIVE-COMMANDER.md`. | Completed | TASK-290 |
 
 ## EPIC-061: Optimize Aquarium Test Environment, Adopt mise Preflight, and Accelerate Local Test Suites
 

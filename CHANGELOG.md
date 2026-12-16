@@ -7,6 +7,8 @@ This file records concise shipped outcomes and the planned next stable release.
 ### Added
 
 - Add `execute`-mode in-flow Auto-Dossier synthesis to `$aquarium:epic-handler` and `$aquarium:epic-squad` on unchanged `aquarium-design-v3`, pairing pre-write independent Design Evaluator review, exact-diff `$aquarium:task-commit`, caller-owned post-completion `archive` for same-session continuation, fail-closed semantic-gap slot release, composite-SOT waiver fallback, `plan-only` zero-mutation, and Podway opt-out `P01.5` parity.
+- Add explicit-only Class 1 skill `$aquarium:initiative-commander` (34 bundled skills across four hosts) for cross-project Initiative (`INIT-*`) orchestration with nested Herdr supervision (excluding `herdr-zcode` from `commander_launch`), optional Sorage Handoff/Exchange, pre-Validation `In Review` child retention for isolated Tier-2 E2E, and non-breaking v1 `source == "user"` Master escalation.
+- Add reusable `aquarium-initiative-v3` support on Podway `v0.2.20` `DIRWS` (`~/.aquarium/initiative_podways/`) and `XREFS` (`--context-ref`), extending `adaptive_bundles.py` for non-Git workspace locking, retention, and multi-repo provenance alongside archived-predecessor Validation `start` for multi-Epic-per-repo Initiatives.
 
 ### Changed
 
