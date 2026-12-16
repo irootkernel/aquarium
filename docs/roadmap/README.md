@@ -40,7 +40,7 @@ Completed and Cancelled Epics (`EPIC-001`–`EPIC-037`, `EPIC-042`–`EPIC-044`,
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
 | EPIC-053 | Release Aquarium v0.1.24 and Retire Legacy aquarium-for-* Repositories | Completed |
 | EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | Completed |
-| EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | In Review |
+| EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | Completed |
 | EPIC-061 | Optimize Aquarium Test Environment, Adopt mise Preflight, and Accelerate Local Test Suites | Completed |
 
 ## EPIC-000: Independent Tasks
@@ -143,7 +143,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 ## EPIC-060: Add initiative-commander Skill and Cross-Project Initiative Governance
 
-**Status:** `In Review`
+**Status:** `Completed`
 
 **Target Release:** Unscheduled (post-`v0.1.24`)
 
@@ -155,7 +155,7 @@ Performs read-only cross-repo discovery and upfront Master approval before any P
 
 This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/release-policy.md): it adds one Class 1 skill, additively extends `procedure-binding-v3.schema.json` (`initiative` family / `initiative-commander` entrypoint) and `adaptive_bundles.py` (`DIRWS`), and adds one additive reusable Podway `v3` package while keeping existing single-repo `source == "user"` runtime contracts and managed `.podway/procedures/` byte-identical, remaining independent of [EPIC-046](#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows).
 
-**Detailed SOT:** [`$aquarium:initiative-commander` skill and cross-project Initiative governance dossier](../todo/TODO-INITIATIVE-COMMANDER.md)
+**Canonical Outcomes:** [`ADR-0016`](../architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md), [`plugins/aquarium/skills/initiative-commander/SKILL.md`](../../plugins/aquarium/skills/initiative-commander/SKILL.md), [`initiative-sot.md`](../../plugins/aquarium/skills/initiative-commander/references/initiative-sot.md), [`commander-orchestration.md`](../../plugins/aquarium/skills/initiative-commander/references/commander-orchestration.md), [`provisioning-profiles.md`](../../plugins/aquarium/skills/initiative-commander/references/provisioning-profiles.md), [`cross-project-e2e.md`](../../plugins/aquarium/skills/initiative-commander/references/cross-project-e2e.md), [`skill-invocation-gating.md`](../../plugins/aquarium/references/skill-invocation-gating.md), [`sorage-collaboration.md`](../../plugins/aquarium/references/sorage-collaboration.md), [`herdr-supervision.md`](../../plugins/aquarium/references/herdr-supervision.md), [`documentation-governance.md`](../../plugins/aquarium/references/documentation-governance.md), [`aquarium-agy-runtime.md`](../../plugins/aquarium/rules/aquarium-agy-runtime.md), [`docs/specs/capabilities.md`](../specs/capabilities.md), [`docs/specs/workflow-contracts.md`](../specs/workflow-contracts.md), [`docs/specs/agent-orchestration.md`](../specs/agent-orchestration.md), [`docs/specs/local-interfaces.md`](../specs/local-interfaces.md), [`docs/architecture/components.md`](../architecture/components.md), [`docs/architecture/workflow-runtime.md`](../architecture/workflow-runtime.md), [`docs/architecture/state-and-evidence.md`](../architecture/state-and-evidence.md), [`docs/architecture/verification.md`](../architecture/verification.md), [`docs/implementation-tips/changing-skills.md`](../implementation-tips/changing-skills.md), [`docs/implementation-tips/changing-procedures.md`](../implementation-tips/changing-procedures.md), [`AGENTS.md`](../../AGENTS.md), [`README.md`](../../README.md), [`README.ko.md`](../../README.ko.md), [`PRIVACY.md`](../../PRIVACY.md), [`TERMS.md`](../../TERMS.md), [`TESTING.md`](../../TESTING.md), [`tests/vm/recipes/scenarios/initiative-commander.md`](../../tests/vm/recipes/scenarios/initiative-commander.md), [`tests/vm/README.md`](../../tests/vm/README.md#initiative-commander-scenario-specification-epic-060), and [`CHANGELOG.md`](../../CHANGELOG.md) (closed after Master's final Epic acceptance, UTM macOS VM `four-host-qualification` `PASS`, and 4-host disposable Pilot verification; temporary dossier deleted).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
