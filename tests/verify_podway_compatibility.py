@@ -78,6 +78,10 @@ def pair_inventory():
         for family in ("goal", "validation"):
             base = PACKAGED / f"epic-{owner}-{family}-v3.yaml"
             pairs.append((base, group(base), base.with_suffix(".binding.json")))
+    initiative = PACKAGED / "initiative-v3.yaml"
+    pairs.append(
+        (initiative, group(initiative), initiative.with_suffix(".binding.json"))
+    )
     for fixture in ("agent-interaction", "delegated-example"):
         base = FIXTURES / f"{fixture}-v3.yaml"
         pairs.append((base, group(base), None))

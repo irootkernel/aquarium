@@ -1675,7 +1675,7 @@ def selection_contract(
         supported = {"mulgae", "herdr", "subagent-review", "waived"}
         if entrypoint == "epic-squad" and binding["family"] in {"goal", "validation"}:
             supported.add("not-required")
-        if binding["family"] in {"design", "diagnosis"}:
+        if binding["family"] in {"design", "diagnosis", "initiative"}:
             supported.add("not-applicable")
         if approved_route not in supported:
             raise BundleError(
@@ -1942,7 +1942,7 @@ def selected_source(
 
 def selected_pair_review(binding, entrypoint, route):
     """Use the v3 capabilities already verified by pair qualification."""
-    if binding["family"] in {"design", "diagnosis"}:
+    if binding["family"] in {"design", "diagnosis", "initiative"}:
         if route not in {None, "not-applicable"}:
             raise BundleError(
                 "route-unavailable", "Review is inapplicable to this pair"
@@ -2136,6 +2136,13 @@ def retain_selected(
     binding_path=None,
     qualification=None,
 ):
+    if entrypoint == "initiative-commander" and (
+        getattr(client, "workspace_kind", "git_worktree") != "directory"
+    ):
+        raise BundleError(
+            "incompatible",
+            "Initiative retention requires an isolated non-Git directory workspace (DIRWS)",
+        )
     selected = selected_source(
         repository,
         source_path,
@@ -2293,6 +2300,13 @@ def selected_session(
     qualification=None,
 ):
     """Resolve and validate an admitted session without repeating adoption checks."""
+    if entrypoint == "initiative-commander" and (
+        getattr(client, "workspace_kind", "git_worktree") != "directory"
+    ):
+        raise BundleError(
+            "incompatible",
+            "Initiative runtime requires an isolated non-Git directory workspace (DIRWS)",
+        )
     bundle = resume_selected(
         repository,
         roots,

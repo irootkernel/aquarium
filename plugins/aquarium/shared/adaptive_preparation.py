@@ -26,6 +26,7 @@ from adaptive_bundles import (
     _ignored_local,
     _rename_exclusive,
     bundle_members,
+    check_directory_bundle_permissions,
     contained,
     directory,
     local_status,
@@ -949,10 +950,27 @@ def pair_source_authority(repository, assignment):
     plan = assignment["target"]["procedure_plan"]
     family = "war-room" if plan["family"] == "diagnosis" else plan["family"]
     sources = []
-    for filename in (
-        f"aquarium-{family}-v3.yaml",
-        f"aquarium-{family}-default-v3.yaml",
-    ):
+    pair_files = (
+        (
+            ("aquarium-initiative-v3.yaml", "adaptive/reusable/initiative-v3.yaml"),
+            (
+                "aquarium-initiative-default-v3.yaml",
+                "adaptive/reusable/initiative-default-v3.yaml",
+            ),
+        )
+        if family == "initiative"
+        else (
+            (
+                f"aquarium-{family}-v3.yaml",
+                f"podway/procedures/aquarium-{family}-v3.yaml",
+            ),
+            (
+                f"aquarium-{family}-default-v3.yaml",
+                f"podway/procedures/aquarium-{family}-default-v3.yaml",
+            ),
+        )
+    )
+    for filename, asset_rel in pair_files:
         path = Path(".podway/procedures") / filename
         try:
             raw = read_regular(repository, path)
@@ -960,7 +978,7 @@ def pair_source_authority(repository, assignment):
             if error.code != "missing":
                 raise
             continue
-        packaged = read_regular(ASSETS, Path("podway/procedures") / filename)
+        packaged = read_regular(ASSETS, Path(asset_rel))
         current = raw == packaged
         sources.append(
             {
@@ -1358,6 +1376,20 @@ def prepare_pair(repository, assignment, client, *, workspace_kind=None):
     client.successor_identity()
     entry = selected["entry"]
 
+    effective_workspace_kind = (
+        workspace_kind
+        if workspace_kind is not None
+        else getattr(client, "workspace_kind", "git_worktree")
+    )
+    if (
+        plan.get("family") == "initiative"
+        or plan.get("entrypoint") == "initiative-commander"
+    ) and effective_workspace_kind != "directory":
+        raise BundleError(
+            "incompatible",
+            "Initiative preparation requires an isolated non-Git directory workspace (DIRWS)",
+        )
+
     def recheck():
         if (
             requirements(repository, assignment)
@@ -1369,9 +1401,10 @@ def prepare_pair(repository, assignment, client, *, workspace_kind=None):
         check_bases(repository, selected["composition_bases"])
         orig = entry.get("bundle")
         if orig:
-            bundle = verified_bundle(
-                repository, contained(repository, orig), generation=3
-            )
+            orig_path = contained(repository, orig)
+            bundle = verified_bundle(repository, orig_path, generation=3)
+            if effective_workspace_kind == "directory":
+                check_directory_bundle_permissions(repository, orig_path, generation=3)
             sources = bundle["source"], bundle["group_source"]
         else:
             sources = load_pair_sources(repository, entry)[:2]
@@ -1382,7 +1415,9 @@ def prepare_pair(repository, assignment, client, *, workspace_kind=None):
 
     files = {"base": "procedure.yaml", "group": "group.yaml"}
     schemas = {"base": BASE_V3, "group": GROUP_V1}
-    with publication_lock(repository) as verify_worktree:
+    with publication_lock(
+        repository, workspace_kind=effective_workspace_kind
+    ) as verify_worktree:
         recheck()
         base, group, binding = (
             copy.deepcopy(selected[k]) for k in ("base", "group", "binding")
@@ -1425,7 +1460,12 @@ def prepare_pair(repository, assignment, client, *, workspace_kind=None):
                         ),
                     )
         local = _ignored_local(
-            repository, write_root, "pending", local_name=".candidates", generation=3
+            repository,
+            write_root,
+            "pending",
+            local_name=".candidates",
+            generation=3,
+            workspace_kind=effective_workspace_kind,
         )
         staging = ".prepare-" + uuid.uuid4().hex
         with directory(repository, local) as parent:
@@ -1520,6 +1560,7 @@ def prepare_pair(repository, assignment, client, *, workspace_kind=None):
                         bundle_id,
                         local_name=".candidates",
                         generation=3,
+                        workspace_kind=effective_workspace_kind,
                     )
                     write_new(descriptor, "binding.json", canonical_json(binding))
                     os.fsync(descriptor)
@@ -1537,7 +1578,12 @@ def prepare_pair(repository, assignment, client, *, workspace_kind=None):
                                 "Existing pair candidate differs",
                             )
                     os.fsync(parent)
-                    local_status(repository, output, generation=3)
+                    if effective_workspace_kind == "directory":
+                        check_directory_bundle_permissions(
+                            repository, output, generation=3
+                        )
+                    else:
+                        local_status(repository, output, generation=3)
                     verified_bundle(repository, output, generation=3)
                 finally:
                     cleanup_owned(

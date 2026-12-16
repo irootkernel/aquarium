@@ -5,7 +5,13 @@ import re
 import stat
 from pathlib import Path
 
-ENTRYPOINTS = {"new-feature", "new-project", "refactor", "epic-squad"}
+ENTRYPOINTS = {
+    "new-feature",
+    "new-project",
+    "refactor",
+    "epic-squad",
+    "initiative-commander",
+}
 WORKSPACE_KINDS = ("git_worktree", "directory")
 
 
@@ -245,6 +251,22 @@ def branch(repository, entrypoint, *, opt_out=False):
                 "Podway opt-out on this helper requires a Design entrypoint"
             )
         return None
+    if entrypoint == "initiative-commander":
+        if not opt_out:
+            return None
+        return {
+            "status": "podway-inapplicable",
+            "reason": "explicit-opt-out",
+            "entrypoint": entrypoint,
+            "dispatch": None,
+            "next_owner": "Commander",
+            "requirements": [
+                "Read-only cross-repo discovery, resolved Initiative Execution SOT and upfront Master Initiative Execution Envelope",
+                "Per-repository roadmap sole authority, isolated Tier-1/Tier-2 verification and owning-repo remediation",
+                "Master source == 'user' escalation for child Epic P06 plans, child closeouts, interactive CLI prompts and exact-diff commits",
+                "Final Master Initiative acceptance, live Git/roadmap re-read on resume and zero ~/.aquarium/initiative_podways/ creation",
+            ],
+        }
     scope = Path(repository).expanduser().resolve()
     if entrypoint == "epic-squad":
         if not opt_out:

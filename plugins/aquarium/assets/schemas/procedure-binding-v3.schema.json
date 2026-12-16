@@ -873,7 +873,8 @@
             "goal",
             "validation",
             "design",
-            "diagnosis"
+            "diagnosis",
+            "initiative"
           ]
         },
         "base": {
@@ -986,7 +987,8 @@
             "goal",
             "validation",
             "design",
-            "diagnosis"
+            "diagnosis",
+            "initiative"
           ]
         },
         "entrypoints": {
@@ -1002,7 +1004,8 @@
               "new-feature",
               "new-project",
               "refactor",
-              "war-room"
+              "war-room",
+              "initiative-commander"
             ]
           }
         },
@@ -1412,6 +1415,42 @@
                   "properties": {
                     "id": {
                       "pattern": "^aquarium-adapt-diagnosis-[a-z0-9]+(?:-[a-z0-9]+)*$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "family": {
+                "const": "initiative"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "entrypoints": {
+                "items": {
+                  "enum": [
+                    "initiative-commander"
+                  ]
+                }
+              },
+              "base": {
+                "if": {
+                  "properties": {
+                    "id": {
+                      "pattern": "^aquarium-adapt-"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "id": {
+                      "pattern": "^aquarium-adapt-initiative-[a-z0-9]+(?:-[a-z0-9]+)*$"
                     }
                   }
                 }

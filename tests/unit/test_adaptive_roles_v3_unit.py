@@ -176,7 +176,7 @@ def test_partial_criterion_batch_keeps_untouched_negative_and_null_states():
 
 def test_all_shipped_v3_role_slots_cover_their_required_native_items():
     catalog = [row for _, row in source_records(generation=3)]
-    assert len(catalog) == 10
+    assert len(catalog) == 11
     seen = set()
     for record in catalog:
         base, group, binding = read_pair_package(record)

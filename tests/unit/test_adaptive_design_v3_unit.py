@@ -640,18 +640,19 @@ def test_design_v3_pre_write_stop_and_not_achieved_leave_zero_files_written(
     assert not list(tmp_path.iterdir())
 
 
-def test_adaptive_admission_keeps_closed_five_family_eight_entrypoint_bounds():
+def test_adaptive_admission_keeps_closed_six_family_nine_entrypoint_bounds():
     expected_families = {
         "task": {"task-handler"},
         "goal": {"epic-handler", "epic-squad"},
         "validation": {"epic-validator", "epic-handler", "epic-squad"},
         "design": {"new-feature", "new-project", "refactor"},
         "diagnosis": {"war-room"},
+        "initiative": {"initiative-commander"},
     }
     assert FAMILY_ENTRYPOINTS == expected_families
-    assert len(FAMILY_ENTRYPOINTS) == 5
+    assert len(FAMILY_ENTRYPOINTS) == 6
     all_entrypoints = {ep for eps in FAMILY_ENTRYPOINTS.values() for ep in eps}
-    assert len(all_entrypoints) == 8
+    assert len(all_entrypoints) == 9
 
     schema = json.loads(
         (ASSETS / "schemas/procedure-binding-v3.schema.json").read_text()

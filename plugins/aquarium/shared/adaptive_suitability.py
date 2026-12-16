@@ -1050,6 +1050,19 @@ def qualify_prepared_pair(
     recheck(source, binding, group_source=source_group)
     retained = None
     if grant is not None:
+        client_kind = getattr(client, "workspace_kind", "git_worktree")
+        if (
+            binding.get("family") == "initiative"
+            or assignment["target"]["procedure_plan"].get("entrypoint")
+            == "initiative-commander"
+        ) and client_kind != "directory":
+            raise BundleError(
+                "incompatible",
+                "Initiative retention requires an isolated non-Git directory workspace (DIRWS)",
+            )
+        ws_kwargs = (
+            {"workspace_kind": "directory"} if client_kind == "directory" else {}
+        )
         retained = publish_bundle(
             repository,
             grant["roots"],
@@ -1060,6 +1073,7 @@ def qualify_prepared_pair(
             qualify=recheck,
             native_identity=client.pair_identity,
             generation=3,
+            **ws_kwargs,
         )
     return {
         "status": "qualified-known" if known or reused else "qualified",

@@ -574,9 +574,9 @@ def test_v12_inventory_refuses_live_root_before_any_child(monkeypatch):
     ):
         module.verify(Path("/not-needed/podway"), SCRIPT.parents[1])
     pairs = module.pair_inventory()
-    assert len(pairs) == 12
-    assert len({source for base, group, _ in pairs for source in (base, group)}) == 23
-    assert sum(binding is not None for _, _, binding in pairs) == 5
+    assert len(pairs) == 13
+    assert len({source for base, group, _ in pairs for source in (base, group)}) == 25
+    assert sum(binding is not None for _, _, binding in pairs) == 6
 
 
 def test_disposable_environment_ignores_inherited_git_and_home(tmp_path, monkeypatch):

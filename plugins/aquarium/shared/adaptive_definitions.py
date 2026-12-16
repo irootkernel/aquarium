@@ -30,6 +30,7 @@ FAMILY_ENTRYPOINTS = {
     "validation": {"epic-validator", "epic-handler", "epic-squad"},
     "design": {"new-feature", "new-project", "refactor"},
     "diagnosis": {"war-room"},
+    "initiative": {"initiative-commander"},
 }
 BINDING_V3 = "aquarium.procedure-binding/v3"
 FRAGMENT_V3 = "aquarium.procedure-fragment/v3"

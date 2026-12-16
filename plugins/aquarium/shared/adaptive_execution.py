@@ -40,6 +40,7 @@ ACTIVATED = {
     "new-project": {"design"},
     "refactor": {"design"},
     "war-room": {"diagnosis"},
+    "initiative-commander": {"initiative"},
 }
 TASK_SKILLS = {
     "task-plan",
@@ -9710,6 +9711,7 @@ def validation_member_roster(
     base=None,
     author_reports=None,
     client=None,
+    archived=False,
 ):
     """Verify substantive member handoffs against the approved order."""
     work = work_identity(assignment)
@@ -9762,7 +9764,7 @@ def validation_member_roster(
         receipt = handler_pinned_body(repository, member.get("commit"))
         if scoped:
             status, lifecycle, group_key = scoped_validation_member(
-                client, work, member, terminal
+                client, work, member, terminal, archived=archived
             )
             goal_outcome = (status.get("goal") or {}).get("outcome")
         else:
@@ -9840,7 +9842,7 @@ def validation_member_roster(
     return {"status": "verified-member-roster"}
 
 
-def scoped_validation_member(client, work, member, terminal):
+def scoped_validation_member(client, work, member, terminal, *, archived=False):
     """Recover the completed member's exact native Base and returned Group."""
     from adaptive_admission import read_pair_package
     from adaptive_definitions import member_key, pair_key
@@ -9861,22 +9863,47 @@ def scoped_validation_member(client, work, member, terminal):
         "source-drift",
     )
     execution = uuid_argument(member.get("group_execution"))
-    view = next(
-        iter(
-            scoped_pages(
-                lambda **page: client.group_show(
-                    cursor["session"], execution, if_workspace_uuid=workspace, **page
-                ),
-                cursor["session_revision"],
+    if archived:
+        view = client.group_show(
+            cursor["session"],
+            execution,
+            if_workspace_uuid=workspace,
+            archived=True,
+        )
+        require(
+            isinstance(view.get("session_revision"), int)
+            and not isinstance(view.get("session_revision"), bool)
+            and view["session_revision"] >= cursor["session_revision"],
+            "Archived member Group revision predates pinned terminal",
+            "stale-observation",
+        )
+    else:
+        view = next(
+            iter(
+                scoped_pages(
+                    lambda **page: client.group_show(
+                        cursor["session"],
+                        execution,
+                        if_workspace_uuid=workspace,
+                        **page,
+                    ),
+                    cursor["session_revision"],
+                )
             )
         )
-    )
     group = view["group"]
     summary = group["summary"]
     require(
         view["workspace"] == workspace
         and view["session"] == cursor["session"]
         and summary["execution"] == execution
+        and (
+            not archived
+            or (
+                cursor["selected_group"] == execution
+                and cursor["goal_revision"] is not None
+            )
+        )
         and group["base_digest"] == base_key[2]
         and summary["definition_digest"] == group_key[2]
         and summary["outcome"] == "completed"
@@ -10859,13 +10886,23 @@ def handoff_context(
 
 # Generation 3 uses the scoped native frame directly. The legacy projection above
 # remains the only consumer of unscoped v2 observations.
-def scoped_runtime_packet(repository, entrypoint, qualification, roots, route=None):
+def scoped_runtime_packet(
+    repository, entrypoint, qualification, roots, route=None, *, workspace_kind=None
+):
     from adaptive_native_runtime import bundle_id, require
     from adaptive_suitability import resolver_scope
 
     assignment = invocation_assignment(qualification)
     plan = assignment["target"].get("procedure_plan", {})
     review = assignment["authority"]["review"].get("route")
+    if workspace_kind is not None and (
+        entrypoint == "initiative-commander" or plan.get("family") == "initiative"
+    ):
+        require(
+            workspace_kind == "directory",
+            "Initiative runtime requires an isolated non-Git directory workspace (DIRWS)",
+            "incompatible",
+        )
     require(
         plan.get("entrypoint") == entrypoint
         and plan.get("generation", 3) == 3
@@ -10880,7 +10917,7 @@ def scoped_runtime_packet(repository, entrypoint, qualification, roots, route=No
     allowed_routes = {"mulgae", "herdr", "subagent-review", "waived"}
     if entrypoint == "epic-squad":
         allowed_routes.add("not-required")
-    if plan["family"] in {"design", "diagnosis"}:
+    if plan["family"] in {"design", "diagnosis", "initiative"}:
         allowed_routes = {"not-applicable"}
     require(
         review in allowed_routes, "Review route is unavailable", "route-unavailable"
@@ -10954,6 +10991,7 @@ def scoped_runtime_preflight(
     consent=None,
     readback_only=False,
     proposing=False,
+    workspace_kind=None,
 ):
     """Refuse local selection and authority conflicts without a native probe."""
     from adaptive_bundles import roots_for, verified_bundle
@@ -10967,8 +11005,23 @@ def scoped_runtime_preflight(
 
     repository = Path(repository).resolve()
     request = checked_apply(operation) if operation is not None else None
-    assignment, packet = scoped_runtime_packet(
-        repository, entrypoint, qualification, roots, route
+    assignment, packet = (
+        scoped_runtime_packet(
+            repository,
+            entrypoint,
+            qualification,
+            roots,
+            route,
+            workspace_kind=workspace_kind,
+        )
+        if workspace_kind is not None
+        else scoped_runtime_packet(
+            repository,
+            entrypoint,
+            qualification,
+            roots,
+            route,
+        )
     )
     uuid_argument(packet.get("workspace"))
     if session is not None:
@@ -11331,6 +11384,12 @@ def scoped_retain(
         and Path(assignment["work"]["repository"]).resolve() == repository,
         "Retention invocation scope differs",
     )
+    if entrypoint == "initiative-commander" or plan.get("family") == "initiative":
+        require(
+            getattr(client, "workspace_kind", "git_worktree") == "directory",
+            "Initiative retention requires an isolated non-Git directory workspace (DIRWS)",
+            "incompatible",
+        )
     retention_scope(repository, assignment, client, roots=roots, write_root=write_root)
     if assignment["target"].get("prepared_definition"):
         result = qualify_prepared(
@@ -11402,6 +11461,7 @@ def scoped_retain(
         native_identity=client.pair_identity,
         generation=3,
         group_source=group_raw,
+        **_client_workspace_kwargs(client),
     )
     return {
         "status": "retained",
@@ -12087,6 +12147,61 @@ def scoped_result_ready(observation, definition, current_values):
                 "An applicable Group result item is missing",
                 "not-established",
             )
+
+
+def scoped_initiative_group_return(
+    client, observation, pair, evidence, execution_status
+):
+    from adaptive_native_runtime import require
+
+    require(
+        execution_status in {"completed", "stopped"},
+        "Initiative Group return needs an explicit execution status",
+        "not-established",
+    )
+    cursor = observation["cursor"]
+    scope = (cursor.get("attempt") or {}).get("scope") or {}
+    execution = scope.get("group_execution_id") or cursor.get("selected_group")
+    group_digest = scope.get("definition_digest") or pair["group_key"][2]
+    rows = scoped_history(
+        client, observation, execution=execution, definition=group_digest
+    )
+    valid_decisions = [
+        row
+        for row in rows
+        if row.get("validity") == "valid"
+        and row.get("lifecycle") == "completed"
+        and isinstance(row.get("decision"), dict)
+        and row["attempt"]["node"] in {"decide-stage-completion", "decide-e2e-outcome"}
+    ]
+    require(
+        bool(valid_decisions),
+        "Initiative Group return requires a completed valid routing decision",
+        "not-established",
+    )
+    latest = max(valid_decisions, key=lambda row: row["trace_sequence"])
+    decision_node = latest["attempt"]["node"]
+    chosen = latest["decision"].get("option")
+    if execution_status == "completed":
+        require(
+            decision_node == "decide-e2e-outcome"
+            and chosen == "ready"
+            and scoped_value(
+                evidence,
+                "e2e-outcome",
+                scope="local",
+                node="cross-project-e2e-and-remediation",
+            )
+            == "pass",
+            "Initiative Group cannot return completed without a current decide-e2e-outcome ready decision and passing Tier-2 E2E",
+            "not-established",
+        )
+    else:
+        require(
+            chosen == "stop-with-direction",
+            "Initiative Group stopped return requires a stop-with-direction decision",
+            "not-established",
+        )
 
 
 def scoped_basis(packet, settlement):
@@ -13240,6 +13355,7 @@ def scoped_approval_history(client, observation, approval, *, target_cursor=None
             "approve-diff",
             "approve-application",
             "approve-documentation",
+            "master-final-acceptance",
             "task-commit-decision",
             "epic-master-decision",
             "epic-correction-commit-decision",
@@ -14294,6 +14410,7 @@ def scoped_decision_policy(
         "approve-diff",
         "approve-application",
         "approve-documentation",
+        "master-final-acceptance",
         "task-commit-decision",
         "epic-master-decision",
         "epic-correction-commit-decision",
@@ -14309,9 +14426,37 @@ def scoped_decision_policy(
             packet,
             request,
             sources=("user",)
-            if node.startswith("approve-") or node == "epic-master-decision"
+            if node.startswith("approve-")
+            or node in {"epic-master-decision", "master-final-acceptance"}
             else ("user", "coordinator"),
         )
+        if node == "master-final-acceptance" and option == "approved":
+            acceptance_evidence = scoped_value(
+                evidence,
+                "acceptance-evidence",
+                scope="local",
+                node="initiative-result-basis",
+            )
+            require(
+                scoped_value(
+                    evidence,
+                    "master-acceptance-direction",
+                    scope="local",
+                    node="initiative-result-basis",
+                )
+                == "approved"
+                and scoped_value(
+                    evidence,
+                    "acceptance-binding",
+                    scope="local",
+                    node="initiative-result-basis",
+                )
+                == "exact"
+                and isinstance(acceptance_evidence, dict)
+                and acceptance_evidence.get("kind") == "artifact",
+                "Master final acceptance requires exact bound user approval evidence",
+                "authority-required",
+            )
         scoped_settlement(packet, observation)
     effect_source = {
         "approve-application": ("apply-documents", "document"),
@@ -14840,20 +14985,40 @@ def scoped_build_request(
             from adaptive_native_runtime import (
                 NativeRuntimeClient,
                 request_from_pending,
+                uuid_argument,
             )
 
-            predecessor = packet.get("validation_predecessor", {})
             require(
-                observation is not None
-                and observation["lifecycle"] == "completed"
-                and (observation.get("goal") or {}).get("outcome") == "achieved"
-                and predecessor.get("cursor") == cursor
-                and predecessor.get("approval") == grant["reference"]
-                and predecessor.get("task")
-                and grant.get("members", [])[-1:] == [predecessor["task"]],
-                "Validation needs the last approved substantive member's terminal proof",
+                command == "session.start",
+                "Validation start cannot replace a running session via start_replace",
+                "authority-required",
             )
-            if selected_id == "aquarium-epic-squad-validation-v3":
+            predecessor = packet.get("validation_predecessor", {})
+            if isinstance(predecessor, dict) and predecessor.get("archived") is True:
+                archived_cursor = predecessor.get("cursor")
+                require(
+                    isinstance(archived_cursor, dict)
+                    and isinstance(archived_cursor.get("session"), str)
+                    and type(archived_cursor.get("session_revision")) is int
+                    and archived_cursor["session_revision"] >= 0
+                    and predecessor.get("approval") == grant["reference"]
+                    and predecessor.get("task")
+                    and grant.get("members", [])[-1:] == [predecessor["task"]]
+                    and (
+                        observation is None
+                        or (
+                            observation.get("lifecycle") == "completed"
+                            and observation.get("lifecycle_guidance", {}).get(
+                                "current_terminal_disposition"
+                            )
+                            is True
+                            and cursor["session"] != archived_cursor["session"]
+                        )
+                    ),
+                    "Archived Validation predecessor lacks exact pinned terminal identity",
+                    "not-established",
+                )
+                archived_session = uuid_argument(archived_cursor["session"])
                 last = validation_member_roster(
                     client.repository,
                     assignment,
@@ -14862,29 +15027,102 @@ def scoped_build_request(
                     .decode()
                     .strip(),
                     client=client,
+                    archived=True,
                 )
+                last_terminal = handler_pinned_body(client.repository, last["terminal"])
                 require(
                     last["task"] == predecessor["task"]
-                    and handler_pinned_body(client.repository, last["terminal"])[
-                        "result"
-                    ]["cursor"]["session"]
-                    == cursor["session"],
-                    "Squad Validation predecessor differs from the approved v3 roster",
+                    and last_terminal["result"]["cursor"] == archived_cursor,
+                    "Archived Validation predecessor differs from the approved v3 roster",
                     "not-established",
                 )
-            original = request_from_pending(predecessor.get("disposition_request"))
-            outcome = NativeRuntimeClient(client).outcome(original)
-            require(
-                original.command == "session.terminal_disposition"
-                and original.workspace == workspace
-                and outcome is not None
-                and outcome["result"].get("session_id") == cursor["session"]
-                and outcome["result"].get("session_revision")
-                == cursor["session_revision"]
-                and outcome["result"].get("disposition", {}).get("kind")
-                == "handed_off",
-                "Validation predecessor disposition is not the original settled handoff",
-            )
+                runtime = NativeRuntimeClient(client)
+                archived_record = runtime.archive_show(workspace, archived_session)
+                archived_obs = archived_record["observation"]
+                archived_obs_cursor = archived_obs["cursor"]
+                archived_disp = archived_record.get("disposition") or {}
+                require(
+                    archived_obs.get("lifecycle") == "completed"
+                    and (archived_obs.get("goal") or {}).get("outcome") == "achieved"
+                    and archived_obs.get("base") == last_terminal["result"]["base"]
+                    and archived_obs_cursor["session"] == archived_session
+                    and archived_obs_cursor["session_revision"]
+                    >= archived_cursor["session_revision"]
+                    and archived_cursor.get("goal_revision") is not None
+                    and archived_obs_cursor.get("goal_revision")
+                    == archived_cursor["goal_revision"]
+                    and archived_obs_cursor.get("selected_group")
+                    == archived_cursor.get("selected_group")
+                    and archived_obs_cursor.get("selected_group")
+                    == last["group_execution"]
+                    and archived_disp.get("kind") == "handed_off"
+                    and archived_disp.get("reference") == last["commit"]["path"],
+                    "Archived Validation predecessor lacks verified completed handed_off proof",
+                    "not-established",
+                )
+                if predecessor.get("disposition_request") is not None:
+                    original = request_from_pending(predecessor["disposition_request"])
+                    outcome = runtime.outcome(original)
+                    require(
+                        original.command == "session.terminal_disposition"
+                        and original.workspace == workspace
+                        and outcome is not None
+                        and outcome["result"].get("session_id") == archived_session
+                        and outcome["result"].get("session_revision")
+                        in {
+                            archived_cursor["session_revision"],
+                            archived_cursor["session_revision"] + 1,
+                        }
+                        and outcome["result"].get("disposition", {}).get("kind")
+                        == "handed_off"
+                        and outcome["result"].get("disposition", {}).get("reference")
+                        == last["commit"]["path"],
+                        "Archived Validation predecessor disposition is not the original settled handoff",
+                        "not-established",
+                    )
+            else:
+                require(
+                    observation is not None
+                    and observation["lifecycle"] == "completed"
+                    and (observation.get("goal") or {}).get("outcome") == "achieved"
+                    and predecessor.get("cursor") == cursor
+                    and predecessor.get("approval") == grant["reference"]
+                    and predecessor.get("task")
+                    and grant.get("members", [])[-1:] == [predecessor["task"]],
+                    "Validation needs the last approved substantive member's terminal proof",
+                )
+                if selected_id == "aquarium-epic-squad-validation-v3":
+                    last = validation_member_roster(
+                        client.repository,
+                        assignment,
+                        packet,
+                        base=handler_git(client.repository, "rev-parse", "HEAD")
+                        .decode()
+                        .strip(),
+                        client=client,
+                    )
+                    require(
+                        last["task"] == predecessor["task"]
+                        and handler_pinned_body(client.repository, last["terminal"])[
+                            "result"
+                        ]["cursor"]["session"]
+                        == cursor["session"],
+                        "Squad Validation predecessor differs from the approved v3 roster",
+                        "not-established",
+                    )
+                original = request_from_pending(predecessor.get("disposition_request"))
+                outcome = NativeRuntimeClient(client).outcome(original)
+                require(
+                    original.command == "session.terminal_disposition"
+                    and original.workspace == workspace
+                    and outcome is not None
+                    and outcome["result"].get("session_id") == cursor["session"]
+                    and outcome["result"].get("session_revision")
+                    == cursor["session_revision"]
+                    and outcome["result"].get("disposition", {}).get("kind")
+                    == "handed_off",
+                    "Validation predecessor disposition is not the original settled handoff",
+                )
         source = selected["base_path"].relative_to(client.repository).as_posix()
         return start_request(
             command, workspace, key, cursor, source, selected["base_key"][2], data
@@ -14984,7 +15222,11 @@ def scoped_build_request(
             }
         if command == "group.replan":
             require(
-                grant["source"] in {"user", "coordinator"}
+                (
+                    grant["source"] == "user"
+                    if node == "base/master-final-acceptance"
+                    else grant["source"] in {"user", "coordinator"}
+                )
                 and grant.get("scope") == "in-scope"
                 and observation["remaining_activations"] > 0,
                 "Scope expansion requires goal revision or design escalation",
@@ -15127,6 +15369,10 @@ def scoped_build_request(
         }
         values = scoped_current_values(client, observation, controllers)
         scoped_result_ready(observation, declared, values)
+        if pair["binding"]["family"] == "initiative":
+            scoped_initiative_group_return(
+                client, observation, pair, evidence, values.get("execution-status")
+            )
         scoped_settlement(packet, observation)
         metadata["execution_status"] = values.get("execution-status")
     if command == "session.complete":
@@ -15979,6 +16225,16 @@ def scoped_apply(
         consent=consent,
         readback_only=readback_only,
     )
+    if (
+        entrypoint == "initiative-commander"
+        or (assignment.get("target") or {}).get("procedure_plan", {}).get("family")
+        == "initiative"
+    ):
+        require(
+            getattr(client, "workspace_kind", "git_worktree") == "directory",
+            "Initiative runtime requires an isolated non-Git directory workspace (DIRWS)",
+            "incompatible",
+        )
     require(request is not None, "Missing exact v3 operation input")
     expected = request["expected"]
     initial = client.health()
@@ -16267,6 +16523,16 @@ def scoped_execution_context(
         session=session,
         bootstrap=bootstrap,
     )
+    if (
+        entrypoint == "initiative-commander"
+        or (assignment.get("target") or {}).get("procedure_plan", {}).get("family")
+        == "initiative"
+    ):
+        require(
+            getattr(client, "workspace_kind", "git_worktree") == "directory",
+            "Initiative runtime requires an isolated non-Git directory workspace (DIRWS)",
+            "incompatible",
+        )
     current = client.health()
     workspace = runtime.workspace(packet["workspace"])
     if current is None:

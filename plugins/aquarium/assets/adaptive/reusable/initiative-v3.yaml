@@ -1,0 +1,460 @@
+schema: podway.procedure/v3
+id: aquarium-initiative-v3
+version: "1"
+name: Aquarium Initiative V3
+purpose: Govern cross-project Initiative execution in an isolated DIRWS workspace with Master acceptance and per-repository provenance.
+goal_tracking: true
+node_definitions:
+  bind-approved-envelope:
+    type: action
+    title: Bind approved envelope
+    intent: Bind the approved Initiative Execution SOT SHA, participating repository baselines, stage or wave DAG, provisioning profiles and Master escalation rules.
+    instructions:
+      - "Accountable role: Coordinator. Bind the approved Initiative Execution SOT SHA, participating repository baselines, stage or wave DAG, provisioning profiles and Master escalation rules."
+      - Confirm the DIRWS workspace is isolated outside all participating Git repositories and preserve per-repository roadmap sole authority.
+    items:
+      - id: initiative-envelope
+        type: artifact
+        prompt: Bind the approved Initiative Execution SOT SHA, upfront Master Execution Envelope, escalation boundaries and stage or wave DAG.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: repo-baselines
+        type: artifact
+        prompt: Record participating Git repository baseline HEAD SHAs, roadmaps and isolated DIRWS non-collision proof.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: provisioning-profiles
+        type: artifact
+        prompt: Record provider-neutral launch, squad and handler provisioning profiles (excluding herdr-zcode as Coordinator) plus supervision hints.
+        required: true
+        allowed_media_types:
+          - application/json
+  initiative-result-basis:
+    type: action
+    title: Initiative result basis
+    intent: Assemble per-repository commit SHAs, child Epic Validation readiness, Tier-1 and Tier-2 verification evidence, cleanup status and actual Master final acceptance direction.
+    instructions:
+      - "Accountable role: Coordinator. Assemble per-repository commit SHAs, child Epic Validation readiness, Tier-1 and Tier-2 verification evidence, cleanup status and actual Master final acceptance direction."
+      - Record only verbatim Master source == user acceptance provenance for child Epic closeouts and final Initiative acceptance. Never record Commander-synthesized text as user acceptance.
+    items:
+      - id: acceptance-basis
+        type: artifact
+        prompt: Record the assembled per-repository provenance, child Epic Validation outcomes, Tier-1 and Tier-2 evidence and unverified carryover.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: master-acceptance-direction
+        type: choice
+        prompt: Record Master's explicit final acceptance direction.
+        required: true
+        choices:
+          - approved
+          - stopped
+          - changes-requested
+          - replan-requested
+      - id: acceptance-binding
+        type: choice
+        prompt: Record whether Master's acceptance binds exact per-repository commit SHAs, child Epic outcomes and Tier-2 verification proof.
+        required: true
+        choices:
+          - exact
+          - unbound
+      - id: scope-unchanged
+        type: choice
+        prompt: Record whether any requested change stays within the approved Initiative scope.
+        required: true
+        choices:
+          - in-scope
+          - out-of-scope
+      - id: acceptance-evidence
+        type: artifact
+        prompt: Record verbatim Master final acceptance provenance and child Epic closeout confirmation.
+        required: false
+        required_when:
+          - item: master-acceptance-direction
+            equals: approved
+        allowed_media_types:
+          - application/json
+  initiative-assessment:
+    type: action
+    title: Initiative assessment
+    intent: Independently assess assembled cross-project Initiative evidence against original Initiative SOT criteria, per-repository provenance and Tier-2 verification.
+    instructions:
+      - "Accountable role: Evaluator. Independently assess assembled cross-project Initiative evidence against original Initiative SOT criteria, per-repository provenance and Tier-2 verification."
+      - Confirm applicability and zero mandatory gaps for achievement. Preserve negative facts, unverified carryover and unavailable evidence.
+    items:
+      - id: evaluator-assessment
+        type: artifact
+        prompt: Record the current evaluator assessment.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: evaluator-applicability
+        type: check_result
+        prompt: Record the evidenced outcome for evaluator applicability.
+        help: Verify independent original criterion coverage, evidence applicability and exact candidate, goal revision and current attempt identity.
+        required: true
+        operation_id: aquarium-v3-evaluator-applicability
+        operation_digest: sha256:4685751b948c810031f2428090ebf3ea20fbdd3355ee01adbfa324c8a851cd84
+        accepted_outcomes:
+          - pass
+          - fail
+          - inconclusive
+      - id: evaluator-unmet-criteria
+        type: integer
+        prompt: Record the current evaluator unmet criteria.
+        required: true
+        minimum: 0
+      - id: evaluator-unverified-criteria
+        type: integer
+        prompt: Record the current evaluator unverified criteria.
+        required: true
+        minimum: 0
+      - id: evaluator-final-outcome
+        type: choice
+        prompt: Record the current evaluator final outcome.
+        required: true
+        choices:
+          - achieved
+          - not-achieved
+          - superseded
+  master-final-acceptance:
+    type: decision
+    title: Master final acceptance
+    objective: Gate final Initiative achievement on explicit Master source == user acceptance and independent assessment, or route stop and authorized in-scope replan.
+    prompt: Which current evidence supports the master final acceptance disposition?
+    options:
+      - id: approved
+        label: Approved
+        criteria: Completed cross-project execution, passing independent assessment and exact Master source == user acceptance support final closeout.
+        guards:
+          - evidence:
+              scope: execution_result
+              item: execution-status
+            equals: completed
+          - evidence:
+              scope: local
+              node: initiative-result-basis
+              item: master-acceptance-direction
+            equals: approved
+          - evidence:
+              scope: local
+              node: initiative-result-basis
+              item: acceptance-binding
+            equals: exact
+          - evidence:
+              scope: local
+              node: initiative-assessment
+              item: evaluator-final-outcome
+            equals: achieved
+      - id: evaluation-not-achieved
+        label: Evaluation not achieved
+        criteria: Independent assessment did not verify achievement, routing to nonachievement preservation without bypassing Master approval guards.
+        guards:
+          - evidence:
+              scope: local
+              node: initiative-assessment
+              item: evaluator-final-outcome
+            not_equals: achieved
+      - id: stopped
+        label: Stopped
+        criteria: Actual Master stop or adverse assessment preserves per-repository evidence without claiming achievement.
+        guards:
+          - evidence:
+              scope: local
+              node: initiative-result-basis
+              item: master-acceptance-direction
+            equals: stopped
+      - id: changes-requested
+        label: Changes requested
+        criteria: Master directs bounded in-scope changes to the cross-project Initiative execution.
+        guards:
+          - evidence:
+              scope: local
+              node: initiative-result-basis
+              item: master-acceptance-direction
+            equals: changes-requested
+          - evidence:
+              scope: local
+              node: initiative-result-basis
+              item: scope-unchanged
+            equals: in-scope
+      - id: replan-requested
+        label: Replan requested
+        criteria: Master authorizes replacing the current Initiative execution group within the original approved scope.
+        guards:
+          - evidence:
+              scope: local
+              node: initiative-result-basis
+              item: master-acceptance-direction
+            equals: replan-requested
+          - evidence:
+              scope: local
+              node: initiative-result-basis
+              item: scope-unchanged
+            equals: in-scope
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  record-nonachievement:
+    type: action
+    title: Record nonachievement
+    intent: Preserve the actual stopped or declined Initiative disposition, per-repository state and remaining open gaps.
+    instructions:
+      - "Accountable role: Coordinator. Preserve the actual stopped or declined Initiative disposition, per-repository state and remaining open gaps."
+    items:
+      - id: negative-evidence
+        type: artifact
+        prompt: Record the current negative evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+  assess-goal:
+    type: decision
+    title: Assess goal
+    objective: Record the native Initiative session goal assessment from exact verified evidence and Master acceptance.
+    prompt: Which current evidence supports the assess goal disposition?
+    options:
+      - id: achieved
+        label: Achieved
+        criteria: Completed cross-project execution, passing independent assessment and exact Master final acceptance establish achievement.
+        guards:
+          - evidence:
+              scope: execution_result
+              item: execution-status
+            equals: completed
+          - evidence:
+              scope: local
+              node: initiative-result-basis
+              item: master-acceptance-direction
+            equals: approved
+          - evidence:
+              scope: local
+              node: initiative-assessment
+              item: evaluator-applicability
+            field: outcome
+            equals: pass
+          - evidence:
+              scope: local
+              node: initiative-assessment
+              item: evaluator-final-outcome
+            equals: achieved
+      - id: not-achieved
+        label: Not achieved
+        criteria: Stopped, declined or adversely assessed work leaves original Initiative criteria unmet.
+      - id: superseded
+        label: Superseded
+        criteria: Explicit supersession authority ends this Initiative session while preserving its retained history.
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+    assessment:
+      target: session_goal
+      outcomes:
+        achieved: achieved
+        not-achieved: not_achieved
+        superseded: superseded
+  closeout:
+    type: action
+    title: Closeout
+    intent: Record final per-repository commit SHAs, child Epic Validation and closeout outcomes, Tier-1 and Tier-2 evidence and unverified carryover.
+    instructions:
+      - "Accountable role: Coordinator. Record final per-repository commit SHAs, child Epic Validation and closeout outcomes, Tier-1 and Tier-2 evidence and unverified carryover."
+      - Caller performs post-closeout terminal disposition and archive outside closeout. Any initiatives/README.md update, remote push or DIRWS workspace removal requires separate Master authorization and delegates workspace removal strictly to $use-podway.
+    items:
+      - id: closeout-evidence
+        type: artifact
+        prompt: Record the current closeout evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+graph:
+  entry: bind-approved-envelope
+  nodes:
+    - id: bind-approved-envelope
+      use: bind-approved-envelope
+      next: initiative-result-basis
+    - id: initiative-result-basis
+      use: initiative-result-basis
+      evidence_from:
+        - scope: execution_result
+          required: true
+          items:
+            - execution-status
+            - repo-evidence
+            - e2e-verification
+            - unverified-carryover
+            - stop-evidence
+      next: initiative-assessment
+    - id: initiative-assessment
+      use: initiative-assessment
+      evidence_from:
+        - scope: local
+          node: initiative-result-basis
+          required: true
+          items:
+            - acceptance-basis
+        - scope: execution_result
+          required: true
+          items:
+            - execution-status
+            - repo-evidence
+            - unverified-carryover
+      next: master-final-acceptance
+    - id: master-final-acceptance
+      use: master-final-acceptance
+      evidence_from:
+        - scope: execution_result
+          required: true
+          items:
+            - execution-status
+        - scope: local
+          node: initiative-result-basis
+          required: true
+          items:
+            - master-acceptance-direction
+            - acceptance-binding
+            - scope-unchanged
+            - acceptance-evidence
+        - scope: local
+          node: initiative-assessment
+          required: true
+          items:
+            - evaluator-applicability
+            - evaluator-final-outcome
+      routes:
+        approved:
+          to: assess-goal
+          effect: advance
+        evaluation-not-achieved:
+          to: record-nonachievement
+          effect: advance
+        stopped:
+          to: record-nonachievement
+          effect: advance
+        changes-requested:
+          effect: replan
+        replan-requested:
+          effect: replan
+    - id: record-nonachievement
+      use: record-nonachievement
+      evidence_from:
+        - scope: local
+          node: master-final-acceptance
+          required: true
+        - scope: local
+          node: initiative-result-basis
+          required: true
+          items:
+            - acceptance-basis
+            - master-acceptance-direction
+        - scope: local
+          node: initiative-assessment
+          required: true
+          items:
+            - evaluator-assessment
+            - evaluator-final-outcome
+      next: assess-goal
+    - id: assess-goal
+      use: assess-goal
+      evidence_from:
+        - scope: execution_result
+          required: true
+          items:
+            - execution-status
+        - scope: local
+          node: master-final-acceptance
+          required: true
+        - scope: local
+          node: initiative-result-basis
+          required: true
+          items:
+            - master-acceptance-direction
+            - acceptance-binding
+        - scope: local
+          node: initiative-assessment
+          required: true
+          items:
+            - evaluator-applicability
+            - evaluator-final-outcome
+        - scope: local
+          node: record-nonachievement
+          required: false
+          items:
+            - negative-evidence
+      routes:
+        achieved:
+          to: closeout
+          effect: advance
+        not-achieved:
+          to: closeout
+          effect: advance
+        superseded:
+          to: closeout
+          effect: advance
+    - id: closeout
+      use: closeout
+      evidence_from:
+        - scope: local
+          node: assess-goal
+          required: true
+        - scope: local
+          node: initiative-result-basis
+          required: true
+          items:
+            - acceptance-basis
+        - scope: local
+          node: record-nonachievement
+          required: false
+          items:
+            - negative-evidence
+      terminal: true
+execution_group:
+  anchor: bind-approved-envelope
+  success_return: initiative-result-basis
+  plan_inputs:
+    - initiative-envelope
+    - repo-baselines
+    - provisioning-profiles
+  result_items:
+    - id: execution-status
+      type: choice
+      prompt: Record the current execution status.
+      required: true
+      choices:
+        - completed
+        - stopped
+    - id: repo-evidence
+      type: artifact
+      prompt: Record per-repository commit SHAs, child Epic session refs, Tier-1 verification passes and pre-Validation In Review handed_off status.
+      required: true
+      allowed_media_types:
+        - application/json
+    - id: e2e-verification
+      type: artifact
+      prompt: Record isolated Tier-2 cross-project E2E verification, remediation and teardown evidence.
+      required: false
+      required_when:
+        - item: execution-status
+          equals: completed
+      allowed_media_types:
+        - application/json
+    - id: unverified-carryover
+      type: artifact
+      prompt: Record explicit unverified or live-unverified carryover and cleanup status.
+      required: true
+      allowed_media_types:
+        - application/json
+    - id: stop-evidence
+      type: artifact
+      prompt: Record the current stop evidence.
+      required: false
+      required_when:
+        - item: execution-status
+          equals: stopped
+      allowed_media_types:
+        - application/json
+  replan_decisions:
+    - master-final-acceptance

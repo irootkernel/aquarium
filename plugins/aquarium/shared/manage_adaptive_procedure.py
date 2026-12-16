@@ -39,8 +39,9 @@ def local_inputs(arguments, qualification):
     )
     if arguments.installed_package is not None and action == "inspect":
         require(
-            arguments.entrypoint in {"epic-handler", "epic-squad"},
-            "Choose an Epic package owner",
+            arguments.entrypoint
+            in {"epic-handler", "epic-squad", "initiative-commander"},
+            "Choose an Epic or Initiative package owner",
         )
         required, optional = "installed_package graph", ""
 
@@ -105,6 +106,12 @@ def local_inputs(arguments, qualification):
         repository = Path(arguments.repository).expanduser().resolve()
         workspace_kind = "git_worktree"
         selector_flag = getattr(arguments, "selector_flag", None)
+    if arguments.entrypoint == "initiative-commander" and action != "inspect":
+        require(
+            workspace_kind == "directory",
+            "Initiative runtime requires an isolated non-Git directory workspace (DIRWS)",
+            "incompatible",
+        )
     request_path = arguments.operation_input or arguments.transition_input
     operation = strict_json(Path(request_path).read_bytes()) if request_path else None
     consent = (
@@ -125,7 +132,7 @@ def local_inputs(arguments, qualification):
             "unsafe",
         )
         route = arguments.review_route
-        if binding["family"] in {"design", "diagnosis"}:
+        if binding["family"] in {"design", "diagnosis", "initiative"}:
             allowed = {"not-applicable"}
         else:
             allowed = {"mulgae", "herdr", "subagent-review", "waived"}
@@ -208,6 +215,7 @@ def local_inputs(arguments, qualification):
             consent=consent,
             readback_only=action == "transition-recover",
             proposing=action == "transition-plan",
+            workspace_kind=workspace_kind,
         )
     return qualification, operation, consent
 

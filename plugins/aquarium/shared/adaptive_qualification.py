@@ -3425,7 +3425,7 @@ class PairQualification:
         squad = packaged and self.binding["entrypoints"] == ["epic-squad"]
         expected = (
             0
-            if family in {"design", "diagnosis"}
+            if family in {"design", "diagnosis", "initiative"}
             else 2
             if squad and family == "goal"
             else 1
@@ -3614,7 +3614,7 @@ class PairQualification:
                 "required-governance-capability",
                 signature,
             )
-        if family not in {"design", "diagnosis"}:
+        if family not in {"design", "diagnosis", "initiative"}:
             name = "packaged-review-control" if packaged else "review-control"
             self.require(
                 self.capabilities[f"aquarium.shared.{name}/v3"],

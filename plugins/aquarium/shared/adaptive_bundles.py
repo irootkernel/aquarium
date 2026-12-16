@@ -11,6 +11,7 @@ import re
 import stat
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -34,6 +35,53 @@ from adaptive_entrypoint import (
 from adaptive_entrypoint import (
     validate_directory_workspace_path as _validate_directory_workspace_path,
 )
+
+MULTI_REPO_PROVENANCE_SCHEMA = "aquarium.multi-repo-provenance/v1"
+_COMMIT_SHA_RE = re.compile(r"(?:[0-9a-f]{40}|[0-9a-f]{64})")
+_EPIC_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+_SHA256_DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
+
+
+def _check_private_directory_mode(mode, label):
+    if not stat.S_ISDIR(mode) or stat.S_IMODE(mode) != 0o700:
+        raise BundleError(
+            "unsafe",
+            f"Directory workspace path must have strict 0700 permissions: {label}",
+        )
+
+
+def _check_private_file_mode(mode, label):
+    if not stat.S_ISREG(mode) or stat.S_IMODE(mode) != 0o600:
+        raise BundleError(
+            "unsafe",
+            f"Directory workspace file must have strict 0600 permissions: {label}",
+        )
+
+
+def check_directory_bundle_permissions(repository, path, *, generation=3):
+    """Verify strict 0700 directory and 0600 regular-file modes on a DIRWS bundle."""
+    repository = validate_directory_workspace_path(repository)
+    with directory(repository, repository) as root_fd:
+        _check_private_directory_mode(os.fstat(root_fd).st_mode, repository)
+    path = contained(repository, path)
+    with directory(repository, path.parent) as parent_fd:
+        _check_private_directory_mode(os.fstat(parent_fd).st_mode, path.parent)
+    with directory(repository, path) as bundle_fd:
+        _check_private_directory_mode(os.fstat(bundle_fd).st_mode, path)
+        for name in bundle_members(generation):
+            try:
+                member_fd = os.open(
+                    name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=bundle_fd
+                )
+            except OSError as exc:
+                raise BundleError(
+                    "missing" if exc.errno == errno.ENOENT else "unsafe",
+                    f"Cannot verify DIRWS bundle member: {path / name}",
+                ) from exc
+            try:
+                _check_private_file_mode(os.fstat(member_fd).st_mode, path / name)
+            finally:
+                os.close(member_fd)
 
 
 class BundleError(ValueError):
@@ -66,8 +114,11 @@ def sha256(data):
 
 
 def contained(repository, path):
+    raw = Path(path)
+    if ".." in raw.parts:
+        raise BundleError("unsafe", "Definition path cannot contain parent traversal")
     repository = Path(repository).resolve()
-    path = Path(os.path.abspath(repository / path))
+    path = Path(os.path.abspath(repository / raw))
     try:
         relative = path.relative_to(repository)
     except ValueError as exc:
@@ -78,7 +129,7 @@ def contained(repository, path):
 
 
 @contextlib.contextmanager
-def directory(repository, path, *, create=False, allow_missing=False):
+def directory(repository, path, *, create=False, allow_missing=False, dir_mode=0o777):
     repository = Path(repository).resolve()
     path = contained(repository, path)
     descriptors = []
@@ -92,7 +143,7 @@ def directory(repository, path, *, create=False, allow_missing=False):
             for part in path.relative_to(repository).parts:
                 if create:
                     try:
-                        os.mkdir(part, dir_fd=descriptor)
+                        os.mkdir(part, dir_mode, dir_fd=descriptor)
                     except FileExistsError:
                         pass
                 try:
@@ -308,6 +359,8 @@ def resolve_bundle(
         raise BundleError("invalid-input", "Unsupported workspace kind")
     if workspace_kind == "directory":
         repository = validate_directory_workspace_path(repository)
+        with directory(repository, repository) as root_fd:
+            _check_private_directory_mode(os.fstat(root_fd).st_mode, repository)
     else:
         repository = Path(repository).resolve()
     roots = roots_for(repository, roots)
@@ -348,7 +401,11 @@ def resolve_bundle(
                         "Retained binding tuple differs from native source identity",
                     )
                 if current_key == key:
-                    if workspace_kind != "directory":
+                    if workspace_kind == "directory":
+                        check_directory_bundle_permissions(
+                            repository, path, generation=generation
+                        )
+                    else:
                         local_status(repository, path, generation=generation)
                     matches.append(bundle)
             except BundleError as exc:
@@ -421,8 +478,62 @@ def resolve_bundle(
 
 
 @contextlib.contextmanager
-def publication_lock(repository):
-    """Serialize publication across all roots in the physical Git worktree."""
+def publication_lock(repository, *, workspace_kind="git_worktree", lock_timeout=5.0):
+    """Serialize publication across all roots in the physical workspace."""
+    if workspace_kind not in WORKSPACE_KINDS:
+        raise BundleError("invalid-input", "Unsupported workspace kind")
+    if workspace_kind == "directory":
+        if (
+            not isinstance(lock_timeout, (int, float))
+            or isinstance(lock_timeout, bool)
+            or lock_timeout < 0
+        ):
+            raise BundleError("invalid-input", "Invalid publication lock timeout")
+        worktree = validate_directory_workspace_path(repository)
+        descriptor = os.open(
+            worktree, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+        )
+        try:
+            locked = os.fstat(descriptor)
+            _check_private_directory_mode(locked.st_mode, worktree)
+
+            def verify_directory():
+                try:
+                    current = worktree.stat(follow_symlinks=False)
+                except OSError as exc:
+                    raise BundleError(
+                        "unsafe", "Directory workspace changed during publication"
+                    ) from exc
+                if not os.path.samestat(locked, current):
+                    raise BundleError(
+                        "unsafe", "Directory workspace changed during publication"
+                    )
+                _check_private_directory_mode(current.st_mode, worktree)
+                validate_directory_workspace_path(worktree)
+
+            deadline = time.monotonic() + float(lock_timeout)
+            while True:
+                try:
+                    fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError as exc:
+                    if exc.errno not in {errno.EAGAIN, errno.EWOULDBLOCK}:
+                        raise BundleError(
+                            "unsafe", "Cannot acquire directory workspace lock"
+                        ) from exc
+                    if time.monotonic() >= deadline:
+                        raise BundleError(
+                            "workspace-busy",
+                            "Another Aquarium writer holds the directory workspace publication lock",
+                        ) from exc
+                    time.sleep(min(0.02, max(0.0, deadline - time.monotonic())))
+            verify_directory()
+            yield verify_directory
+            verify_directory()
+        finally:
+            os.close(descriptor)
+        return
+
     repository = Path(repository).resolve(strict=True)
     result = git(repository, "rev-parse", "--show-toplevel")
     if result.returncode:
@@ -458,8 +569,22 @@ def publication_lock(repository):
         os.close(descriptor)
 
 
-def _ignored_local(repository, root, bundle_id, local_name=".local", *, generation=3):
+def _ignored_local(
+    repository,
+    root,
+    bundle_id,
+    local_name=".local",
+    *,
+    generation=3,
+    workspace_kind="git_worktree",
+):
+    if workspace_kind not in WORKSPACE_KINDS:
+        raise BundleError("invalid-input", "Unsupported workspace kind")
     local = root / local_name
+    if workspace_kind == "directory":
+        with directory(repository, local, create=True, dir_mode=0o700) as descriptor:
+            _check_private_directory_mode(os.fstat(descriptor).st_mode, local)
+        return local
     relative = str(local.relative_to(repository))
     target = local / bundle_id
     paths = [
@@ -534,15 +659,23 @@ def publish_bundle(
     native_identity=None,
     generation=3,
     group_source=None,
+    workspace_kind="git_worktree",
 ):
     """Publish only an exact qualified candidate, atomically and without replacement."""
     if type(generation) is not int or generation != 3:
         raise BundleError("unsupported", "Publication requires Aquarium generation 3")
+    if workspace_kind not in WORKSPACE_KINDS:
+        raise BundleError("invalid-input", "Unsupported workspace kind")
     if not callable(native_identity):
         raise BundleError(
             "not-established", "Publication needs native identity verification"
         )
-    repository = Path(repository).resolve()
+    if workspace_kind == "directory":
+        repository = validate_directory_workspace_path(repository)
+        with directory(repository, repository) as root_fd:
+            _check_private_directory_mode(os.fstat(root_fd).st_mode, repository)
+    else:
+        repository = Path(repository).resolve()
     roots = roots_for(repository, roots)
     write_root = contained(repository, Path(write_root))
     if write_root not in roots:
@@ -570,6 +703,7 @@ def publish_bundle(
         native_identity=native_identity,
         bundle_id=bundle_id,
         generation=generation,
+        workspace_kind=workspace_kind,
     )
     if preflight["status"] not in {"resolved", "missing"}:
         raise BundleError(
@@ -577,7 +711,7 @@ def publish_bundle(
             "Existing exact-key content requires recovery",
             preflight,
         )
-    with publication_lock(repository) as verify_worktree:
+    with publication_lock(repository, workspace_kind=workspace_kind) as verify_worktree:
         resolved = resolve_bundle(
             repository,
             roots,
@@ -585,6 +719,7 @@ def publish_bundle(
             native_identity=native_identity,
             bundle_id=bundle_id,
             generation=generation,
+            workspace_kind=workspace_kind,
         )
         if resolved["status"] == "resolved":
             check(resolved["source"], resolved["binding"], resolved.get("group_source"))
@@ -603,8 +738,16 @@ def publish_bundle(
                 resolved["status"], "Existing exact-key content requires recovery"
             )
         verify_worktree()
-        local = _ignored_local(repository, write_root, bundle_id, generation=generation)
+        local = _ignored_local(
+            repository,
+            write_root,
+            bundle_id,
+            generation=generation,
+            workspace_kind=workspace_kind,
+        )
         with directory(repository, local) as descriptor:
+            if workspace_kind == "directory":
+                _check_private_directory_mode(os.fstat(descriptor).st_mode, local)
 
             def verify_retention_parent():
                 with directory(repository, local) as current:
@@ -623,7 +766,11 @@ def publish_bundle(
                     "Candidate bundle path already exists and needs recovery",
                 )
             owned_name = ".prepare-" + uuid.uuid4().hex
-            os.mkdir(owned_name, dir_fd=descriptor)
+            os.mkdir(
+                owned_name,
+                0o700 if workspace_kind == "directory" else 0o777,
+                dir_fd=descriptor,
+            )
             stage = os.open(
                 owned_name,
                 os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW,
@@ -697,9 +844,211 @@ def publish_bundle(
             key,
             native_identity=native_identity,
             generation=generation,
+            workspace_kind=workspace_kind,
         )
         if result["status"] != "resolved":
             raise BundleError(
                 result["status"], "Published bundle could not be verified"
             )
         return result
+
+
+def _verify_physical_contained_path(repo_path, raw_path):
+    """Verify an evidence path stays physically inside repo_path without symlink escape."""
+    raw = Path(raw_path)
+    if ".." in raw.parts:
+        raise BundleError(
+            "unsafe", f"Evidence path cannot contain parent traversal: {raw_path}"
+        )
+    real_repo = Path(os.path.realpath(repo_path))
+    lexical = contained(real_repo, raw)
+    relative = lexical.relative_to(real_repo)
+    if ".aquarium" in relative.parts:
+        raise BundleError(
+            "unsafe", "Project repository evidence cannot reference .aquarium"
+        )
+    current = real_repo
+    for part in relative.parts:
+        current = current / part
+        try:
+            st = os.lstat(current)
+        except FileNotFoundError:
+            break
+        except OSError as exc:
+            raise BundleError(
+                "unsafe", f"Cannot inspect evidence path component: {raw_path}"
+            ) from exc
+        if stat.S_ISLNK(st.st_mode):
+            raise BundleError(
+                "unsafe", f"Evidence path traverses a symlink: {raw_path}"
+            )
+    real_target = Path(os.path.realpath(lexical))
+    try:
+        real_relative = real_target.relative_to(real_repo)
+    except ValueError as exc:
+        raise BundleError(
+            "unsafe", f"Evidence path escapes repository via symlink: {raw_path}"
+        ) from exc
+    if ".aquarium" in real_relative.parts:
+        raise BundleError(
+            "unsafe", "Project repository evidence cannot reference .aquarium"
+        )
+    return real_relative.as_posix()
+
+
+def normalize_repository_provenance(entries, *, dirws_workspace=None):
+    """Validate and key per-repository commit and evidence provenance without mixing repos."""
+    if not isinstance(entries, (list, tuple)) or not entries:
+        raise BundleError(
+            "invalid-input",
+            "Multi-repository provenance requires at least one repository entry",
+        )
+    dirws_root = (
+        validate_directory_workspace_path(dirws_workspace)
+        if dirws_workspace is not None
+        else None
+    )
+    allowed_fields = {"repository", "head_sha", "epic_id", "evidence", "commits"}
+    required_fields = {"repository", "head_sha", "epic_id", "evidence"}
+    repositories = {}
+    repo_paths = []
+    for entry in entries:
+        if (
+            not isinstance(entry, dict)
+            or not required_fields <= set(entry) <= allowed_fields
+        ):
+            raise BundleError("invalid-input", "Malformed repository provenance entry")
+        raw_repo = entry["repository"]
+        if (
+            not isinstance(raw_repo, str)
+            or not raw_repo.strip()
+            or "\x00" in raw_repo
+            or "\n" in raw_repo
+            or "\r" in raw_repo
+        ):
+            raise BundleError("unsafe", "Repository provenance path is invalid")
+        candidate_repo = Path(raw_repo).expanduser()
+        if not candidate_repo.is_absolute():
+            raise BundleError("unsafe", "Repository provenance path must be absolute")
+        if candidate_repo.is_symlink():
+            raise BundleError(
+                "unsafe", "Repository provenance path cannot be a symlink leaf"
+            )
+        repo_path = Path(os.path.realpath(candidate_repo))
+        if repo_path == repo_path.parent or ".aquarium" in repo_path.parts:
+            raise BundleError(
+                "unsafe", "Repository provenance path violates repository boundaries"
+            )
+        if dirws_root is not None and (
+            repo_path == dirws_root
+            or dirws_root.is_relative_to(repo_path)
+            or repo_path.is_relative_to(dirws_root)
+        ):
+            raise BundleError(
+                "unsafe",
+                "DIRWS workspace cannot overlap a participating Git repository",
+            )
+        repo_key = str(repo_path)
+        if repo_key in repositories:
+            raise BundleError(
+                "ambiguous", f"Duplicate repository provenance entry: {repo_key}"
+            )
+        for existing_repo in repo_paths:
+            if repo_path.is_relative_to(existing_repo) or existing_repo.is_relative_to(
+                repo_path
+            ):
+                raise BundleError(
+                    "unsafe",
+                    "Participating Git repositories cannot overlap or nest",
+                )
+        repo_paths.append(repo_path)
+        head_sha = entry["head_sha"]
+        epic_id = entry["epic_id"]
+        if (
+            not isinstance(head_sha, str)
+            or not _COMMIT_SHA_RE.fullmatch(head_sha)
+            or not isinstance(epic_id, str)
+            or not _EPIC_ID_RE.fullmatch(epic_id)
+        ):
+            raise BundleError(
+                "invalid-input",
+                "Repository provenance requires valid head_sha and epic_id",
+            )
+        raw_commits = entry.get("commits", [head_sha])
+        if (
+            not isinstance(raw_commits, list)
+            or not raw_commits
+            or any(
+                not isinstance(commit, str) or not _COMMIT_SHA_RE.fullmatch(commit)
+                for commit in raw_commits
+            )
+            or len(set(raw_commits)) != len(raw_commits)
+            or head_sha not in raw_commits
+        ):
+            raise BundleError(
+                "invalid-input",
+                "Repository provenance commits must be unique SHAs including head_sha",
+            )
+        raw_evidence = entry["evidence"]
+        if not isinstance(raw_evidence, list):
+            raise BundleError(
+                "invalid-input", "Repository provenance evidence must be a list"
+            )
+        normalized_evidence = []
+        for item in raw_evidence:
+            if not isinstance(item, dict):
+                raise BundleError(
+                    "invalid-input", "Repository evidence entry must be an object"
+                )
+            item_copy = dict(item)
+            if "repository" in item_copy:
+                item_repo = item_copy["repository"]
+                if (
+                    not isinstance(item_repo, str)
+                    or not item_repo.strip()
+                    or "\x00" in item_repo
+                ):
+                    raise BundleError(
+                        "unsafe", "Evidence entry references an invalid repository"
+                    )
+                item_repo_path = Path(item_repo).expanduser()
+                if (
+                    item_repo_path.is_symlink()
+                    or Path(os.path.realpath(item_repo_path)) != repo_path
+                ):
+                    raise BundleError(
+                        "unsafe",
+                        "Evidence entry references a different repository",
+                    )
+                item_copy["repository"] = repo_key
+            if "path" in item_copy:
+                raw_ev_path = item_copy["path"]
+                if (
+                    not isinstance(raw_ev_path, str)
+                    or not raw_ev_path.strip()
+                    or "\x00" in raw_ev_path
+                    or "\n" in raw_ev_path
+                    or "\r" in raw_ev_path
+                ):
+                    raise BundleError("unsafe", "Evidence path is invalid")
+                item_copy["path"] = _verify_physical_contained_path(
+                    repo_path, raw_ev_path
+                )
+            if "sha256" in item_copy:
+                digest = item_copy["sha256"]
+                if not isinstance(digest, str) or not _SHA256_DIGEST_RE.fullmatch(
+                    digest
+                ):
+                    raise BundleError("invalid-input", "Invalid evidence sha256 digest")
+            normalized_evidence.append(item_copy)
+        repositories[repo_key] = {
+            "repository": repo_key,
+            "head_sha": head_sha,
+            "epic_id": epic_id,
+            "commits": list(raw_commits),
+            "evidence": normalized_evidence,
+        }
+    return {
+        "schema": MULTI_REPO_PROVENANCE_SCHEMA,
+        "repositories": dict(sorted(repositories.items())),
+    }

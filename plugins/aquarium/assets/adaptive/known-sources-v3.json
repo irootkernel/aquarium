@@ -16553,6 +16553,604 @@
           }
         ]
       }
+    },
+    {
+      "family": "initiative",
+      "base": {
+        "id": "aquarium-initiative-v3",
+        "version": "1",
+        "digest": "sha256:dcbbd79e3d8019c26d742e29cb69200d39927668719b89d3525fbb9d217ed484",
+        "source_sha256": "sha256:7a99e472f78320a7f6786024f74adf3d8a82ea39a448c0b2394daf528a5546c4"
+      },
+      "group": {
+        "id": "aquarium-initiative-default-v3",
+        "version": "1",
+        "digest": "sha256:7a0cbaf1822c12f9d4defc83bf45535727d4e97ee03666325f1d02ecedc741ac",
+        "source_sha256": "sha256:2e6ecf7623414b68766d5b804ae5e7deb1f6ff8ffa9b6c670ce0853367dafaf8"
+      },
+      "package": {
+        "base": "adaptive/reusable/initiative-v3.yaml",
+        "group": "adaptive/reusable/initiative-default-v3.yaml",
+        "binding": "adaptive/reusable/initiative-v3.binding.json",
+        "binding_sha256": "sha256:816241fe3b9c1c74c87b4c4409bc252e2f4817eaaff7100516acbe1a85ca97a2"
+      },
+      "binding": {
+        "schema": "aquarium.procedure-binding/v3",
+        "family": "initiative",
+        "compatibility": "aquarium.adaptive/v3",
+        "entrypoints": [
+          "initiative-commander"
+        ],
+        "base": {
+          "id": "aquarium-initiative-v3",
+          "version": "1",
+          "digest": "sha256:dcbbd79e3d8019c26d742e29cb69200d39927668719b89d3525fbb9d217ed484",
+          "source_sha256": "sha256:7a99e472f78320a7f6786024f74adf3d8a82ea39a448c0b2394daf528a5546c4"
+        },
+        "group": {
+          "id": "aquarium-initiative-default-v3",
+          "version": "1",
+          "digest": "sha256:7a0cbaf1822c12f9d4defc83bf45535727d4e97ee03666325f1d02ecedc741ac",
+          "source_sha256": "sha256:2e6ecf7623414b68766d5b804ae5e7deb1f6ff8ffa9b6c670ce0853367dafaf8"
+        },
+        "nodes": {
+          "base": {
+            "bind-approved-envelope": {
+              "kind": "action",
+              "role": "coordinator",
+              "effects": [
+                "evidence"
+              ],
+              "capabilities": []
+            },
+            "initiative-result-basis": {
+              "kind": "action",
+              "role": "coordinator",
+              "effects": [
+                "evidence"
+              ],
+              "capabilities": []
+            },
+            "initiative-assessment": {
+              "kind": "action",
+              "role": "evaluator",
+              "effects": [
+                "assessment"
+              ],
+              "capabilities": [
+                {
+                  "signature": "aquarium.shared.final-assessment/v3",
+                  "fields": {
+                    "evaluator-assessment": {
+                      "scope": "local",
+                      "document": "base",
+                      "node": "initiative-assessment",
+                      "item": "evaluator-assessment"
+                    },
+                    "evaluator-applicability": {
+                      "scope": "local",
+                      "document": "base",
+                      "node": "initiative-assessment",
+                      "item": "evaluator-applicability"
+                    },
+                    "evaluator-unmet-criteria": {
+                      "scope": "local",
+                      "document": "base",
+                      "node": "initiative-assessment",
+                      "item": "evaluator-unmet-criteria"
+                    },
+                    "evaluator-unverified-criteria": {
+                      "scope": "local",
+                      "document": "base",
+                      "node": "initiative-assessment",
+                      "item": "evaluator-unverified-criteria"
+                    },
+                    "evaluator-final-outcome": {
+                      "scope": "local",
+                      "document": "base",
+                      "node": "initiative-assessment",
+                      "item": "evaluator-final-outcome"
+                    }
+                  }
+                }
+              ]
+            },
+            "master-final-acceptance": {
+              "kind": "decision",
+              "role": "coordinator",
+              "effects": [
+                "control"
+              ],
+              "capabilities": []
+            },
+            "record-nonachievement": {
+              "kind": "action",
+              "role": "coordinator",
+              "effects": [
+                "evidence"
+              ],
+              "capabilities": []
+            },
+            "assess-goal": {
+              "kind": "decision",
+              "role": "coordinator",
+              "effects": [
+                "control"
+              ],
+              "capabilities": [
+                {
+                  "signature": "aquarium.shared.goal-disposition/v3",
+                  "fields": {},
+                  "options": {
+                    "achieved": "achieved",
+                    "not-achieved": "not-achieved",
+                    "superseded": "superseded"
+                  }
+                }
+              ]
+            },
+            "closeout": {
+              "kind": "action",
+              "role": "coordinator",
+              "effects": [
+                "finalization"
+              ],
+              "capabilities": [
+                {
+                  "signature": "aquarium.shared.closeout/v3",
+                  "fields": {
+                    "closeout-evidence": {
+                      "scope": "local",
+                      "document": "base",
+                      "node": "closeout",
+                      "item": "closeout-evidence"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "group": {
+            "execute-epic-stages": {
+              "kind": "action",
+              "role": "executor",
+              "effects": [
+                "work"
+              ],
+              "capabilities": []
+            },
+            "decide-stage-completion": {
+              "kind": "decision",
+              "role": "coordinator",
+              "effects": [
+                "control"
+              ],
+              "capabilities": []
+            },
+            "cross-project-e2e-and-remediation": {
+              "kind": "action",
+              "role": "executor",
+              "effects": [
+                "evidence"
+              ],
+              "capabilities": []
+            },
+            "decide-e2e-outcome": {
+              "kind": "decision",
+              "role": "coordinator",
+              "effects": [
+                "control"
+              ],
+              "capabilities": []
+            },
+            "return-group-result": {
+              "kind": "action",
+              "role": "coordinator",
+              "effects": [
+                "evidence"
+              ],
+              "capabilities": []
+            }
+          }
+        },
+        "parameters": {},
+        "obligations": {
+          "base-master-final-acceptance": {
+            "source": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision",
+            "applicability": "Explicit Master source == user final acceptance and independent Initiative assessment are due before achievement closeout.",
+            "decision": {
+              "document": "base",
+              "node": "master-final-acceptance"
+            },
+            "assessor": null,
+            "evidence": [
+              {
+                "scope": "execution_result",
+                "item": "execution-status"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-result-basis",
+                "item": "master-acceptance-direction"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-result-basis",
+                "item": "acceptance-binding"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-assessment",
+                "item": "evaluator-applicability"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-assessment",
+                "item": "evaluator-final-outcome"
+              }
+            ],
+            "producers": [
+              {
+                "scope": "execution_result",
+                "item": "execution-status"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-result-basis",
+                "item": "master-acceptance-direction"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-result-basis",
+                "item": "acceptance-binding"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-assessment",
+                "item": "evaluator-applicability"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-assessment",
+                "item": "evaluator-final-outcome"
+              }
+            ],
+            "effects": [
+              "control"
+            ]
+          },
+          "base-initiative-assessment-proof": {
+            "source": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision",
+            "applicability": "Independent Initiative assessment of completed cross-project execution is due before Master final acceptance.",
+            "decision": {
+              "document": "base",
+              "node": "master-final-acceptance"
+            },
+            "assessor": {
+              "document": "base",
+              "node": "initiative-assessment"
+            },
+            "evidence": [
+              {
+                "scope": "execution_result",
+                "item": "execution-status"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-assessment",
+                "item": "evaluator-applicability"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-assessment",
+                "item": "evaluator-final-outcome"
+              }
+            ],
+            "producers": [
+              {
+                "scope": "execution_result",
+                "item": "execution-status"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-assessment",
+                "item": "evaluator-applicability"
+              },
+              {
+                "scope": "local",
+                "document": "base",
+                "node": "initiative-assessment",
+                "item": "evaluator-final-outcome"
+              }
+            ],
+            "effects": [
+              "control"
+            ]
+          }
+        },
+        "goal_assessments": [
+          {
+            "node": {
+              "document": "base",
+              "node": "assess-goal"
+            },
+            "outcomes": {
+              "achieved": "achieved",
+              "not-achieved": "not_achieved",
+              "superseded": "superseded"
+            }
+          }
+        ],
+        "closeout": [
+          {
+            "node": {
+              "document": "base",
+              "node": "closeout"
+            },
+            "kind": "accepted",
+            "requires": [
+              {
+                "document": "base",
+                "node": "master-final-acceptance"
+              },
+              {
+                "document": "base",
+                "node": "assess-goal"
+              }
+            ]
+          },
+          {
+            "node": {
+              "document": "base",
+              "node": "closeout"
+            },
+            "kind": "stopped",
+            "requires": [
+              {
+                "document": "base",
+                "node": "assess-goal"
+              }
+            ]
+          }
+        ],
+        "semantic_contracts": {
+          "sha256:1b0ee095a9278adcb70a4166059dc1905f76117ce07c358e790114929eaf6b6d": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-initiative-v3",
+              "native_version": "1",
+              "definition": "bind-approved-envelope",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            },
+            "delivery_items": [
+              "initiative-envelope",
+              "repo-baselines",
+              "provisioning-profiles"
+            ],
+            "relay_outputs": [
+              "initiative-envelope",
+              "repo-baselines",
+              "provisioning-profiles"
+            ]
+          },
+          "sha256:5f4fc411bf4d593278fa178b1d2044e85b0b448354e82209886d9026864007ef": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-initiative-v3",
+              "native_version": "1",
+              "definition": "initiative-result-basis",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            },
+            "delivery_items": [
+              "acceptance-basis",
+              "master-acceptance-direction",
+              "acceptance-binding",
+              "scope-unchanged",
+              "acceptance-evidence"
+            ],
+            "relay_outputs": [
+              "acceptance-basis",
+              "acceptance-evidence"
+            ]
+          },
+          "sha256:0cca92a500a96cd80bdf682540e2b77e244352e9f31fccf86c60ef7746d2fa5f": {
+            "roles": [
+              "evaluator"
+            ],
+            "effect": "assessment",
+            "basis": {
+              "native_id": "aquarium-initiative-v3",
+              "native_version": "1",
+              "definition": "initiative-assessment",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            },
+            "delivery_items": [
+              "evaluator-assessment",
+              "evaluator-applicability",
+              "evaluator-unmet-criteria",
+              "evaluator-unverified-criteria",
+              "evaluator-final-outcome"
+            ],
+            "relay_outputs": [
+              "evaluator-assessment"
+            ]
+          },
+          "sha256:289811cc67dc9b4280a1006f1d0e4f17e16353a7c942eae62fbfa009959c76cf": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-initiative-v3",
+              "native_version": "1",
+              "definition": "master-final-acceptance",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            }
+          },
+          "sha256:36e4bb25a763a588ae749d195243a742480cbdb9a99f95d50e09b3c8e2cb9bf3": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-initiative-v3",
+              "native_version": "1",
+              "definition": "record-nonachievement",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            },
+            "delivery_items": [
+              "negative-evidence"
+            ],
+            "relay_outputs": [
+              "negative-evidence"
+            ]
+          },
+          "sha256:96b520ba2c2752730c1d12d33ce5317ef714da668be748a6c4d2675a7a458759": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-initiative-v3",
+              "native_version": "1",
+              "definition": "assess-goal",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            }
+          },
+          "sha256:d1ac04b3227f20a692bee4adcf2a74f9d1591310f7cad9d1b8d38657d2450732": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "finalization",
+            "basis": {
+              "native_id": "aquarium-initiative-v3",
+              "native_version": "1",
+              "definition": "closeout",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            },
+            "delivery_items": [
+              "closeout-evidence"
+            ],
+            "relay_outputs": [
+              "closeout-evidence"
+            ]
+          },
+          "sha256:7dc29a5315b5f0ec7a1b0ad0ef51178333e74785a7eeff846daf2a0a90683620": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "work",
+            "basis": {
+              "native_id": "aquarium-initiative-default-v3",
+              "native_version": "1",
+              "definition": "execute-epic-stages",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            },
+            "delivery_items": [
+              "stage-execution-evidence",
+              "stage-status"
+            ],
+            "relay_outputs": [
+              "stage-execution-evidence"
+            ]
+          },
+          "sha256:d92495cd60618c2ed202867343dd884b7a8a6b2d3f22f6ccf87915e1c35adba3": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-initiative-default-v3",
+              "native_version": "1",
+              "definition": "decide-stage-completion",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            }
+          },
+          "sha256:85060866f7da6af32cfd41cc0075b0724818e243e4cbb2256916a99e4fbd33d9": {
+            "roles": [
+              "executor"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-initiative-default-v3",
+              "native_version": "1",
+              "definition": "cross-project-e2e-and-remediation",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            },
+            "delivery_items": [
+              "e2e-outcome",
+              "e2e-verification",
+              "unverified-carryover"
+            ],
+            "relay_outputs": [
+              "e2e-verification",
+              "unverified-carryover"
+            ]
+          },
+          "sha256:3653349b22e26f8d5f90536ed0eba6810cf9c859bf694ce115d1b1361a9488a7": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "control",
+            "basis": {
+              "native_id": "aquarium-initiative-default-v3",
+              "native_version": "1",
+              "definition": "decide-e2e-outcome",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            }
+          },
+          "sha256:68a263682df99dda975dd6349469574a9814bac3b552828f89cfdd7e93cf949e": {
+            "roles": [
+              "coordinator"
+            ],
+            "effect": "evidence",
+            "basis": {
+              "native_id": "aquarium-initiative-default-v3",
+              "native_version": "1",
+              "definition": "return-group-result",
+              "authority": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md#decision"
+            },
+            "delivery_items": [
+              "execution-status",
+              "repo-evidence",
+              "e2e-verification",
+              "unverified-carryover",
+              "stop-evidence"
+            ],
+            "relay_outputs": [
+              "repo-evidence",
+              "e2e-verification",
+              "unverified-carryover",
+              "stop-evidence"
+            ]
+          }
+        },
+        "origins": [
+          {
+            "id": "ADR-0016",
+            "version": "1",
+            "sha256": "sha256:60669eca184f6f5f834e066c78ba73615a2136a465b52c2fbe86a7d6eb6b45e2",
+            "source": "docs/architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md"
+          }
+        ]
+      }
     }
   ]
 }

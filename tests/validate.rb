@@ -392,7 +392,7 @@ managed_counts = { "goal" => 15, "validation" => 17, "task" => 17,
 managed_pairs = managed_counts.keys.map { |family| managed.join("aquarium-#{family}-v3.yaml") }
 packaged_pairs = %w[handler squad].product(%w[goal validation]).map do |owner, family|
   reusable.join("epic-#{owner}-#{family}-v3.yaml")
-end
+end + [reusable.join("initiative-v3.yaml")]
 control = reusable.join("task-goal-control-v3.yaml")
 group_path = ->(base) { base.sub_ext("").to_s.sub(/-v3\z/, "-default-v3") + ".yaml" }
 v3_bases = managed_pairs + packaged_pairs + [control]
@@ -579,6 +579,8 @@ v3_bases.each do |base_path|
                  %w[epic-correction-acceptance epic-correction-commit-decision epic-correction-apply-records
                     epic-correction-commit epic-correction-postcommit epic-master-acceptance epic-master-decision
                     epic-apply-records epic-closeout-commit epic-postcommit epic-goal-outcome epic-closeout]
+               when "initiative"
+                 %w[master-final-acceptance assess-goal closeout]
                else
                  %w[approve-closeout assess-goal closeout]
                end
@@ -597,7 +599,7 @@ v3_bases.each do |base_path|
            "Squad Validation must bind distinct EE and two TO integration slots")
   end
   checks = case family
-           when "design", "war-room" then []
+           when "design", "war-room", "initiative" then []
            when "epic-squad-goal" then %w[task-plan-assessment-check epic-plan-assessment-check]
            else ["plan-assessment-check"]
            end

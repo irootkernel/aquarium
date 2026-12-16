@@ -126,7 +126,14 @@ def test_native_version_requires_positive_decimal_string(version):
         adaptive.validate_definition(value)
 
 
-@pytest.mark.parametrize("family,entrypoints", adaptive.FAMILY_ENTRYPOINTS.items())
+V2_FAMILY_ENTRYPOINTS = {
+    family: entrypoints
+    for family, entrypoints in adaptive.FAMILY_ENTRYPOINTS.items()
+    if family != "initiative"
+}
+
+
+@pytest.mark.parametrize("family,entrypoints", V2_FAMILY_ENTRYPOINTS.items())
 def test_family_overlays_share_definition(family, entrypoints):
     value = example()
     value.update(family=family, entrypoints=sorted(entrypoints))
@@ -483,10 +490,10 @@ def test_non_string_schema_is_a_definition_error(discriminator):
         adaptive.parse_definition(json.dumps({"schema": discriminator}))
 
 
-@pytest.mark.parametrize("family", adaptive.FAMILY_ENTRYPOINTS)
+@pytest.mark.parametrize("family", V2_FAMILY_ENTRYPOINTS)
 def test_adaptive_identity_requires_its_actual_family_and_nonempty_token(family):
     value = example()
-    value.update(family=family, entrypoints=sorted(adaptive.FAMILY_ENTRYPOINTS[family]))
+    value.update(family=family, entrypoints=sorted(V2_FAMILY_ENTRYPOINTS[family]))
     value["procedure"]["id"] = f"aquarium-adapt-{family}-token"
     adaptive.validate_definition(value)
     other = "goal" if family != "goal" else "task"

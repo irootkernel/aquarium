@@ -30,7 +30,7 @@ from test_adaptive_admission_v3_unit import FIXTURES, documents
 
 def test_each_explicit_binding_and_fragment_is_closed():
     records = list(source_records(generation=3))
-    assert len(records) == 10
+    assert len(records) == 11
     for version, record in records:
         assert version == 3
         _, _, binding = read_pair_package(record)

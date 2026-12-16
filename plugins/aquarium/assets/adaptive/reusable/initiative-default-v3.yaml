@@ -1,0 +1,270 @@
+schema: podway.execution-group/v1
+id: aquarium-initiative-default-v3
+version: "1"
+name: Aquarium Initiative Default V3
+purpose: Execute dependency-ordered cross-project Epic stages, isolated Tier-2 E2E verification and owning-repo remediation before returning evidence to Base.
+node_definitions:
+  execute-epic-stages:
+    type: action
+    title: Execute epic stages
+    intent: Execute dependency-ordered sequential stages or explicitly approved cross-repo parallel waves via nested Herdr with persisted pre-dispatch handles and XREFS child correlation.
+    instructions:
+      - "Accountable role: Executor. Execute dependency-ordered sequential stages or explicitly approved cross-repo parallel waves via nested Herdr with persisted pre-dispatch handles and XREFS --context-ref child correlation."
+      - Escalate every child Epic P06 plan approval (with exact plan path and plan_sha256) and interactive CLI prompt to Master. Enforce Tier-1 per-repo full tests with dependency-aware exact-SHA reuse and hold completed child Epics In Review with handed_off disposition strictly before Epic Validation.
+    items:
+      - id: stage-execution-evidence
+        type: artifact
+        prompt: Record per-repository commit SHAs, child Epic session refs, Tier-1 verification passes and pre-Validation In Review handed_off disposition status.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: stage-status
+        type: choice
+        prompt: Record whether all required Epic stages reached pre-Validation In Review ready for Tier-2 E2E or stopped.
+        required: true
+        choices:
+          - ready-for-e2e
+          - blocked-or-stopped
+  decide-stage-completion:
+    type: decision
+    title: Decide stage completion
+    objective: Route completed pre-Validation Epic stages to isolated Tier-2 E2E verification or return a stopped handoff to Base.
+    prompt: Which current evidence supports the decide stage completion disposition?
+    options:
+      - id: proceed-e2e
+        label: Proceed e2e
+        criteria: All required Epic stages passed Tier-1 checks and reached pre-Validation In Review with handed_off disposition.
+        guards:
+          - evidence:
+              scope: local
+              node: execute-epic-stages
+              item: stage-status
+            equals: ready-for-e2e
+      - id: stop-with-direction
+        label: Stop with direction
+        criteria: A blocker, unapproved drift or Master stop direction halts stage execution and returns partial per-repository evidence to Base.
+        guards:
+          - evidence:
+              scope: local
+              node: execute-epic-stages
+              item: stage-status
+            equals: blocked-or-stopped
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  cross-project-e2e-and-remediation:
+    type: action
+    title: Cross project e2e and remediation
+    intent: Execute isolated Tier-2 cross-project E2E verification, verify teardown and triage any owning-repo remediation via pre-validation-remediation without hand-patching across repositories.
+    instructions:
+      - "Accountable role: Executor. Execute isolated Tier-2 cross-project E2E verification separated from automated test lanes and verify demo or service teardown."
+      - Never hand-patch across repositories. On cross-project defects, triage the owning repository and dispatch scoped remediation via pre-validation-remediation under an explicit correction grant, then re-verify Tier-1 and affected Tier-2 checks.
+    items:
+      - id: e2e-outcome
+        type: choice
+        prompt: Record the isolated Tier-2 cross-project E2E verification and teardown outcome.
+        required: true
+        choices:
+          - pass
+          - remediation-required
+          - stopped
+      - id: e2e-verification
+        type: artifact
+        prompt: Record Tier-2 scenario outcomes, isolated environment bounds, teardown verification and any owning-repo remediation evidence.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: unverified-carryover
+        type: artifact
+        prompt: Record explicit unverified or live-unverified carryover items.
+        required: true
+        allowed_media_types:
+          - application/json
+  decide-e2e-outcome:
+    type: decision
+    title: Decide e2e outcome
+    objective: Advance passing Tier-2 verification to Base acceptance, route owning-repo defects to stage remediation rework or return a stopped handoff.
+    prompt: Which current evidence supports the decide e2e outcome disposition?
+    options:
+      - id: ready
+        label: Ready
+        criteria: Isolated Tier-2 cross-project E2E verification and teardown passed and child Epics are ready for post-Tier-2 Validation and Master acceptance.
+        guards:
+          - evidence:
+              scope: local
+              node: cross-project-e2e-and-remediation
+              item: e2e-outcome
+            equals: pass
+      - id: remediate
+        label: Remediate
+        criteria: Cross-project E2E identified an in-scope owning-repository defect requiring pre-validation-remediation dispatch and re-verification.
+        guards:
+          - evidence:
+              scope: local
+              node: cross-project-e2e-and-remediation
+              item: e2e-outcome
+            equals: remediation-required
+      - id: stop-with-direction
+        label: Stop with direction
+        criteria: Unresolved Tier-2 defects or Master stop direction halt execution and return current evidence to Base.
+        guards:
+          - evidence:
+              scope: local
+              node: cross-project-e2e-and-remediation
+              item: e2e-outcome
+            equals: stopped
+    reason:
+      required: true
+      prompt: Explain the selected route using the current attributed evidence and authority.
+  return-group-result:
+    type: action
+    title: Return group result
+    intent: Return per-repository commit and Tier-1 evidence, Tier-2 E2E verification and teardown results and explicit unverified carryover or stopped boundary to Base.
+    instructions:
+      - "Accountable role: Coordinator. Return per-repository commit and Tier-1 evidence, Tier-2 E2E verification and teardown results and explicit unverified carryover or stopped boundary to Base."
+      - Keep child Epic final closeouts, Master final acceptance, initiatives/README.md updates and DIRWS workspace removal strictly outside this Group.
+    items:
+      - id: execution-status
+        type: choice
+        prompt: Record the current execution status.
+        required: true
+        choices:
+          - completed
+          - stopped
+      - id: repo-evidence
+        type: artifact
+        prompt: Record per-repository commit SHAs, child Epic session refs, Tier-1 verification passes and pre-Validation In Review handed_off status.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: e2e-verification
+        type: artifact
+        prompt: Record isolated Tier-2 cross-project E2E verification, remediation and teardown evidence.
+        required: false
+        required_when:
+          - item: execution-status
+            equals: completed
+        allowed_media_types:
+          - application/json
+      - id: unverified-carryover
+        type: artifact
+        prompt: Record explicit unverified or live-unverified carryover and cleanup status.
+        required: true
+        allowed_media_types:
+          - application/json
+      - id: stop-evidence
+        type: artifact
+        prompt: Record the current stop evidence.
+        required: false
+        required_when:
+          - item: execution-status
+            equals: stopped
+        allowed_media_types:
+          - application/json
+graph:
+  entry: execute-epic-stages
+  nodes:
+    - id: execute-epic-stages
+      use: execute-epic-stages
+      evidence_from:
+        - scope: plan
+          required: true
+          items:
+            - initiative-envelope
+            - repo-baselines
+            - provisioning-profiles
+      next: decide-stage-completion
+    - id: decide-stage-completion
+      use: decide-stage-completion
+      evidence_from:
+        - scope: local
+          node: execute-epic-stages
+          required: true
+          items:
+            - stage-execution-evidence
+            - stage-status
+      routes:
+        proceed-e2e:
+          to: cross-project-e2e-and-remediation
+          effect: advance
+        stop-with-direction:
+          to: return-group-result
+          effect: advance
+    - id: cross-project-e2e-and-remediation
+      use: cross-project-e2e-and-remediation
+      evidence_from:
+        - scope: local
+          node: execute-epic-stages
+          required: true
+          items:
+            - stage-execution-evidence
+        - scope: local
+          node: decide-stage-completion
+          required: true
+      next: decide-e2e-outcome
+    - id: decide-e2e-outcome
+      use: decide-e2e-outcome
+      evidence_from:
+        - scope: local
+          node: cross-project-e2e-and-remediation
+          required: true
+          items:
+            - e2e-outcome
+            - e2e-verification
+            - unverified-carryover
+      routes:
+        ready:
+          to: return-group-result
+          effect: advance
+        remediate:
+          to: execute-epic-stages
+          effect: rework
+        stop-with-direction:
+          to: return-group-result
+          effect: advance
+    - id: return-group-result
+      use: return-group-result
+      evidence_from:
+        - scope: local
+          node: execute-epic-stages
+          required: true
+          items:
+            - stage-execution-evidence
+            - stage-status
+        - scope: local
+          node: decide-stage-completion
+          required: true
+        - scope: local
+          node: cross-project-e2e-and-remediation
+          required: false
+          items:
+            - e2e-outcome
+            - e2e-verification
+            - unverified-carryover
+        - scope: local
+          node: decide-e2e-outcome
+          required: false
+      terminal: true
+manual_rework:
+  allowed_targets:
+    - execute-epic-stages
+    - cross-project-e2e-and-remediation
+plan_inputs:
+  - id: initiative-envelope
+    type: artifact
+    prompt: Bind the approved Initiative Execution SOT SHA, upfront Master Execution Envelope, escalation boundaries and stage or wave DAG.
+    required: true
+    allowed_media_types:
+      - application/json
+  - id: repo-baselines
+    type: artifact
+    prompt: Record participating Git repository baseline HEAD SHAs, roadmaps and isolated DIRWS non-collision proof.
+    required: true
+    allowed_media_types:
+      - application/json
+  - id: provisioning-profiles
+    type: artifact
+    prompt: Record provider-neutral launch, squad and handler provisioning profiles (excluding herdr-zcode as Coordinator) plus supervision hints.
+    required: true
+    allowed_media_types:
+      - application/json
