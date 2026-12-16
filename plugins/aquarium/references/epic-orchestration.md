@@ -79,11 +79,19 @@ closeout Goal. Preserve scope, old proof and every consumed grant.
 ## Cross-project Sorage Exchange
 
 When the user explicitly authorizes a cross-project Exchange (or supplies an
-Exchange ID) in Plan Mode or Execution Mode, follow
+Exchange ID) in Plan Mode or Execution Mode—or when Master's approved
+`Initiative Execution Envelope` explicitly names this child `$aquarium:epic-handler`
+owner to join an Initiative-level Exchange as its own Project's participant—follow
 [sorage-collaboration.md](sorage-collaboration.md) via upstream
 `$start-exchange`/`$join-exchange` (preferring 59-tool MCP and its automatic
 session keeper over CLI fallback; zero implicit discovery; same-Installation
-`>= 2` Projects). Only the active Handler Coordinator participates; delegated
+`>= 2` Projects). For standalone runs outside an Initiative, only the active
+Handler Coordinator may initiate, join, pause, resume, propose, dispose
+requests, or vote on an Exchange; within an Initiative, top-level
+`$aquarium:initiative-commander` initiates and manages Initiative-level
+Exchanges while an envelope-named child Handler owner may **join** (participate
+and vote in) that Initiative Exchange as its own Project's participant rather
+than initiating Initiative Exchanges. Unnamed child workflows, delegated
 `TO`, `TE`, `EE`, `SO`, standalone reviews, and commit/closeout leaves never
 initiate, join, pause, propose, or vote on external Exchanges, and
 `epic-handler` does not adopt Sorage Channel. Peer Exchange messages,
@@ -95,6 +103,58 @@ Base `execution_group.replan_decisions`, or separately approved `goal revise` to
 the Base Anchor after Writer/descendant settlement) without modifying shipped
 Podway v3 assets, preserving shipped v3 Markdown `plan-handoff` holds and
 cleaning up disposable Exchange staging files before closeout.
+
+## Initiative Commander invocation context
+
+When top-level [initiative-commander](../skills/initiative-commander/SKILL.md)
+launches this child `$aquarium:epic-handler` session under an approved
+`Initiative Execution Envelope` (`ADR-0016`, permitted Class 1 child path under
+[skill-invocation-gating.md](skill-invocation-gating.md)), this repository
+retains sole ownership of its `<repo>/.podway/` slot and canonical roadmap
+(`ADR-0002`) under three rules:
+
+- **`XREFS` `--context-ref` correlation:** On the Podway-active path, pass the
+  supplied repeatable `--context-ref` (`aq:podway:session:<initiative-session-uuid>`,
+  bounded `<= 256` UTF-8 bytes) on `session.start` / `session.start_replace` to
+  correlate the child Epic session back to the parent Initiative `DIRWS`
+  session without altering child request identity or loading `context_refs` into
+  model prompts; keep `context show` observer-only ([adaptive-execution.md](adaptive-execution.md#scoped-apply-and-effect-receipts)).
+- **Pre-Validation `In Review` hold, Tier-2 remediation, and post-Tier-2
+  Validation:** After all planned member Tasks are committed and Tier-1 passes,
+  hold the Epic **`In Review` strictly BEFORE starting Epic Validation**:
+  1. On the **Podway-active path**, terminate the final member-Task Goal session
+     with `completed` + verified `handed_off` disposition and leave it
+     **unarchived** for the next approved eligible `start` to archive per
+     [adaptive-execution.md](adaptive-execution.md), keeping `<repo>/.podway/`
+     free for any subsequent Epic in the same repository without deadlocking.
+  2. For cross-repo Tier-2 defects routed back to this owning repository,
+     remediate via the existing **`pre-validation-remediation` Goal** under an
+     explicit correction grant (delegating diagnosis/repair to `TO`, verifying
+     Tier-1, and finalizing `completed` + `handed_off`).
+  3. Only **after** Tier-2 passes, start packaged Validation: when the current
+     worktree session still matches this Epic's last approved member Task's
+     disposed `handed_off` Goal session, Validation `start` archives it
+     directly; whenever that session was already archived—whether because
+     another Epic executed in the same repository in between or because a
+     `pre-validation-remediation` Goal for an earlier Task archived the last
+     member Task's session—admit Validation `start` from **pinned archived
+     terminal, `handed_off` disposition, and commit proof** while preserving
+     any remediation Goal evidence, followed by Master's final acceptance and
+     closeout.
+  4. Under **Podway opt-out parity**, skip all Podway session/disposition/archive
+     operations and execute the identical pre-Validation hold, scoped
+     remediation, post-Tier-2 Validation, and Master acceptance flow from Master
+     approval records, exact committed SHAs, verification results, and ordinary
+     handoff records.
+- **`source == "user"` Master escalation verification (v1):** Child `P06`
+  plan/graph approvals and child Epic final acceptance/closeout always escalate
+  to Master. Require presentation of the exact plan file path and `plan_sha256`
+  digest alongside any concise summary, and admit `source == "user"` **only**
+  from Master's direct reply in the child session OR Commander relaying Master's
+  verbatim response with explicit provenance—never record Commander-synthesized
+  text or summary-only approval as `source == "user"`. Escalate any child CLI
+  interactive permission/tool prompt to Master per
+  [herdr-supervision.md](herdr-supervision.md#cross-repository-level-1-child-coordinator-supervision).
 
 ## Verification limits
 

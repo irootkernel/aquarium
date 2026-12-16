@@ -609,3 +609,60 @@ def test_repository_must_be_exact_non_symlink_git_root(tmp_path: Path) -> None:
     assert result.returncode == 2
     assert payload["schema_version"] == "aquarium-docs-inspection-error/v2"
     assert payload["error"]["code"] == "repository_not_root"
+
+
+def test_single_scope_hub_owned_initiatives_home_is_conforming(
+    tmp_path: Path,
+) -> None:
+    repository = tmp_path / "single-hub-initiatives"
+    initialize(repository)
+    make_single_scope(repository)
+    write(
+        repository / "docs/initiatives/README.md",
+        "# Initiatives\n\n| Initiative | Status |\n| --- | --- |\n| INIT-001 | Planned |\n",
+    )
+    write(repository / "docs/initiatives/INIT-001-demo.md", "# INIT-001: Demo\n")
+    commit_all(repository)
+
+    result, payload = inspect(repository)
+
+    assert result.returncode == 0
+    assert payload["structural_status"] == "conforming"
+    assert payload["documentation"]["profile"] == "single-scope"
+    assert [scope["name"] for scope in payload["documentation"]["scopes"]] == [
+        "default"
+    ]
+    assert payload["findings"] == []
+
+
+def test_multi_scope_shared_project_initiatives_home_is_conforming(
+    tmp_path: Path,
+) -> None:
+    repository = tmp_path / "multi-shared-initiatives"
+    initialize(repository)
+    write(repository / "docs/README.md", "# Documentation\n")
+    for role in ("specs", "architecture", "architecture-decision-records"):
+        write(repository / "docs/project" / role / "README.md")
+    write(
+        repository / "docs/project/initiatives/README.md",
+        "# Initiatives\n\n| Initiative | Status |\n| --- | --- |\n| INIT-001 | Planned |\n",
+    )
+    write(
+        repository / "docs/project/initiatives/INIT-001-demo.md",
+        "# INIT-001: Demo\n",
+    )
+    make_scope(repository, Path("docs/server"))
+    make_scope(repository, Path("docs/app"))
+    commit_all(repository)
+
+    result, payload = inspect(repository)
+
+    assert result.returncode == 0
+    assert payload["structural_status"] == "conforming"
+    assert payload["documentation"]["profile"] == "multi-scope"
+    assert {scope["name"] for scope in payload["documentation"]["scopes"]} == {
+        "project",
+        "server",
+        "app",
+    }
+    assert payload["findings"] == []

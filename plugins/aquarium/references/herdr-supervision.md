@@ -9,7 +9,8 @@ control remains upstream-owned. Do not emulate Orca Run, Task, Dispatch, Deliver
 
 ## Readiness and caller context
 
-Herdr Review, handler checkpoints and explicitly profiled Squad roles use the
+Herdr Review, handler checkpoints, explicitly profiled Squad roles, and Level-1
+Initiative child Coordinators use the
 [shared runtime selector](#select-a-runtime-for-new-work) for new operations.
 Standalone Repeat uses the original operation's recorded runtime. Use the
 [catalog](tool-catalog.md#herdr) for selected-runtime diagnosis and the
@@ -37,7 +38,9 @@ incompatibility requires separate host action, never an automatic upgrade or
 lowered baseline.
 
 Use verified caller context and native returned IDs. Preserve the current local
-TUI session, canonical checkout and caller working directory. Remote review is
+TUI session, canonical checkout and caller working directory (except for
+cross-repository Level-1 child Coordinator launches governed by
+[cross-repository Level-1 child Coordinator supervision](#cross-repository-level-1-child-coordinator-supervision)). Remote review is
 outside this contract. Do not rely on another client's focused pane or infer
 IDs from examples. For Core, use the [Core readiness contract](#core-endpoint-and-readiness).
 
@@ -200,7 +203,8 @@ and manual skill verification.
 
 ## Shared runtime selection and operation handles
 
-Herdr Review, handler checkpoints and externally profiled Squad roles record
+Herdr Review, handler checkpoints, externally profiled Squad roles, and Level-1
+Initiative child Coordinators record
 `adapter`, `public_handle`, `runtime_session` and the native address in the
 original operation evidence. Standalone Repeat consumes that binding. Squad
 Channel participants and linked review checkpoints use the same adapter as
@@ -405,3 +409,45 @@ checkpoints. The [Repeat continuity contract](herdr-review-repeat.md#prior-bindi
 and [Repeat skill gate](../skills/herdr-review-repeat/SKILL.md#verify-or-recover-reviewer-continuity)
 govern retained binding, confirmed closure and the user's explicit approval of
 a seeded replacement. Repeat remains standalone.
+
+## Cross-repository Level-1 child Coordinator supervision
+
+When top-level [initiative-commander](../skills/initiative-commander/SKILL.md)
+launches a Level-1 child Epic Coordinator (`$aquarium:epic-handler` or
+`$aquarium:epic-squad`) under an approved `Initiative Execution Envelope`
+(`ADR-0016`), apply the following cross-repository supervision rules on top of
+the shared TUI/Core contracts above:
+
+- **Cross-repo Level-1 launch `cwd` and `ADR-0012` eligibility:** Select
+  `herdr-tui` or `herdr-core` via the
+  [shared runtime selector](#select-a-runtime-for-new-work) and launch each
+  Level-1 child Coordinator in its **owning repository's canonical Git checkout
+  (`cwd`)** rather than Commander's own workspace (`~/.aquarium/initiative_podways/`
+  or Initiative Home checkout). Strictly enforce `ADR-0012`: `herdr-zcode` is
+  never eligible as a Level-1 child Coordinator (`commander_launch`); it remains
+  confined to read-only factual `SO` duties inside `$aquarium:epic-squad`.
+- **Persist-before-dispatch recovery handles:** Immediately after allocating the
+  TUI pane or Core terminal and verifying occupant readiness—and **before**
+  submitting the child Epic launch brief—persist the verified `adapter`
+  (`herdr-tui` or `herdr-core`), TUI session or Core `core.id` endpoint,
+  pane/terminal address, occupant identity, target repository root, and Epic ID
+  in Commander's `DIRWS` runtime metadata (or opt-out recovery handoff). On
+  crash or `resume`, inspect and reattach or verify that persisted handle first;
+  never spawn a duplicate Coordinator in the same repository checkout while an
+  unverified handle exists.
+- **Mandatory Master escalation of child CLI interactive permission prompts:**
+  Commander must **never** click through, send approval keystrokes to (`hc send`,
+  raw input, or unattended attach), or answer interactive host permission or
+  tool prompts on Master's behalf. Whenever a child CLI enters a pending
+  interactive prompt (`blocked` or visible approval UI), inspect the owned
+  pane/terminal, report the exact prompt and handle, hold the operation, and
+  escalate to Master. Non-interactive child execution requires explicitly
+  pre-authorized launch permissions bound in the approved launch profile.
+- **Level-2-before-Level-1 pane cleanup ordering:** A Level-1 child Coordinator
+  running `$aquarium:epic-squad` or Herdr-backed review checkpoints may own
+  Level-2 Squad worker or reviewer panes/terminals. Before closing any Level-1
+  child Coordinator pane or terminal under
+  [owned-resource disposition](#owned-resource-disposition), verify that every
+  Level-2 pane/terminal owned by that child is settled and closed cleanly (and
+  on Core, confirm descendant settlement before `hc rm`). Preserve unrelated user
+  panes, tabs, workspaces, and Herdr servers.

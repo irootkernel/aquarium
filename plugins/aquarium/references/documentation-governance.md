@@ -27,7 +27,7 @@ An operations runbook identifies its target and environment, symptoms or purpose
 
 Use `single-scope` when one implementation owner has one canonical roadmap. The defaults are the eight role directories directly below `docs/`, with `docs/roadmap/README.md` as the roadmap.
 
-Use `multi-scope` when independently delivered surfaces such as server, app, and dashboard have separate implementation owners or roadmaps. A shared `docs/project/` scope may own only shared specifications, architecture, and decisions; each delivery scope owns the complete eight-role set, including its own operations index and roadmap. Cross-scope work and operations belong to the responsible delivery scope, not a synthetic project roadmap.
+Use `multi-scope` when independently delivered surfaces such as server, app, and dashboard have separate implementation owners or roadmaps. A shared `docs/project/` scope may own shared specifications, architecture, and decisions—plus an optional cross-project [Initiative Home](#optional-cross-project-initiative-homes) (`docs/project/initiatives/`)—while each delivery scope owns the complete eight-role set, including its own operations index and roadmap. Cross-scope work and operations belong to the responsible delivery scope, not a synthetic project roadmap.
 
 Use `legacy-adopt` when existing paths or identifiers are already authoritative and moving them is not approved. Map every existing path to exactly one semantic role in the root documentation index, report missing or competing owners, and preserve established valid identifiers. Adoption is not migration.
 
@@ -48,6 +48,19 @@ An unadopted `TODO-*.md` file represents one future epic-sized idea and owns no 
 When a dossier exists, the TODO index records it without becoming a second lifecycle authority. Promote accepted durable information to its owner: behavior to specifications, structure to architecture, rationale to an ADR, development guidance to implementation tips, operational guidance to operations, and user value or usage to the root README.
 
 The bundled inspector reports explicit roadmap links and verifies their safe in-repository targets. It does not require a dossier, interpret prose, decide execution complexity, enforce a documentation lifecycle, certify semantic completeness, or establish implementation or runtime truth.
+
+## Optional Cross-Project Initiative Homes
+
+Repositories coordinating multi-repository Initiatives under [initiative-commander](../skills/initiative-commander/SKILL.md) (see [initiative-sot.md](../skills/initiative-commander/references/initiative-sot.md)) may declare one optional **Initiative Home** in `docs/README.md` using either supported layout:
+
+- **Hub-owned (`docs/initiatives/`):** Used in a `single-scope` hub repository where tool repositories remain Initiative-unaware.
+- **Shared-docs / multi-scope (`docs/project/initiatives/`):** Used in a `multi-scope` shared-docs repository alongside shared `specs`, `architecture`, and `architecture-decision-records`.
+
+An Initiative Home is optional cross-project coordination documentation—never one of the eight per-scope roles and never a synthetic project roadmap.
+
+- **Single-repo roadmap sole authority and no-central-state (`ADR-0002`, `ADR-0003`):** Each participating repository—and each delivery scope declared in its `docs/README.md` (`docs/roadmap/README.md` by default under `single-scope`, or per-scope roadmaps such as `docs/<scope>/roadmap/README.md` under `multi-scope`)—retains sole canonical authority over its own roadmap (Epic/Task identity, ordering, dependencies, and status). Neither an Initiative Home nor a caller-owned user-private `DIRWS` runtime slot (`~/.aquarium/initiative_podways/`) creates `.aquarium` state inside project repositories or becomes a central repository state authority: live Git commits, each delivery scope's canonical roadmap, and `initiatives/README.md` remain canonical truth.
+- **Index-only Single Status SOT and `legacy-adopt` detail-header sync:** Within an Initiative Home, `initiatives/README.md` alone owns Initiative lifecycle status (`Planned`, `In Progress`, `In Review`, `Completed`, `Deferred`, `Blocked`; new IDs default to `INIT-[0-9]{3,}-<slug>.md`, accepting `INIT-[0-9]{2,}` and legacy `Active` alias under `legacy-adopt`). New detail files omit duplicate status headers. Under `legacy-adopt` hubs that keep a legacy status header in detail files, update `initiatives/README.md` first as primary SOT and synchronize the legacy detail header explicitly under Master's approved status-update grant.
+- **Structural inspection compatibility:** Both `docs/initiatives/` and `docs/project/initiatives/` coexist cleanly with `docs-setup`'s `inspect_docs.py` without triggering `forbidden_shared_role` or being misclassified as delivery scopes.
 
 ## New Roadmap Identity
 

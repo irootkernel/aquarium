@@ -86,8 +86,13 @@ requiring focused non-authoring confirmation below), delegates bounded factual
 collection to `SO` when delegated, and keeps `EE` and `TE` strictly
 **report-only** evaluation with zero implementation or repair duties (permitting
 non-mutating checks only where explicitly granted by Squad verifier scope and
-host controls). Omit speculative cross-project Commander hooks unless explicitly
-defined by approved procedure contracts.
+host controls). When launched by `$aquarium:initiative-commander` under an
+approved `Initiative Execution Envelope` (`ADR-0016`), follow the Commander
+invocation context in
+[epic-squad-execution.md](epic-squad-execution.md#initiative-commander-invocation-context)
+(preserving `XREFS` `--context-ref` correlation, pre-Validation `In Review`
+holds, v1 `source == "user"` Master escalations, and `ADR-0012` `herdr-zcode`
+Coordinator exclusion without unapproved auto-approval hooks).
 
 Output-producing TOs and SOs follow [artifact cleanup](artifact-cleanup.md).
 The creator owns disposable build/test outputs, and the Coordinator verifies
@@ -578,16 +583,26 @@ routes separately under [evidence residency](evidence-residency.md).
 ## Cross-project Sorage Exchange
 
 When Master explicitly authorizes a cross-project Exchange (or supplies an
-Exchange ID) in Plan Mode or Execution Mode, follow
+Exchange ID) in Plan Mode or Execution Mode—or when Master's approved
+`Initiative Execution Envelope` explicitly names this child `$aquarium:epic-squad`
+Coordinator to join an Initiative-level Exchange as its own Project's
+participant—follow
 [sorage-collaboration.md](sorage-collaboration.md) via upstream
 `$start-exchange`/`$join-exchange` (preferring Sorage `v0.1.6+` 59-tool MCP and
 its automatic session keeper over CLI fallback; zero implicit discovery;
 same-Installation `>= 2` Projects; `Paused` escalation and `exchange_join`
 resumption; unanimous completion voting plus disposition of every open request).
 
-- **Coordinator-only ownership:** Only the top-level Squad Coordinator (`C`/`CO`)
-  may initiate, join, pause, resume, propose, dispose requests, or vote on an
-  external cross-project Exchange. Delegated `TO`, `TE`, `EE`, `SO` (including
+- **Coordinator-only ownership:** For standalone `$aquarium:epic-squad` runs
+  outside an Initiative, only the top-level Squad Coordinator (`C`/`CO`) may
+  initiate, join, pause, resume, propose, dispose requests, or vote on an
+  external cross-project Exchange. Within an Initiative, top-level
+  `$aquarium:initiative-commander` initiates and manages Initiative-level
+  Exchanges, while an envelope-named child Squad Coordinator may **join**
+  (participate, dispose requests, and vote in) that Initiative Exchange as its
+  own Project's participant—without initiating Initiative Exchanges—while
+  retaining exclusive ownership of its intra-Epic Squad Channel. Unnamed child
+  workflows, delegated `TO`, `TE`, `EE`, `SO` (including
   read-only `herdr-zcode` SO, whose tool allowlists remain strictly limited to
   read-only factual work plus intra-Squad Channel `worker` reporting), linked
   `herdr-review`, standalone reviews, and commit/closeout leaves (`task-commit`,
