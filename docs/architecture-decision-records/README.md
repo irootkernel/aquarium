@@ -21,6 +21,7 @@ This directory preserves **AS-IS** durable Aquarium architecture decisions after
 | [ADR-0013](0013-single-repo-four-host-plugin-unification.md) | Unify Four-Host Plugin Delivery in One Repository | `Accepted` | Unifies AGY (1st), Claude Code (2nd), Codex (3rd), and ZCode (4th) in `irootkernel/aquarium` |
 | [ADR-0014](0014-agy-two-track-native-delegation.md) | Route Antigravity Roles Through Invoke-First Native Delegation with Selective Swarm | `Accepted` (Amended) | Decision 3 amended by [ADR-0015](0015-unified-four-host-runtime-adapter.md) |
 | [ADR-0015](0015-unified-four-host-runtime-adapter.md) | Unified Four-Host Runtime Adapter and Selective Swarm Alignment | `Accepted` | Establishes three-tier four-host runtime adapter and Master-authorized selective `swarm` pinning in single-host AGY `epic-handler` |
+| [ADR-0016](0016-cross-project-initiative-commander-and-dirws-runtime.md) | Cross-Project Initiative Commander and Isolated DIRWS Runtime | `Accepted` | Establishes cross-project Initiative governance, user-private `DIRWS` runtime slot, `XREFS` child correlation, and non-breaking v1 Master escalation boundary |
 
 ## Record Contract
 
