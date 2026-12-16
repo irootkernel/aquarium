@@ -4,6 +4,10 @@ This file records concise shipped outcomes and the planned next stable release.
 
 ## v0.1.25 - Unreleased
 
+### Added
+
+- Add `execute`-mode in-flow Auto-Dossier synthesis to `$aquarium:epic-handler` and `$aquarium:epic-squad` on unchanged `aquarium-design-v3`, pairing pre-write independent Design Evaluator review, exact-diff `$aquarium:task-commit`, caller-owned post-completion `archive` for same-session continuation, fail-closed semantic-gap slot release, composite-SOT waiver fallback, `plan-only` zero-mutation, and Podway opt-out `P01.5` parity.
+
 ### Changed
 
 - Scope Ruff formatting and lint in `pyproject.toml` (`[tool.ruff] include = ["*.py"]`) across `plugins` and `tests`, enforce zero-auto-install stage-level `mise exec --` execution via repo-owned `tests/run_prepared.py` with `.venv` pinned to `mise.toml`'s Python (`check_test_requirements.py` verifying `execnet` and `pytest-xdist`), and enable explicit `pytest-xdist` parallel execution (`-p xdist -n auto --dist worksteal` under `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`) across `test-unit`, `test-int`, and `test-e2e`.
