@@ -3208,6 +3208,87 @@ four-host `34`-skill discovery and Class 1 explicit gating
 archived-predecessor Validation gate in
 [`TESTING.md`](../../TESTING.md#podway-v0220-adoption), and documents the
 separate Master live cross-project verification handoff without adding an
-automated `SUITE=all` entry. Any installed VM execution under `EPIC-060`
-(`TASK-291`) and Master's manual cross-project verification remain separately
-authorized and `unverified` until observed and recorded here.
+automated `SUITE=all` entry. Master-authorized installed VM qualification and
+delegated four-host disposable Pilot observations are recorded below; live runs
+on real `sudal-server` / `gul` repositories and Master's overall `EPIC-060`
+acceptance remain separate.
+
+#### EPIC-060 installed four-host qualification and 4-host Pilot observations
+
+- **Candidate verified:** clean committed SHA
+  `fea2b7e3062ff6ebfcc91e1d81a6819893375eec` (`v0.1.24-dev.fea2b7e3062f`,
+  `artifact_tree_sha256: c1580a134d9834b93ffd3b24e263292c1c1d2267bc50223eca529d3606849e4e`,
+  `dirty_harness_snapshot: false`) against released Aquarium `v0.1.24`
+  (`d51e8035c0634fff6e003d703ab7cb74da6d85bf`), Podway `v0.2.20`, AGY `1.5.32`
+  (settled after initial in-place self-update from `1.5.30`), Claude Code
+  `2.1.332`, Codex `codex-cli 0.172.0`, ZCode `0.18.4`, Python `3.14.8`, and
+  Haepari `0.1.0`.
+- **Initial Job (AGY `1.5.30` baseline):** `6/6` cases passed with `0` file
+  inventory differences (`13,430` before == `13,430` after), recording
+  `final_verdict: FAIL` / `consumer_cleanup: unverified` solely because guest
+  `agy` self-updated in place (`1.5.30 -> 1.5.32`) during live headless turns.
+- **Settled Job (AGY `1.5.32` baseline):** profile
+  `proposed-candidate-haepari-0.1.0-aquarium-0.1.24-agy-1.5.32-codex-0.172.0-podway-0.2.20-dev-fea2b7e3062f`
+  (digest
+  `b8396c0b03b37ae77c4b04833b0414f0276f158ee7a364958357d958b9ad19a4`) —
+  **`SUITE=four-host-qualification MODE=manual` `PASS`** (`6/6` scenarios pass:
+  `four-host-coexistence-discovery`, `prior-edition-replacement`,
+  `commit-gate-enforcement`, `direct-execution`, `delegated-execution`, and
+  `zero-drift-restoration`; `final_verdict: PASS`, `workload_outcome: pass`,
+  `evidence_completeness: complete`, `partial: false`, `16` exported artifacts,
+  `cleanup_outcome: verified`, `consumer_cleanup: verified`, `violations: []`,
+  inventory `13,430` before == `13,430` after vs `14,231` candidate).
+- **Key VM observations:**
+  - Simultaneous `34`-skill discovery across all four hosts:
+    `initiative-commander` Class 1 (`disable-model-invocation: true`, `11,801`
+    B, `228`-char description), Codex `openai.yaml`
+    (`allow_implicit_invocation: false`), AGY `rules/aquarium-agy-runtime.md`
+    activation list, `agy plugin validate --strict --json` (`findings: []`),
+    `zcode skills list` exit `0`, and ZCode plugin skill description total
+    `8,616` B (`< 20,000` B).
+  - Four-host `task_commit_gate.py` allow and fail-closed deny enforcement.
+  - Live guest AGY `1.5.32` headless Plan Mode and Codex `0.172.0` `exec`
+    discovery.
+  - Installed candidate `DIRWS` + `XREFS` coexistence on guest `podway v0.2.20`
+    with write-free `context show` and fenced `workspace remove --force`
+    preserving external files and child `.podway/`.
+  - `zcode plugins uninstall` non-`--force` refusal (`rc=1`) followed by
+    `--force` uninstall and zero-drift baseline restoration.
+- **Delegated 4-host live Pilot Project observations** (Master-authorized,
+  disposable 3-repo Pilot `pilot-hub` / `pilot-api` / `pilot-web` + isolated
+  `0700` `DIRWS`, zero host config mutations, real `sudal-server` and `gul`
+  strictly untouched):
+  - **AGY (`1.5.32`, Plan Mode):** missing-SOT `plan-only` zero-mutation
+    discovery across all three Pilot repositories (zero file writes, zero
+    `DIRWS` creation).
+  - **Claude Code (`2.1.348`, `--permission-mode plan`):** existing `INIT-001`
+    SOT `plan-only` DAG parsing (`;` cross-repo parallel wave + sequential
+    same-repo Stage 2), `source == "user"` escalation split, `ADR-0012`
+    `herdr-zcode` exclusion, and zero repo/Podway mutations (unrelated OMC
+    session-start hook `.omc/` output was cleaned afterward).
+  - **ZCode (`herdr-zcode` + `hc` `0.1.20`, `GLM-5.4 / max`, isolated `0700`
+    credentials consumed):** read-only `ADR-0012` verification
+    (`commander_launch` forbids `herdr-zcode`, requires explicit
+    `agy`/`claude`/`codex` when Commander runs on ZCode, and keeps
+    `herdr-zcode` strictly `SO`-only) and `INIT-001` Wave 1 / Stage 2 parsing.
+  - **Codex (`codex-cli 0.177.4`, `gpt-6.3-astra`):** live multi-repo `execute`
+    alongside real `DIRWS` `aquarium-initiative-v3` + child `XREFS`
+    (`context show`), child `P06` plan creation with verified `plan_sha256`
+    before code edits, `pilot-api` Tier-1 pass, deliberate cross-repo Tier-2
+    E2E contract defect caught in `pilot-web` -> owning-repo
+    `pre-validation-remediation` (leaving `pilot-api` untouched) -> Tier-2 E2E
+    pass (`[v2] Hello, Master!`), multi-Epic same-repo `EPIC-002` `start`
+    auto-archiving `EPIC-001`, live Git/roadmap re-read, and fenced `DIRWS`
+    `workspace remove` preserving outside files and child `.podway/` (Codex
+    `workspace-write` sandbox `.git/index.lock` protection required external
+    staging of Pilot commits).
+
+Scope limits and non-overclaiming boundaries:
+
+- **Private evidence and host boundary:** raw runtime exports and private guest
+  or local bindings remain outside Git; host configurations stayed untouched.
+- **Separate real-repo, acceptance, and release boundaries:** real
+  `sudal-server` and `gul` repositories were strictly untouched per Master
+  instruction (live runs on them remain unexecuted/separate), and Master's
+  overall `EPIC-060` acceptance, Closeout, and release-time gates remain
+  separate.
