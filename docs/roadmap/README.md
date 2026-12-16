@@ -39,7 +39,7 @@ Completed and Cancelled Epics (`EPIC-001`–`EPIC-037`, `EPIC-042`–`EPIC-044`,
 | EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
 | EPIC-053 | Release Aquarium v0.1.24 and Retire Legacy aquarium-for-* Repositories | Completed |
-| EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | Planned |
+| EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | In Progress |
 | EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | Planned |
 | EPIC-061 | Optimize Aquarium Test Environment, Adopt mise Preflight, and Accelerate Local Test Suites | Completed |
 
@@ -123,7 +123,7 @@ Execute the separately authorized **Aquarium `v0.1.24`** four-host release cutov
 
 ## EPIC-059: Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 **Target Release:** Unscheduled (post-`v0.1.24`)
 
@@ -137,7 +137,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-282 | Revise `epic-execution-sot.md` and pre-planning/design/commit contracts for `execute`-only in-flow Auto-Dossier via `aquarium-design-v3` | Update `epic-execution-sot.md`, `podway-integration.md`, `ouroboros-integration.md`, `new-feature/SKILL.md`, `task-commit/references/roadmap-reconciliation.md`, `epic-handler/references/planning-and-approval.md`, `epic-squad-collaboration.md`, `epic-squad-execution.md`, and `plan-handoff.md` for `execute`-only `aquarium-design-v3` same-conversation continuation (omitting `target.design.caller` so `design_return` continues cleanly; `P01` confirmation -> `DOSSIER_PREP` -> Master exact-diff commit -> caller-owned `archive` -> `P01`/`P02`/`P03` re-entry, waiver fallback, semantic-gap abort disposition rationale & slot release, `plan-only` zero mutation, Podway opt-out `P01.5` parity) while keeping `SKILL.md < 24,000` B and all shipped `v3` assets byte-identical; pass `make test`. | Planned | EPIC-053; EPIC-057; EPIC-058 |
+| TASK-282 | Revise `epic-execution-sot.md` and pre-planning/design/commit contracts for `execute`-only in-flow Auto-Dossier via `aquarium-design-v3` | Update `epic-execution-sot.md`, `podway-integration.md`, `ouroboros-integration.md`, `new-feature/SKILL.md`, `task-commit/references/roadmap-reconciliation.md`, `epic-handler/references/planning-and-approval.md`, `epic-squad-collaboration.md`, `epic-squad-execution.md`, and `plan-handoff.md` for `execute`-only `aquarium-design-v3` same-conversation continuation (omitting `target.design.caller` so `design_return` continues cleanly; `P01` confirmation -> `DOSSIER_PREP` -> Master exact-diff commit -> caller-owned `archive` -> `P01`/`P02`/`P03` re-entry, waiver fallback, semantic-gap abort disposition rationale & slot release, `plan-only` zero mutation, Podway opt-out `P01.5` parity) while keeping `SKILL.md < 24,000` B and all shipped `v3` assets byte-identical; pass `make test`. | Completed | EPIC-053; EPIC-057; EPIC-058 |
 | TASK-283 | Add unit and Podway `v0.2.20` compat/qualification coverage and synchronize canonical documentation | Verify all `21` shipped Podway `v3` YAML files, `8` JSON files, `known-sources-v3.json`, and `procedure-binding-v3.schema.json` remain byte-identical; extend `test_adaptive_*_v3_unit.py`, `verify_podway_compatibility.py`, and `podway_runtime_qualification.py` for `aquarium-design-v3` (`+ XREFS --context-ref`) → caller-owned `archive` → `T01` zero-collision transition and semantic-gap slot release; update `docs/specs/{workflow-contracts,agent-orchestration}.md`, `docs/architecture/workflow-runtime.md`, and `changing-procedures.md`; pass `make test`, `ruby tests/validate.rb`, `inspect_docs.py`, and disposable `/tmp` official `v0.2.20` `make test-podway-compat`. | Planned | TASK-282 |
 | TASK-284 | Complete qualification handoff, CHANGELOG entry, and close `EPIC-059` | Execute any separately authorized VM verification and hand off Master's manual functional checks (`execute`-only Auto-Dossier synthesis/review/exact-diff commit, `P01`/`P02`/`P03` re-entry, waiver fallback, semantic-gap slot release, `plan-only` zero mutation, Podway opt-out parity); add post-`v0.1.24` `CHANGELOG.md` Unreleased entry; obtain Master acceptance, promote `Canonical Outcomes`, and delete `TODO-AUTO-DOSSIER.md`. | Planned | TASK-283 |
 

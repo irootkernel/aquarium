@@ -297,7 +297,7 @@ original completed workflow or its retained recovery material.
 Treat terminal disposition as a caller assertion about the result outside the session, not as workflow success, evidence publication, or a durable Aquarium record. It does not create a roadmap edit, commit, push, or agent handoff. Record one only after re-observing the exact completed or cancelled revision and verifying the asserted semantics against native authority.
 
 - Use `handed_off` only when an exact authoritative external result already exists. For a roadmap task, re-read its successful lifecycle, required evidence, clean task-owned residue, and actual commit, then use a bounded summary plus a stable reference containing the exact commit SHA. The presence of a roadmap entry without that completed external result is insufficient.
-- Use `not_required` only when no final external handoff or repository result is required and current roadmap, Git, review, and worktree evidence has been re-read. This covers a disclosed internal epic boundary, an epic closeout with no final repository diff, an approved war-room no-work outcome with verified no-change, and an achieved validation run whose lifecycle, current requirements, accepted risks, and actionable handoffs require no final repository result. Earlier task or remediation commits do not prevent this disposition; record them as verified predecessors and record the concrete no-final-result reason. Never use `not_required` merely because no handoff reference is available.
+- Use `not_required` only when no final external handoff or repository result is required and current roadmap, Git, review, and worktree evidence has been re-read. This covers a disclosed internal epic boundary, an epic closeout with no final repository diff, an approved war-room no-work outcome with verified no-change, an aborted zero-edit in-flow Auto-Dossier (`DOSSIER_PREP`) session on semantic gap or pre-write decline with an explicit abort rationale (never when documents have already been applied to the working tree), and an achieved validation run whose lifecycle, current requirements, accepted risks, and actionable handoffs require no final repository result. Earlier task or remediation commits do not prevent this disposition; record them as verified predecessors and record the concrete no-final-result reason. Never use `not_required` merely because no handoff reference is available.
 - Otherwise leave the terminal revision undisposed. Do not invent a reference or reason, and never choose force reset or force replacement automatically. A final session may remain terminal after `handed_off` or remain undisposed when no disposition is supported.
 
 After a fresh supported disposition, re-observe and use only the archive, reset or `session.start` template exposed for that exact revision. Select the start variant matching the approved preset or custom Procedure. When an approved successor workflow needs the worktree slot, execute the current plain `start` template so Podway atomically archives the disposed predecessor and creates the prepared successor; then use a verified first-submission successor observation or re-observe before `begin`. Prepared and running sessions follow the current start policy and are preserved unless an explicit `--on-existing delete` choice is authorized. Inspect inactive history through flagless `archive list`
@@ -308,6 +308,14 @@ whether that window is truncated. Purge only through separately authorized
 `archive purge`; never auto-purge or evict history. A standalone task,
 validation, design, war-room, or final epic session is not reset merely because
 it is terminal.
+
+### In-flow Auto-Dossier lifecycle
+
+When an executing `$aquarium:epic-handler` or `$aquarium:epic-squad` outside host Plan Mode runs one-time in-flow `DOSSIER_PREP` under [epic-execution-sot.md](epic-execution-sot.md#execute-mode-in-flow-auto-dossier):
+
+- **Pre-planning confirmation & zero-mutation boundaries:** Never start or mutate a Podway session before Master's concise `P01` pre-planning confirmation (which serves as `DOSSIER_PREP`'s bounded Design execution envelope, disclosing the temporary `aquarium-design-v3` Podway lifecycle mutations, caller-owned post-completion `archive`, and pre-write composite-SOT waiver fallback). In `plan-only`, `plan-handoff`, host Plan Mode, or explicit pre-session Podway opt-out (`P01.5`), perform **zero** Podway reads or writes.
+- **Unchanged managed `aquarium-design-v3` with optional `XREFS`:** Run `DOSSIER_PREP` once before `P03` (never repeated per Task `T02..Tn`) on unchanged `aquarium-design-v3` omitting `target.design.caller`, passing optional repeatable `start --context-ref <REF>` on Podway `>= v0.2.20` Store 18 when launched under an Initiative or correlation context.
+- **Single-worktree caller-owned post-completion disposition & `archive`:** Because Podway permits at most one active session per worktree, `DOSSIER_PREP` settles strictly before `T01`. Standardize on **caller-owned post-completion `archive` immediately after `aquarium-design-v3` reaches `completed` and terminal disposition is verified** (never inside Podway's `closeout` node itself): `handed_off` with exact commit SHA on the committed path, or `not_required` with an explicit abort rationale strictly when zero repository mutations remain (semantic-gap abort or pre-write decline at `approve-diff`). If an implementation instead retains a disposed `handed_off` terminal `aquarium-design-v3` session for `T01` plain `start` auto-archive, `P01`/`P02`/`P02D`/`P03` re-entry proceeds on the verified `completed` + `handed_off` disposition (not waiting for `archive`), and actual archival occurs at `T01` `start` under `P06`'s disclosed successor-archive envelope. If documents have already been applied to the working tree and commit authority is later withheld or applied content is rejected, do **not** claim `not_required` or auto-revert files: preserve the applied files and keep the session running or undisposed until Master explicitly resolves disposition.
 
 ## Handle In-Progress Stop Requests
 
@@ -349,7 +357,10 @@ used by action instructions and handler compatibility inspection.
   `validation-proof-decision` and actual cold Validation acceptance.
 - `aquarium-design-v3` and `aquarium-war-room-v3` keep discovery or investigation,
   draft and QA in their read-only Groups and apply canonical documents only
-  after the Base's exact pre-write `approve-diff`.
+  after the Base's exact pre-write `approve-diff`. Unchanged `aquarium-design-v3`
+  also serves `execute`-mode in-flow `DOSSIER_PREP` (omitting `target.design.caller`,
+  with caller-owned post-completion disposition and `archive`) without adding a
+  new Procedure family or altering shipped v3 YAML/JSON assets.
 
 The shipped v3 Task, Handler and Squad pairs lack qualified Markdown
 attachment and first-work evidence endpoints. Hold `plan-handoff`

@@ -637,18 +637,53 @@ installation or publication implicitly.
 
 ## Design continuation and explicit opt-out
 
-Execution-SOT routing may enter `new-feature` before an Epic session. Preserve
-`target.design.caller` with original `workflow_owner`, repository, roadmap, Epic,
-mode and supplied profiles, leaving omitted role fields absent. The Design
-consumer preserves its actual approval/application and separate delivery-input
-commit rules. After verified applied documents and any required authorized commit,
-it returns an exact new-conversation request for that same owner. Pending Design
-or commit policy/authority remains explicit; no automatic delivery begins.
+Execution-SOT routing may enter `new-feature` before an Epic session along two
+distinct paths under [epic-execution-sot.md](epic-execution-sot.md#execute-mode-in-flow-auto-dossier):
+
+- **Execute-mode in-flow Auto-Dossier (`DOSSIER_PREP`):** Outside host Plan Mode,
+  when a threshold-meeting ordinary feature Epic has no declared dossier and
+  settled canonical truth, CO obtains Master's one `P01` pre-planning confirmation
+  (bounded Design execution envelope) and runs one-time `DOSSIER_PREP` before `P03`
+  (never repeated per Task `T02..Tn`) on unchanged managed `aquarium-design-v3`
+  **omitting `target.design.caller`** (passing optional `XREFS` `--context-ref` on
+  Podway `>= v0.2.20` Store 18 when applicable). After pre-write independent Design
+  Evaluator review, Master's pre-write exact-diff approval + separate one-time
+  `$aquarium:task-commit` (`Aquarium-Workflow: aquarium:new-feature`), and
+  caller-owned post-completion disposition (`handed_off` with exact commit SHA)
+  plus immediate `archive` ([podway-integration.md](podway-integration.md#in-flow-auto-dossier-lifecycle);
+  or on verified `completed` + `handed_off` disposition if retaining the disposed
+  session for `T01` plain `start` auto-archive under `P06`), Squad re-enters
+  `P01 -> P02/P02D -> P03` in the same conversation with the committed dossier
+  bound as resolved SOT, preserving supplied profiles and omitted roles, binding
+  early `EE` and any required Squad Channel (`PS_CHANNEL`) at `P02`/`P02D` before
+  `P04`, and requiring separate `P06` Delivery plan/envelope approval before `T01`.
+  On semantic gap, broken declared dossier link, unresolved external owner, or
+  pre-write decline at `approve-diff`, fail closed without writing or committing,
+  finish `aquarium-design-v3` cleanly with caller-owned `not_required` (explicit
+  abort rationale) plus immediate `archive`, and route to full Design escalation
+  or composite-SOT waiver fallback. If files were already applied and commit
+  authority is later withheld or applied content is rejected, preserve applied
+  files and keep the session running/undisposed without claiming `not_required` or
+  falling back to waiver until Master resolves disposition. In `plan-only`,
+  `plan-handoff`, or host Plan Mode, report the missing dossier read-only with
+  zero Podway, Channel, or repository mutations.
+- **Full semantic-gap Design escalation:** Preserve `target.design.caller` with
+  original `workflow_owner`, repository, roadmap, Epic, mode and supplied profiles,
+  leaving omitted role fields absent. The Design consumer preserves its actual
+  approval/application and separate delivery-input commit rules. After verified
+  applied documents and any required authorized commit, it returns an exact
+  new-conversation request for that same owner. Pending Design or commit
+  policy/authority remains explicit; no automatic delivery begins.
 
 An explicit pre-session Squad Podway opt-out takes the dependency-free branch
-before native imports, CLI discovery or source rendering. Continue the same role,
-plan, evidence, grant and overall acceptance obligations through ordinary reports.
-It does not waive an active session or authorize a detached managed handoff file.
+before native imports, CLI discovery or source rendering with zero `.podway/`
+reads or writes. When Auto-Dossier is confirmed in `execute` mode outside Plan
+Mode under explicit Podway opt-out, run the identical sequence natively as
+`P01.5` (preserving independent review, explicit pre-write exact-diff Master
+approval, separate `$aquarium:task-commit`, and same-conversation
+`P01`/`P02`/`P02D`/`P03` re-entry). Continue the same role, plan, evidence, grant
+and overall acceptance obligations through ordinary reports. It does not waive an
+active session or authorize a detached managed handoff file.
 
 
 ## Scoped new-feature document delivery
