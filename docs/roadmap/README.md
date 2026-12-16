@@ -39,7 +39,7 @@ Completed and Cancelled Epics (`EPIC-001`–`EPIC-037`, `EPIC-042`–`EPIC-044`,
 | EPIC-045 | Adopt common Release Procedures and Release Squad | Planned |
 | EPIC-046 | Improve Podway orchestration across Task, Validation, Design and Diagnosis workflows | Planned |
 | EPIC-053 | Release Aquarium v0.1.24 and Retire Legacy aquarium-for-* Repositories | Completed |
-| EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | In Review |
+| EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | Completed |
 | EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | Planned |
 | EPIC-061 | Optimize Aquarium Test Environment, Adopt mise Preflight, and Accelerate Local Test Suites | Completed |
 
@@ -123,7 +123,7 @@ Execute the separately authorized **Aquarium `v0.1.24`** four-host release cutov
 
 ## EPIC-059: Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow
 
-**Status:** `In Review`
+**Status:** `Completed`
 
 **Target Release:** Unscheduled (post-`v0.1.24`)
 
@@ -133,7 +133,7 @@ Upgrade [`epic-execution-sot.md`](../../plugins/aquarium/references/epic-executi
 
 This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/release-policy.md): all `21` shipped Podway `v3` YAML files, `8` JSON files, `known-sources-v3.json`, and `procedure-binding-v3.schema.json` remain **100% byte-identical**. Later [EPIC-046](#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows) planning will align `epic-validator` and remaining workflows with this revised Auto-Dossier contract.
 
-**Detailed SOT:** [Auto-Dossier creation, independent review, and commit Podway v3 workflow dossier](../todo/TODO-AUTO-DOSSIER.md)
+**Canonical Outcomes:** [`plugins/aquarium/references/epic-execution-sot.md`](../../plugins/aquarium/references/epic-execution-sot.md), [`plugins/aquarium/references/podway-integration.md`](../../plugins/aquarium/references/podway-integration.md), [`plugins/aquarium/references/ouroboros-integration.md`](../../plugins/aquarium/references/ouroboros-integration.md), [`plugins/aquarium/skills/new-feature/SKILL.md`](../../plugins/aquarium/skills/new-feature/SKILL.md), [`plugins/aquarium/skills/epic-handler/references/planning-and-approval.md`](../../plugins/aquarium/skills/epic-handler/references/planning-and-approval.md), [`plugins/aquarium/references/epic-squad-collaboration.md`](../../plugins/aquarium/references/epic-squad-collaboration.md), [`plugins/aquarium/references/epic-squad-execution.md`](../../plugins/aquarium/references/epic-squad-execution.md), [`plugins/aquarium/references/plan-handoff.md`](../../plugins/aquarium/references/plan-handoff.md), [`plugins/aquarium/skills/task-commit/references/roadmap-reconciliation.md`](../../plugins/aquarium/skills/task-commit/references/roadmap-reconciliation.md), [`docs/specs/workflow-contracts.md`](../specs/workflow-contracts.md), [`docs/specs/agent-orchestration.md`](../specs/agent-orchestration.md), [`docs/specs/capabilities.md`](../specs/capabilities.md), [`docs/specs/local-interfaces.md`](../specs/local-interfaces.md), [`docs/architecture/workflow-runtime.md`](../architecture/workflow-runtime.md), [`docs/architecture/verification.md`](../architecture/verification.md), [`docs/implementation-tips/changing-procedures.md`](../implementation-tips/changing-procedures.md), [`TESTING.md`](../../TESTING.md), [`README.md`](../../README.md), [`README.ko.md`](../../README.ko.md), and [`CHANGELOG.md`](../../CHANGELOG.md) (closed after Master's final Epic acceptance and UTM live E2E verification; temporary dossier deleted).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
