@@ -150,6 +150,7 @@ broker operation, deletion, commit, or publication.
 | Design QA and committed delivery input | Preserve raw PASS, REVISE, and FAIL separately from operation failure; route content corrections to their owner; document approval alone does not grant commit or implementation authority. |
 | War-room no-work and incomplete investigation | Require evidence that expected behavior holds for no-work, retain quality and approval, use canonical note owners or verified no-change, and leave unexplained symptoms incomplete. |
 | Status removal after path reuse or symlink replacement | Show and approve the exact stored row; preserve all revision and digest fences and leave replacement paths untouched. |
+| Cross-project Initiative orchestration (`$aquarium:initiative-commander`) | Follow the [Initiative Commander scenario](tests/vm/recipes/scenarios/initiative-commander.md): verify `plan-only` zero-mutation discovery, separate missing-SOT approval in `execute`, upfront Initiative Execution Envelope, isolated `DIRWS` (`0700`, zero `.git`) + `XREFS` child coexistence, v1 `source == "user"` Master escalations (child `P06`, final closeout, interactive prompts), `ADR-0012` `herdr-zcode` exclusion from `commander_launch`, Tier-1 exact-SHA reuse, pre-Validation `In Review` hold + Tier-2 isolated E2E + `pre-validation-remediation`, live Git/roadmap re-read `resume`, and Podway opt-out parity. |
 
 Complete applicable functional verification during development, before release
 preparation. Do not claim functional completion before Master confirms the
@@ -1376,15 +1377,21 @@ and `tests/vm/host_bundle.py` qualify the official v0.2.20 artifact at
 `sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`,
 using Store 18 (`XREFS` generation 17 plus `DIRWS` generation 18,
 `podway.workspace/v4`), `auto_dossier_transition` (`aquarium-design-v3` `+ XREFS` →
-caller-owned `archive` → `T01` + semantic-gap abort slot release), and explicit
-Gen2 (`aquarium-podway-compatibility.v14`). The
-harness checks 12 joined pairs across 23 unique YAML files, with five packaged
-bindings, and seals the authentic v0.2.17 previous input and both fixed
-v0.2.20 skill trees. The caller and delegation fixture pairs are in
+caller-owned `archive` → `T01` + semantic-gap abort slot release),
+`initiative_dirws_coexistence` (`aquarium-initiative-v3` in a real `0700` non-Git
+`DIRWS` workspace + non-Git `adaptive_bundles.py` lock/retention/provenance
+hygiene + concurrent child Git worktree `XREFS` `--context-ref` + multi-Epic
+same-repo archived-predecessor Validation `start` via `adaptive_execution.py`
+with fail-closed negative control), and explicit Gen2
+(`aquarium-podway-compatibility.v15`). The
+harness checks 13 joined pairs across 25 unique YAML files, with six packaged
+bindings (including reusable `initiative-v3.yaml` / `initiative-default-v3.yaml` /
+`initiative-v3.binding.json`), and seals the authentic v0.2.17 previous input and
+both fixed v0.2.20 skill trees. The caller and delegation fixture pairs are in
 [Podway fixtures](tests/fixtures/podway/README.md).
 
 Require strict authoring/preview and joined-interface coverage for the five
-managed pairs and packaged Handler/Squad pairs. Verify v2 definition refusal,
+managed pairs, packaged Handler/Squad pairs, and packaged `initiative-v3` pair. Verify v2 definition refusal,
 declaration bounds, unguarded replan and workspace escape refusal. Runtime
 qualification covers all five [Design Regression paths](plugins/aquarium/references/adaptive-execution.md#design-regression),
 Group lifecycle and prior-work/3+1 continuity, stopped proof refusal, stale
@@ -1395,8 +1402,14 @@ across qualified fixture generations `13`, `15`, `16`, and `17`, plus `v0.2.19`
 Store 18 writer mismatch) and approved fenced/unfenced reset, `XREFS` (`start --context-ref`,
 write-free `context show` kept outside prompts/journals), `DIRWS` (`init --workspace-kind directory --workspace <PATH>`,
 cross-`cwd` `--workspace`, pre-canonicalization symlink-leaf / enclosing `.git` / `/`
-refusals, Git-only `publication_lock`, and `$use-podway`-only workflow ownership
-of `workspace remove`), and the v0.2.19+ HANDS cases. Preserve earlier negative
+refusals, non-Git `adaptive_bundles.py` lock/retention/provenance hygiene,
+concurrent `aquarium-initiative-v3` `DIRWS` + child Git worktree `XREFS`
+coexistence, multi-Epic same-repo archived-predecessor Validation `start` via
+`adaptive_execution.py`, and `$use-podway`-only workflow ownership
+of `workspace remove`), and the v0.2.19+ HANDS cases. See the
+[Initiative Commander scenario](tests/vm/recipes/scenarios/initiative-commander.md)
+for the reusable manual/VM qualification checklist (`four-host-qualification`
+`34`-skill discovery and Master's separate live cross-project verification). Preserve earlier negative
 and installed results at their original identities (`TASK-240` retains the
 historical `v0.2.19` Store 16 compat/qualification record). `TASK-281` completed
 the separately authorized AGY-primary UTM macOS VM `v0.2.17`→`v0.2.20` (Store 18)

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
 import re
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -26,10 +28,31 @@ ROOT = Path(__file__).resolve().parents[1]
 SHARED = ROOT / "plugins/aquarium/shared"
 sys.path.insert(0, str(SHARED))
 from adaptive_admission import NativeClient, read_pair_package, source_records
-from adaptive_bundles import BundleError, sha256
-from adaptive_definitions import canonical_json, definition_id, pair_key
+from adaptive_bundles import (
+    MULTI_REPO_PROVENANCE_SCHEMA,
+    BundleError,
+    normalize_repository_provenance,
+    publication_lock,
+    publish_bundle,
+    resolve_bundle,
+    sha256,
+)
+from adaptive_definitions import (
+    BASE_V3,
+    GROUP_V1,
+    canonical_json,
+    definition_id,
+    native_document,
+    pair_key,
+)
 from adaptive_design import scoped_apply_documents, scoped_diff_approval
-from adaptive_execution import scoped_item, scoped_scalar, scoped_store_journal
+from adaptive_execution import (
+    scoped_apply,
+    scoped_item,
+    scoped_scalar,
+    scoped_store_journal,
+    work_identity,
+)
 from adaptive_finalization import (
     apply_owner_effect,
     scoped_git_images,
@@ -37,6 +60,8 @@ from adaptive_finalization import (
     scoped_task_commit,
     scoped_write_records,
 )
+from adaptive_native_runtime import disposition_request
+from adaptive_qualification import qualify
 
 OUTPUT_SCHEMA = "podway.output/v4"
 ERROR_SCHEMA = "podway.error/v2"
@@ -2433,6 +2458,7 @@ class ScopedRuntime:
         criteria=(),
         contained_absolute=False,
         context_refs=(),
+        existing_cursor=None,
     ):
         hands = {}
         assert self.sandbox is not None
@@ -2485,16 +2511,39 @@ class ScopedRuntime:
             "Scoped contract fixture",
             "--idempotency-key",
             self.next_key("start"),
-            "--with-observation",
         ]
+        if existing_cursor is not None:
+            shown = self.call("workspace", "show")
+            start_args.extend(
+                [
+                    "--if-workspace-uuid",
+                    shown["workspace"]["uuid"],
+                    "--if-session-id",
+                    existing_cursor["session"],
+                    "--if-session-revision",
+                    str(existing_cursor["session_revision"]),
+                ]
+            )
+        else:
+            start_args.append("--with-observation")
         for ref in context_refs:
             start_args.extend(["--context-ref", ref])
         started = self.call(*start_args)
-        prepared = mutation_observation(
-            process_for_payload(0, started),
-            "session.start",
-            "podway.successor-session-start-result/v1",
-        )
+        if existing_cursor is not None:
+            if (
+                started["result"].get("schema")
+                != "podway.successor-session-start-result/v1"
+            ):
+                raise RuntimeQualificationError(
+                    f"archive-on-start returned unexpected result: {started}"
+                )
+            prepared = self.observation()["result"]
+        else:
+            prepared = mutation_observation(
+                process_for_payload(0, started),
+                "session.start",
+                "podway.successor-session-start-result/v1",
+            )
         assert prepared["lifecycle"] == "prepared"
         begin = ["begin", "--with-observation"]
         if criteria:
@@ -4269,6 +4318,27 @@ EPIC_VALIDATION_ROUTE = {
     "epic-postcommit-decision": "verified",
     "epic-whole-epic-confirmation-decision": "confirmed",
 }
+INITIATIVE_ROUTE = {
+    "decide-stage-completion": "proceed-e2e",
+    "decide-e2e-outcome": "ready",
+    "master-final-acceptance": "approved",
+}
+QUALIFICATION_SCENARIOS = (
+    "store18_runtime",
+    "xrefs",
+    "dirws",
+    "auto_dossier_transition",
+    "initiative_dirws_coexistence",
+    "workflow_pairs",
+    "agent_interaction",
+    "hands_checks",
+    "integration_settings",
+    "delegated_example",
+    "delegated_stale_receipt",
+    "upgrade_scenarios",
+    "reset_lifecycle",
+    "workspace_removal",
+)
 
 
 def pair_guard_values(base, group, options):
@@ -4704,7 +4774,17 @@ def base_replan(runtime, observation, anchor, option, expected_digest):
     }
 
 
-def packaged_closeout_effect(runtime, base_id, candidate, master, *, kind):
+def packaged_closeout_effect(
+    runtime,
+    base_id,
+    candidate,
+    master,
+    *,
+    kind,
+    closeout_path="approved-closeout.md",
+    closeout_epic="EPIC-050",
+    closeout_task="TASK-239",
+):
     repository = runtime.sandbox
     observation = runtime.observation()["result"]
     cursor = observation["cursor"]
@@ -4737,8 +4817,12 @@ def packaged_closeout_effect(runtime, base_id, candidate, master, *, kind):
     client = NativeClient(
         repository, runtime.snapshot_binary, environment=runtime.environment
     )
-    path = "approved-closeout.md"
-    raw = b"Approved fixture closeout.\n"
+    path = closeout_path
+    raw = (
+        b"Approved fixture closeout.\n"
+        if closeout_path == "approved-closeout.md"
+        else f"Approved fixture closeout for {closeout_epic}/{closeout_task}.\n".encode()
+    )
     paths = [path]
 
     def invoke(grant, owner, callback, *, perform):
@@ -4781,14 +4865,19 @@ def packaged_closeout_effect(runtime, base_id, candidate, master, *, kind):
         ).stdout
 
     def grant(name):
+        prefix = (
+            "fixture-"
+            if closeout_path == "approved-closeout.md"
+            else f"fixture-{closeout_epic}-{closeout_task}-"
+        )
         return {
-            "id": "fixture-" + name,
+            "id": prefix + name,
             "kind": name,
             "paths": paths,
             "target": candidate,
             "attempt": cursor["attempt"],
             "before": scoped_git_images(repository, paths),
-            "operation": "fixture-" + name + "-owner",
+            "operation": prefix + name + "-owner",
         }
 
     if kind == "records":
@@ -4832,11 +4921,15 @@ def packaged_closeout_effect(runtime, base_id, candidate, master, *, kind):
         perform=lambda names: git("add", "--", *names),
     )
     head = git("rev-parse", "HEAD").decode().strip()
-    tree = fixture_commit_tree(path, raw)
+    tree = (
+        fixture_commit_tree(path, raw)
+        if closeout_path == "approved-closeout.md"
+        else git("write-tree").decode().strip()
+    )
     trailers = {
         "Aquarium-Workflow": f"aquarium:{workflow}",
-        "Aquarium-Epic": "EPIC-050",
-        "Aquarium-Task": "none" if validation else "TASK-239",
+        "Aquarium-Epic": closeout_epic,
+        "Aquarium-Task": "none" if validation else closeout_task,
     }
     commit = grant("commit") | {"parent": head, "tree": tree, "trailers": trailers}
     receipt = invoke(
@@ -4907,8 +5000,12 @@ def drive_pair(
     stop_at=None,
     no_change=False,
     context_refs=(),
+    existing_cursor=None,
     complete_stopped=False,
     before_terminal_complete=None,
+    closeout_path="approved-closeout.md",
+    closeout_epic="EPIC-050",
+    closeout_task="TASK-239",
 ):
     """Assert actual native placements and returns for one explicitly selected route."""
     base_doc, group_doc = (
@@ -4920,7 +5017,13 @@ def drive_pair(
         layer: {node["id"]: node for node in document["graph"]["nodes"]}
         for layer, document in documents.items()
     }
-    runtime.start_pair(base, group, criteria=("proof",), context_refs=context_refs)
+    runtime.start_pair(
+        base,
+        group,
+        criteria=("proof",),
+        context_refs=context_refs,
+        existing_cursor=existing_cursor,
+    )
     initial = b'{"scenario":"Scoped native qualification"}\n'
     evidence = runtime.sandbox / "fixture-evidence.json"
     evidence.write_bytes(initial)
@@ -5243,7 +5346,14 @@ def drive_pair(
             }:
                 kind = "records" if node.endswith("-apply-records") else "commit"
                 effect = packaged_closeout_effect(
-                    runtime, base.stem, digest, master, kind=kind
+                    runtime,
+                    base.stem,
+                    digest,
+                    master,
+                    kind=kind,
+                    closeout_path=closeout_path,
+                    closeout_epic=closeout_epic,
+                    closeout_task=closeout_task,
                 )
                 evidence_item = {
                     "task-apply-records": "approved-record-evidence",
@@ -5785,6 +5895,1075 @@ def exercise_auto_dossier_transition(binary, repository):
     }
 
 
+def exercise_initiative_dirws_coexistence(binary, repository):
+    """Qualify aquarium-initiative-v3 in DIRWS alongside multi-Epic XREFS Git worktree."""
+    packaged = repository / "plugins/aquarium/assets/adaptive/reusable"
+    init_base = packaged / "initiative-v3.yaml"
+    init_group = packaged / "initiative-default-v3.yaml"
+    init_binding_path = packaged / "initiative-v3.binding.json"
+    init_base_raw = init_base.read_bytes()
+    init_group_raw = init_group.read_bytes()
+    init_binding = json.loads(init_binding_path.read_bytes())
+
+    goal_base = packaged / "epic-handler-goal-v3.yaml"
+    goal_group = packaged / "epic-handler-goal-default-v3.yaml"
+    val_base = packaged / "epic-handler-validation-v3.yaml"
+    val_group = packaged / "epic-handler-validation-default-v3.yaml"
+    val_binding_path = packaged / "epic-handler-validation-v3.binding.json"
+    val_base_raw = val_base.read_bytes()
+    val_group_raw = val_group.read_bytes()
+    val_binding = json.loads(val_binding_path.read_bytes())
+
+    init_ref = "aq:aquarium:initiative:INIT-060"
+    epic_a_ref = "aq:aquarium:epic:EPIC-A01"
+    epic_b_ref = "aq:aquarium:epic:EPIC-B01"
+
+    temp_root = Path("/tmp").resolve()
+    with tempfile.TemporaryDirectory(
+        dir=temp_root, prefix="aquarium-podway-initiative-"
+    ) as directory:
+        root = Path(directory).resolve()
+        root.chmod(0o700)
+        environment = fixture_environment(root)
+        dirws = root / "initiative_podways" / "INIT-060"
+        caller_cwd = root / "caller-cwd"
+        private_directory(dirws.parent)
+        private_directory(dirws)
+        private_directory(caller_cwd)
+
+        sentinel = dirws / "initiative-sentinel.txt"
+        sentinel_bytes = b"preserve DIRWS initiative files outside .podway\n"
+        sentinel.write_bytes(sentinel_bytes)
+
+        def run_dirws(args, *, stdin=None, expected_exit: int | None = 0):
+            return bounded_process(
+                [str(binary), "--contract-generation", "2", "--json", *args],
+                cwd=caller_cwd,
+                environment=environment,
+                stdin=stdin,
+                expected_exit=expected_exit,
+            )
+
+        # 1. Initialize standalone non-Git DIRWS workspace from unrelated caller_cwd.
+        init_res = output_result(
+            run_dirws(
+                [
+                    "init",
+                    "--workspace-kind",
+                    "directory",
+                    "--workspace",
+                    str(dirws),
+                    "--idempotency-key",
+                    "init-coex-dirws-init",
+                ]
+            ),
+            "workspace.init",
+            "podway.workspace-init-result/v2",
+        )
+        if init_res.get("initialized") is not True or (dirws / ".git").exists():
+            raise RuntimeQualificationError(
+                f"initiative DIRWS init contract failed: {init_res}"
+            )
+        dirws_config = yaml.safe_load((dirws / ".podway/config.yaml").read_bytes())
+        if (
+            dirws_config.get("schema") != "podway.workspace/v4"
+            or dirws_config.get("workspace_kind") != "directory"
+            or (dirws / ".podway/.gitignore").exists()
+        ):
+            raise RuntimeQualificationError(
+                f"initiative DIRWS config or gitignore drifted: {dirws_config}"
+            )
+        with closing(
+            sqlite3.connect(
+                (dirws / ".podway/runtime/state.sqlite3").as_uri() + "?mode=ro",
+                uri=True,
+            )
+        ) as connection:
+            if connection.execute("PRAGMA user_version").fetchone() != (
+                EXPECTED_STORE_GENERATION,
+            ):
+                raise RuntimeQualificationError(
+                    "initiative DIRWS did not initialize Store 18"
+                )
+        dirws_show = json_payload(
+            run_dirws(["--workspace", str(dirws), "workspace", "show"])
+        )
+        dirws_ws = dirws_show["workspace"]["uuid"]
+
+        # 2. Exercise non-Git adaptive_bundles.py retention, mode, and flock hygiene on DIRWS.
+        dirws_client = NativeClient(
+            dirws,
+            binary,
+            environment=environment,
+            generation=3,
+            workspace_kind="directory",
+        )
+
+        def qualify_pair_doc(raw, binding_doc, *, group_source):
+            checked = qualify(
+                native_document(raw, BASE_V3),
+                binding_doc,
+                group=native_document(group_source, GROUP_V1),
+            )
+            if checked["status"] != "compatible":
+                raise RuntimeQualificationError(
+                    f"bundle qualification failed: {checked['issues']}"
+                )
+
+        published_init = publish_bundle(
+            dirws,
+            [".podway/procedures"],
+            ".podway/procedures",
+            init_base_raw,
+            init_binding,
+            qualify=qualify_pair_doc,
+            native_identity=dirws_client.pair_identity,
+            generation=3,
+            group_source=init_group_raw,
+            workspace_kind="directory",
+        )
+        init_bundle_id = definition_id(init_binding)
+        local_root = dirws / ".podway/procedures/.local"
+        bundle_dir = local_root / init_bundle_id
+        if (
+            published_init["status"] != "resolved"
+            or published_init["bundle_id"] != init_bundle_id
+            or (local_root / ".gitignore").exists()
+            or stat.S_IMODE(local_root.stat().st_mode) != 0o700
+            or stat.S_IMODE(bundle_dir.stat().st_mode) != 0o700
+            or any(
+                stat.S_IMODE((bundle_dir / member).stat().st_mode) != 0o600
+                for member in ("procedure.yaml", "group.yaml", "binding.json")
+            )
+        ):
+            raise RuntimeQualificationError(
+                f"DIRWS non-Git bundle retention hygiene failed: {published_init}"
+            )
+        resolved_init = resolve_bundle(
+            dirws,
+            [".podway/procedures"],
+            pair_key(init_binding),
+            native_identity=dirws_client.pair_identity,
+            generation=3,
+            workspace_kind="directory",
+        )
+        if resolved_init["status"] != "resolved":
+            raise RuntimeQualificationError(
+                f"DIRWS resolve_bundle failed: {resolved_init}"
+            )
+        holder_fd = os.open(dirws, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fcntl.flock(holder_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                with publication_lock(
+                    dirws, workspace_kind="directory", lock_timeout=0.05
+                ):
+                    raise RuntimeQualificationError(
+                        "DIRWS publication_lock succeeded while flock was held"
+                    )
+            except BundleError as busy_error:
+                if busy_error.code != "workspace-busy":
+                    raise RuntimeQualificationError(
+                        f"DIRWS publication_lock returned unexpected code: {busy_error.code}"
+                    ) from busy_error
+        finally:
+            os.close(holder_fd)
+        with publication_lock(dirws, workspace_kind="directory", lock_timeout=0.5):
+            pass
+
+        # 3. Start aquarium-initiative-v3 in DIRWS from caller_cwd and advance to execute-epic-stages.
+        init_rel_base = (
+            Path(published_init["path"]).relative_to(dirws) / "procedure.yaml"
+        ).as_posix()
+        init_rel_group = (
+            Path(published_init["path"]).relative_to(dirws) / "group.yaml"
+        ).as_posix()
+        init_base_key, init_group_key = pair_key(init_binding)
+        init_evidence_bytes = b'{"initiative":"INIT-060","stage":"coexistence"}\n'
+        init_evidence_file = dirws / "fixture-evidence.json"
+        init_evidence_file.write_bytes(init_evidence_bytes)
+        init_evidence_digest = sha256(init_evidence_bytes)
+
+        started_init = json_payload(
+            run_dirws(
+                [
+                    "--workspace",
+                    str(dirws),
+                    "start",
+                    "--procedure",
+                    init_rel_base,
+                    "--expect-procedure-digest",
+                    init_base_key[2],
+                    "--task",
+                    "INIT-060 DIRWS+XREFS coexistence",
+                    "--context-ref",
+                    init_ref,
+                    "--idempotency-key",
+                    "init-coex-start",
+                ]
+            )
+        )
+        init_session_id = started_init["result"]["session_id"]
+        run_dirws(
+            [
+                "--workspace",
+                str(dirws),
+                "begin",
+                "--goal",
+                "Verify cross-project Initiative execution in DIRWS alongside Git worktrees.",
+                "--criterion",
+                "c1=Complete DIRWS Initiative lifecycle with concurrent multi-Epic Git worktree.",
+                "--idempotency-key",
+                "init-coex-begin",
+            ]
+        )
+
+        dirws_step = 0
+
+        def dirws_key(label: str) -> str:
+            nonlocal dirws_step
+            dirws_step += 1
+            return f"init-coex-{dirws_step}-{label}"
+
+        def dirws_state():
+            obs = dirws_client.observe(if_workspace_uuid=dirws_ws)
+            stdin_cursor = dict(obs["cursor"])
+            stdin_cursor.pop("session", None)
+            return obs, obs["cursor"], stdin_cursor
+
+        def dirws_stdin(args, payload):
+            return json_payload(
+                run_dirws(
+                    ["--workspace", str(dirws), *args],
+                    stdin=json.dumps(payload).encode("utf-8"),
+                )
+            )
+
+        def dirws_record(items_map: dict[str, dict[str, Any]], label: str) -> None:
+            obs, _, stdin_cursor = dirws_state()
+            revisions = {row["item"]: row["revision"] for row in obs["items"]}
+            dirws_stdin(
+                ["record", "--stdin"],
+                {
+                    "schema": "podway.scoped-item-record-many-input/v1",
+                    "context": {
+                        "workspace_uuid": dirws_ws,
+                        "cursor": stdin_cursor,
+                        "idempotency_key": dirws_key(label),
+                    },
+                    "operations": [
+                        {
+                            "item_id": item_id,
+                            "expected_item_revision": revisions[item_id],
+                            "record": value,
+                        }
+                        for item_id, value in items_map.items()
+                    ],
+                },
+            )
+
+        def dirws_mutate(*args, label: str) -> dict[str, Any]:
+            _, raw_cursor, _ = dirws_state()
+            return json_payload(
+                run_dirws(
+                    [
+                        "--workspace",
+                        str(dirws),
+                        *args,
+                        "--if-workspace-uuid",
+                        dirws_ws,
+                        "--if-cursor",
+                        json.dumps(raw_cursor),
+                        "--idempotency-key",
+                        dirws_key(label),
+                    ]
+                )
+            )
+
+        artifact_ref = {
+            "type": "artifact",
+            "path": init_evidence_file.name,
+            "media_type": "application/json",
+        }
+        dirws_record(
+            {
+                "initiative-envelope": artifact_ref,
+                "repo-baselines": artifact_ref,
+                "provisioning-profiles": artifact_ref,
+            },
+            "anchor-items",
+        )
+        obs, _, stdin_cursor = dirws_state()
+        anchor_plan = next(
+            json.loads(template["stdin_template"])["plan"]
+            for template in obs["mutation_templates"]
+            if template["command"] == "group.activate"
+        )
+        dirws_stdin(
+            ["group", "activate", "--stdin"],
+            {
+                "schema": "podway.group-activate-input/v1",
+                "context": {
+                    "workspace_uuid": dirws_ws,
+                    "cursor": stdin_cursor,
+                    "idempotency_key": dirws_key("activate"),
+                },
+                "source": {
+                    "kind": "document",
+                    "format": "yaml",
+                    "source": (dirws / init_rel_group).read_text(encoding="utf-8"),
+                },
+                "expected_definition": init_group_key[2],
+                "plan": anchor_plan,
+                "working_copy_basis": {
+                    "descriptor": "DIRWS Initiative workspace",
+                    "digest": sha256(sentinel_bytes),
+                },
+                "prior_work": [],
+            },
+        )
+        running_init, _, _ = dirws_state()
+        if (
+            running_init["lifecycle"] != "running"
+            or running_init["cursor"]["attempt"]["node"] != "execute-epic-stages"
+            or dirws_client.context_show(
+                session=init_session_id, if_workspace_uuid=dirws_ws
+            )["context_refs"]
+            != [init_ref]
+        ):
+            raise RuntimeQualificationError(
+                f"aquarium-initiative-v3 did not reach execute-epic-stages cleanly: {running_init}"
+            )
+
+        # 4. Concurrently run child Git worktree multi-Epic sequence linked via XREFS --context-ref.
+        with ScopedRuntime(binary, packaged, 90) as child_runtime:
+            child_repo = child_runtime.sandbox
+            assert child_repo is not None
+            child_ws = child_runtime.call("workspace", "show")["workspace"]["uuid"]
+            if child_ws == dirws_ws or (dirws / ".git").exists():
+                raise RuntimeQualificationError(
+                    "DIRWS workspace collided with child Git worktree"
+                )
+            child_client = NativeClient(
+                child_repo,
+                child_runtime.snapshot_binary,
+                environment=child_runtime.environment,
+                generation=3,
+            )
+
+            # Publish epic-handler-validation-v3 in child_repo for real scoped_apply later.
+            published_val = publish_bundle(
+                child_repo,
+                [".podway/procedures"],
+                ".podway/procedures",
+                val_base_raw,
+                val_binding,
+                qualify=qualify_pair_doc,
+                native_identity=child_client.pair_identity,
+                generation=3,
+                group_source=val_group_raw,
+                workspace_kind="git_worktree",
+            )
+            val_bundle_id = published_val["bundle_id"]
+            val_base_key, val_group_key = pair_key(val_binding)
+
+            # 4a. Epic A (EPIC-A01 / TASK-A01) completes and is disposed handed_off (left unarchived).
+            drive_pair(
+                child_runtime,
+                goal_base,
+                goal_group,
+                EPIC_GOAL_ROUTE,
+                context_refs=(init_ref, epic_a_ref),
+                closeout_path="epic-a-closeout.md",
+                closeout_epic="EPIC-A01",
+                closeout_task="TASK-A01",
+            )
+            epic_a_terminal_env = child_runtime.observation()
+            epic_a_terminal = epic_a_terminal_env["result"]
+            if (
+                epic_a_terminal["lifecycle"] != "completed"
+                or (epic_a_terminal.get("goal") or {}).get("outcome") != "achieved"
+            ):
+                raise RuntimeQualificationError(
+                    f"Epic A Goal did not complete as achieved: {epic_a_terminal}"
+                )
+            epic_a_cursor = epic_a_terminal["cursor"]
+            epic_a_session_id = epic_a_cursor["session"]
+            epic_a_groups = child_client.group_list(
+                epic_a_session_id, if_workspace_uuid=child_ws
+            )["rows"]
+            if (
+                not epic_a_groups
+                or epic_a_cursor.get("goal_revision") is None
+                or epic_a_cursor.get("selected_group") is not None
+            ):
+                raise RuntimeQualificationError(
+                    f"Epic A terminal state missing completed group or goal_revision: {epic_a_cursor}"
+                )
+            epic_a_group_exec = epic_a_groups[-1]["execution"]
+            epic_a_sha, epic_a_parent, epic_a_tree = (
+                bounded_process(
+                    ["git", "rev-parse", "HEAD", "HEAD^", "HEAD^{tree}"],
+                    cwd=child_repo,
+                    environment=child_runtime.environment,
+                )
+                .stdout.decode("utf-8")
+                .splitlines()
+            )
+
+            def pin_child(name: str, body: dict[str, Any]) -> dict[str, Any]:
+                raw = canonical_json(body)
+                target = child_repo / name
+                target.write_bytes(raw)
+                return {
+                    "path": name,
+                    "media_type": "application/json",
+                    "sha256": sha256(raw),
+                    "bytes": len(raw),
+                }
+
+            commit_a_pin = pin_child(
+                "commit-a01.json",
+                {
+                    "task": "TASK-A01",
+                    "epic": "EPIC-A01",
+                    "workflow": "aquarium:epic-handler",
+                    "reconciled_diff": True,
+                    "reconciled_identity": True,
+                    "commit": epic_a_sha,
+                    "parent": epic_a_parent,
+                    "tree": epic_a_tree,
+                },
+            )
+            terminal_a_pin = pin_child("terminal-a01.json", epic_a_terminal_env)
+            disp_a_payload = {
+                "kind": "handed_off",
+                "reference": commit_a_pin["path"],
+                "summary": "Verified Epic A final member held In Review pre-Validation.",
+            }
+            disp_a_req = disposition_request(
+                "session.terminal_disposition",
+                child_ws,
+                child_runtime.next_key("epic-a-handed-off"),
+                epic_a_cursor,
+                disp_a_payload,
+            )
+            epic_a_disp_env = child_runtime.call(*disp_a_req.argv)
+            disp_a_pin = pin_child("disposition-a01.json", epic_a_disp_env)
+            epic_a_disposed_obs = child_runtime.observation()["result"]
+            epic_a_disposed_cursor = epic_a_disposed_obs["cursor"]
+
+            # Confirm DIRWS Initiative session is untouched while child Git worktree progressed.
+            mid_init, _, _ = dirws_state()
+            if (
+                mid_init["cursor"]["session"] != init_session_id
+                or mid_init["cursor"]["attempt"]["node"] != "execute-epic-stages"
+            ):
+                raise RuntimeQualificationError(
+                    "DIRWS Initiative session drifted during child Epic A execution"
+                )
+
+            # 4b. Epic B (EPIC-B01 / TASK-B01) executes in the SAME repo, archiving Epic A on start.
+            drive_pair(
+                child_runtime,
+                goal_base,
+                goal_group,
+                EPIC_GOAL_ROUTE,
+                context_refs=(init_ref, epic_b_ref),
+                existing_cursor=epic_a_disposed_cursor,
+                closeout_path="epic-b-closeout.md",
+                closeout_epic="EPIC-B01",
+                closeout_task="TASK-B01",
+            )
+            epic_b_terminal = child_runtime.observation()["result"]
+            epic_b_cursor = epic_b_terminal["cursor"]
+            epic_b_session_id = epic_b_cursor["session"]
+            if epic_b_session_id == epic_a_session_id:
+                raise RuntimeQualificationError(
+                    "Epic B did not create a distinct session after archiving Epic A"
+                )
+            epic_b_sha = (
+                bounded_process(
+                    ["git", "rev-parse", "HEAD"],
+                    cwd=child_repo,
+                    environment=child_runtime.environment,
+                )
+                .stdout.decode("utf-8")
+                .strip()
+            )
+            child_runtime.call(
+                "disposition",
+                "handed-off",
+                "--summary",
+                "Verified Epic B final member in same repo.",
+                "--reference",
+                f"git:{epic_b_sha}",
+                "--if-workspace-uuid",
+                child_ws,
+                "--if-session-id",
+                epic_b_session_id,
+                "--if-session-revision",
+                str(epic_b_cursor["session_revision"]),
+                "--idempotency-key",
+                child_runtime.next_key("epic-b-handed-off"),
+            )
+            epic_b_disposed_obs = child_runtime.observation()["result"]
+            epic_b_disposed_cursor = epic_b_disposed_obs["cursor"]
+
+            archived_after_b = child_runtime.call("archive", "list")["result"]
+            if archived_after_b["count"] != 1 or not any(
+                row.get("session_id") == epic_a_session_id
+                for row in archived_after_b.get("sessions", [])
+            ):
+                raise RuntimeQualificationError(
+                    f"Epic B start did not archive Epic A session: {archived_after_b}"
+                )
+            epic_a_archived_ctx = child_client.context_show(
+                session=epic_a_session_id,
+                archived=True,
+                if_workspace_uuid=child_ws,
+            )
+            if epic_a_archived_ctx["session_location"] != "archived" or set(
+                epic_a_archived_ctx["context_refs"]
+            ) != {init_ref, epic_a_ref}:
+                raise RuntimeQualificationError(
+                    f"Epic A archived XREFS mismatch: {epic_a_archived_ctx}"
+                )
+
+            # Verify multi-repo provenance separation between child_repo and DIRWS.
+            provenance = normalize_repository_provenance(
+                [
+                    {
+                        "repository": str(child_repo),
+                        "head_sha": epic_b_sha,
+                        "epic_id": "EPIC-A01",
+                        "commits": [epic_a_sha, epic_b_sha],
+                        "evidence": [
+                            {
+                                "repository": str(child_repo),
+                                "path": commit_a_pin["path"],
+                                "sha256": commit_a_pin["sha256"],
+                            }
+                        ],
+                    }
+                ],
+                dirws_workspace=dirws,
+            )
+            if provenance["schema"] != MULTI_REPO_PROVENANCE_SCHEMA:
+                raise RuntimeQualificationError(
+                    f"unexpected provenance schema: {provenance}"
+                )
+            try:
+                normalize_repository_provenance(
+                    [
+                        {
+                            "repository": str(dirws),
+                            "head_sha": epic_a_sha,
+                            "epic_id": "EPIC-A01",
+                            "evidence": [],
+                        }
+                    ],
+                    dirws_workspace=dirws,
+                )
+            except BundleError as overlap_error:
+                if overlap_error.code != "unsafe":
+                    raise RuntimeQualificationError(
+                        f"unexpected overlap error code: {overlap_error.code}"
+                    ) from overlap_error
+            else:
+                raise RuntimeQualificationError(
+                    "normalize_repository_provenance did not refuse DIRWS overlap"
+                )
+
+            # 4c. Per ADR-0016 §7, advance Initiative through ready-for-e2e and Tier-2 pass
+            # BEFORE starting post-Tier-2 child Epic Validation, verifying Epic B stays intact.
+            dirws_record(
+                {
+                    "stage-execution-evidence": artifact_ref,
+                    "stage-status": {"type": "choice", "value": "ready-for-e2e"},
+                },
+                "execute-epic-stages",
+            )
+            dirws_mutate("complete", label="complete-stages")
+            dirws_mutate(
+                "decide",
+                "--option",
+                INITIATIVE_ROUTE["decide-stage-completion"],
+                "--reason",
+                "All participating child Epics reached pre-Validation In Review.",
+                label="decide-stage-completion",
+            )
+            dirws_record(
+                {
+                    "e2e-outcome": {"type": "choice", "value": "pass"},
+                    "e2e-verification": artifact_ref,
+                    "unverified-carryover": artifact_ref,
+                },
+                "cross-project-e2e",
+            )
+            dirws_mutate("complete", label="complete-e2e")
+            dirws_mutate(
+                "decide",
+                "--option",
+                INITIATIVE_ROUTE["decide-e2e-outcome"],
+                "--reason",
+                "Tier-2 cross-project E2E verification and teardown passed.",
+                label="decide-e2e-outcome",
+            )
+            dirws_record(
+                {
+                    "execution-status": {"type": "choice", "value": "completed"},
+                    "repo-evidence": artifact_ref,
+                    "e2e-verification": artifact_ref,
+                    "unverified-carryover": artifact_ref,
+                },
+                "return-group-result",
+            )
+            dirws_mutate("group", "return", label="group-return")
+
+            pre_val_child_obs = child_runtime.observation()["result"]
+            pre_val_archived = child_runtime.call("archive", "list")["result"]
+            if (
+                pre_val_child_obs["lifecycle"] != "completed"
+                or pre_val_child_obs["lifecycle_guidance"].get(
+                    "current_terminal_disposition"
+                )
+                is not True
+                or pre_val_child_obs["cursor"] != epic_b_disposed_cursor
+                or pre_val_archived["count"] != 1
+            ):
+                raise RuntimeQualificationError(
+                    "Epic B completed+handed_off cursor did not remain intact until Tier-2 passed"
+                )
+
+            # 4d. Post-Tier-2 Epic A Validation start via real adaptive_execution.scoped_apply
+            # against real Podway v0.2.20 archives (archiving Epic B only now).
+            req_doc = child_repo / "epic-a-requirements.md"
+            req_bytes = b"Verify Epic A archived-predecessor Validation start.\n"
+            req_doc.write_bytes(req_bytes)
+            plan_text = "Approved Epic A member plan"
+            assignment: dict[str, Any] = {
+                "schema": "aquarium.assignment/v3",
+                "role": "executor",
+                "purpose": "Start Epic A Validation from archived predecessor proof",
+                "instructions": "Verify archived Epic A member and start Validation.",
+                "checkpoint": "execute",
+                "procedure": None,
+                "native": {"workspace": child_ws},
+                "evidence": [],
+                "gaps": [],
+                "deliverables": ["Epic A Validation session"],
+                "work": {
+                    "repository": str(child_repo),
+                    "roadmap": "docs/roadmap/README.md",
+                    "epic": "EPIC-A01",
+                    "task": None,
+                    "workflow_owner": "aquarium:epic-handler",
+                    "requirement_sources": [
+                        {
+                            "id": "epic-a-req",
+                            "path": req_doc.name,
+                            "sha256": sha256(req_bytes),
+                        }
+                    ],
+                },
+                "target": {
+                    "plan": plan_text,
+                    "procedure_plan": {
+                        "generation": 3,
+                        "family": "validation",
+                        "entrypoint": "epic-handler",
+                        "mode": "prepare",
+                        "review": {"route": "subagent-review"},
+                        "discovery_roots": [".podway/procedures"],
+                    },
+                },
+                "authority": {
+                    "allowed": ["execute"],
+                    "excluded": [],
+                    "review": {"route": "subagent-review"},
+                    "preparation": {
+                        "native_authoring": True,
+                        "roots": [".podway/procedures"],
+                        "write_root": ".podway/procedures",
+                    },
+                    "user_directions": [],
+                },
+                "success_criteria": [
+                    "Verify Epic A archived-predecessor Validation start."
+                ],
+            }
+            scoped_work = work_identity(assignment)
+            members_spec = [{"task": "TASK-A01", "scope": "substantive"}]
+            assignment["authority"]["user_directions"] = [
+                {
+                    "source": "user",
+                    "decision": "approved",
+                    "plan": plan_text,
+                    "work": scoped_work,
+                    "members": members_spec,
+                }
+            ]
+            roster_pin = pin_child(
+                "roster-a01.json",
+                {
+                    "plan": plan_text,
+                    "work": scoped_work,
+                    "members": [
+                        {
+                            **members_spec[0],
+                            "group_execution": epic_a_group_exec,
+                            "terminal": terminal_a_pin,
+                            "disposition": disp_a_pin,
+                            "commit": commit_a_pin,
+                        }
+                    ],
+                },
+            )
+            basis = {
+                "descriptor": "Child Git worktree after Epic B",
+                "digest": sha256(epic_b_sha.encode("utf-8")),
+            }
+            settlement_records = {
+                "admission": {"surfaces": []},
+                "dispatch": {"operations": {}},
+                "channel": {"operations": {}, "pending": []},
+                "continuation": {
+                    "operations": {},
+                    "pending": [],
+                    "active_writer": None,
+                    "candidate": epic_b_sha,
+                    "working_copy_basis": basis,
+                    "cursor": epic_b_disposed_cursor,
+                },
+            }
+            assignment["native"]["settlement_ledgers"] = {
+                name: pin_child(
+                    f"settlement-{name}.json",
+                    {
+                        "work": assignment["work"],
+                        "workspace": child_ws,
+                        **record,
+                    },
+                )
+                for name, record in settlement_records.items()
+            }
+            val_expected = {
+                "workspace_uuid": child_ws,
+                "cursor": epic_b_disposed_cursor,
+                "bundle_id": val_bundle_id,
+                "operation": None,
+            }
+            val_start_data = {
+                "title": "Epic A Validation",
+                "existing": "archive-disposed",
+                "context_refs": [init_ref, epic_a_ref],
+            }
+            val_input_digest = sha256(canonical_json(val_start_data))
+            val_consent = {
+                "source": "user",
+                "reference": "approved-epic-a-validation-start",
+                "expected": val_expected,
+                "input_digest": val_input_digest,
+            }
+            val_operation = {
+                "schema": "aquarium.adaptive-apply-input/v1",
+                "command": "session.start",
+                "expected": val_expected,
+                "input": val_start_data,
+                "idempotency_key": child_runtime.next_key("epic-a-validation-start"),
+            }
+            packet: dict[str, Any] = {
+                "workspace": child_ws,
+                "bundle_id": val_bundle_id,
+                "journal_root": str(LOCAL / "requests"),
+                "pending_operations": [],
+                "reservations": {},
+                "writers": [],
+                "review_receipts": [],
+                "consumed_grants": [],
+                "workflow_owner": "aquarium:epic-handler",
+                "candidate": epic_b_sha,
+                "working_copy_basis": basis,
+                "pairs": {
+                    val_bundle_id: {
+                        "base_key": list(val_base_key),
+                        "group_key": list(val_group_key),
+                    }
+                },
+                "handler_member_roster": roster_pin,
+                "validation_predecessor": {
+                    "archived": True,
+                    "cursor": epic_a_cursor,
+                    "approval": "approved-epic-a-validation-start",
+                    "task": "TASK-999",
+                    "disposition_request": disp_a_req.pending(),
+                },
+                "authorizations": [
+                    {
+                        "source": "user",
+                        "reference": "approved-epic-a-validation-start",
+                        "expected": val_expected,
+                        "input_digest": val_input_digest,
+                        "command": "session.start",
+                        "consumed": False,
+                        "members": ["TASK-A01"],
+                    }
+                ],
+                "settlement": {
+                    "cursor": epic_b_disposed_cursor,
+                    "workspace": child_ws,
+                    "inventory": {
+                        surface: {
+                            "state": "unused",
+                            "reference": "Fixture dispatch ledger",
+                            "reservations": [],
+                        }
+                        for surface in (
+                            "native",
+                            "herdr-tui",
+                            "herdr-core",
+                            "herdr-zcode",
+                        )
+                    },
+                    "pending_operations": [],
+                    "active_writer": None,
+                    "candidate": epic_b_sha,
+                    "working_copy_basis": basis,
+                    "operations": {},
+                },
+            }
+            qualification = {"assignment": assignment, "v3_runtime": packet}
+
+            # Negative control: mismatched predecessor task is refused fail-closed before mutation.
+            try:
+                scoped_apply(
+                    child_repo,
+                    [".podway/procedures"],
+                    "epic-handler",
+                    qualification,
+                    child_client,
+                    val_operation,
+                    consent=val_consent,
+                )
+            except BundleError as pred_error:
+                if "Archived Validation predecessor" not in str(pred_error):
+                    raise RuntimeQualificationError(
+                        f"negative control failed for unexpected reason: {pred_error}"
+                    ) from pred_error
+                if (
+                    child_runtime.observation()["result"]["cursor"]
+                    != epic_b_disposed_cursor
+                ):
+                    raise RuntimeQualificationError(
+                        "refused archived Validation start mutated the active child session"
+                    ) from None
+            else:
+                raise RuntimeQualificationError(
+                    "invalid archived Validation predecessor task was not refused"
+                )
+
+            # Positive proof: real scoped_apply starts Epic A Validation from real Podway v0.2.20 archive.
+            packet["validation_predecessor"]["task"] = "TASK-A01"
+            val_started = scoped_apply(
+                child_repo,
+                [".podway/procedures"],
+                "epic-handler",
+                qualification,
+                child_client,
+                val_operation,
+                consent=val_consent,
+            )
+            val_obs = child_runtime.observation()["result"]
+            epic_a_val_session_id = val_obs["cursor"]["session"]
+            if (
+                val_obs["lifecycle"] != "prepared"
+                or val_obs["base"]["id"] != "aquarium-epic-handler-validation-v3"
+                or epic_a_val_session_id in {epic_a_session_id, epic_b_session_id}
+                or val_started["cursor"]["session"] != epic_a_val_session_id
+            ):
+                raise RuntimeQualificationError(
+                    f"Epic A archived-predecessor Validation start failed: {val_obs}"
+                )
+            val_ctx = child_client.context_show(
+                session=epic_a_val_session_id, if_workspace_uuid=child_ws
+            )
+            if set(val_ctx["context_refs"]) != {init_ref, epic_a_ref}:
+                raise RuntimeQualificationError(
+                    f"Epic A Validation XREFS mismatch: {val_ctx}"
+                )
+            archived_after_val = child_runtime.call("archive", "list")["result"]
+            archived_ids = {
+                row.get("session_id") for row in archived_after_val.get("sessions", [])
+            }
+            if archived_after_val["count"] != 2 or not {
+                epic_a_session_id,
+                epic_b_session_id,
+            }.issubset(archived_ids):
+                raise RuntimeQualificationError(
+                    f"expected both Epic A and Epic B archived after Validation start: {archived_after_val}"
+                )
+
+            # 5. Complete aquarium-initiative-v3 Base in DIRWS from caller_cwd and remove DIRWS workspace.
+            dirws_record(
+                {
+                    "acceptance-basis": artifact_ref,
+                    "master-acceptance-direction": {
+                        "type": "choice",
+                        "value": "approved",
+                    },
+                    "acceptance-binding": {"type": "choice", "value": "exact"},
+                    "scope-unchanged": {"type": "choice", "value": "in-scope"},
+                    "acceptance-evidence": artifact_ref,
+                },
+                "initiative-result-basis",
+            )
+            dirws_mutate("complete", label="complete-result-basis")
+            init_base_doc = yaml.safe_load(init_base_raw)
+            applicability_spec = next(
+                spec
+                for spec in init_base_doc["node_definitions"]["initiative-assessment"][
+                    "items"
+                ]
+                if spec["id"] == "evaluator-applicability"
+            )
+            dirws_record(
+                {
+                    "evaluator-assessment": artifact_ref,
+                    "evaluator-applicability": fixture_value(
+                        applicability_spec, (), init_evidence_digest
+                    ),
+                    "evaluator-unmet-criteria": {"type": "integer", "value": 0},
+                    "evaluator-unverified-criteria": {"type": "integer", "value": 0},
+                    "evaluator-final-outcome": {"type": "choice", "value": "achieved"},
+                },
+                "initiative-assessment",
+            )
+            dirws_mutate("complete", label="complete-assessment")
+            dirws_mutate(
+                "decide",
+                "--option",
+                INITIATIVE_ROUTE["master-final-acceptance"],
+                "--reason",
+                "Master verified exact per-repo commit SHAs and Tier-2 proof.",
+                label="master-final-acceptance",
+            )
+            _, _, stdin_cursor = dirws_state()
+            dirws_stdin(
+                ["goal", "assess-criteria", "--stdin"],
+                {
+                    "schema": "podway.scoped-criterion-assessment-input/v1",
+                    "context": {
+                        "workspace_uuid": dirws_ws,
+                        "cursor": stdin_cursor,
+                        "idempotency_key": dirws_key("assess-criteria"),
+                    },
+                    "actor": "fixture-evaluator",
+                    "assessments": [
+                        {
+                            "criterion": "c1",
+                            "status": "satisfied",
+                            "reason": "DIRWS Initiative and multi-Epic XREFS coexistence verified.",
+                            "citations": [{"kind": "execution_result"}],
+                        }
+                    ],
+                },
+            )
+            dirws_mutate(
+                "decide",
+                "--option",
+                "achieved",
+                "--reason",
+                "Initiative criteria achieved.",
+                label="assess-goal",
+            )
+            dirws_record({"closeout-evidence": artifact_ref}, "closeout")
+            dirws_mutate("complete", label="complete-closeout")
+            completed_init, _, _ = dirws_state()
+            if (
+                completed_init["lifecycle"] != "completed"
+                or (completed_init.get("goal") or {}).get("outcome") != "achieved"
+            ):
+                raise RuntimeQualificationError(
+                    f"aquarium-initiative-v3 did not finish as completed/achieved: {completed_init}"
+                )
+            run_dirws(
+                [
+                    "--workspace",
+                    str(dirws),
+                    "disposition",
+                    "not-required",
+                    "--reason",
+                    "Disposable DIRWS Initiative qualification completed.",
+                    "--idempotency-key",
+                    dirws_key("disposition"),
+                ]
+            )
+            run_dirws(
+                [
+                    "--workspace",
+                    str(dirws),
+                    "archive",
+                    "--idempotency-key",
+                    dirws_key("archive"),
+                ]
+            )
+            archived_init_ctx = dirws_client.context_show(
+                session=init_session_id, archived=True, if_workspace_uuid=dirws_ws
+            )
+            if archived_init_ctx["context_refs"] != [init_ref]:
+                raise RuntimeQualificationError(
+                    f"archived DIRWS Initiative lost XREFS: {archived_init_ctx}"
+                )
+
+            # Remove DIRWS workspace and verify child Git worktree + external sentinel remain intact.
+            workspace_removal_result(
+                run_dirws(
+                    [
+                        "--workspace",
+                        str(dirws),
+                        "workspace",
+                        "remove",
+                        "--force",
+                        "--if-workspace-uuid",
+                        dirws_ws,
+                        "--yes",
+                        "--idempotency-key",
+                        dirws_key("remove"),
+                    ]
+                ),
+                str(dirws),
+                dirws_ws,
+            )
+            if (
+                (dirws / ".podway").exists()
+                or sentinel.read_bytes() != sentinel_bytes
+                or child_runtime.observation()["result"]["cursor"]["session"]
+                != epic_a_val_session_id
+            ):
+                raise RuntimeQualificationError(
+                    "DIRWS workspace removal disturbed sentinel or child Git worktree session"
+                )
+
+            return {
+                "dirws_initiative_v3_completed_and_archived": True,
+                "dirws_child_worktree_zero_collision": True,
+                "dirws_non_git_bundle_hygiene_verified": True,
+                "multi_epic_archived_validation_start_verified": True,
+                "multi_epic_invalid_predecessor_refused": True,
+                "dirws_workspace_uuid": dirws_ws,
+                "child_workspace_uuid": child_ws,
+                "initiative_session_id": init_session_id,
+                "epic_a_goal_session_id": epic_a_session_id,
+                "epic_b_goal_session_id": epic_b_session_id,
+                "epic_a_validation_session_id": epic_a_val_session_id,
+                "epic_a_commit_sha": epic_a_sha,
+                "epic_b_commit_sha": epic_b_sha,
+                "provenance_schema": provenance["schema"],
+                "archived_child_session_count": archived_after_val["count"],
+            }
+
+
 def collect_runtime(binary, repository, fixture):
     sources = repository / "tests/fixtures/podway"
     goal = exercise_goal_runtime(fixture, binary)
@@ -5800,6 +6979,9 @@ def collect_runtime(binary, repository, fixture):
         "xrefs": exercise_xrefs(binary, sources),
         "dirws": exercise_dirws(binary, sources),
         "auto_dossier_transition": exercise_auto_dossier_transition(binary, repository),
+        "initiative_dirws_coexistence": exercise_initiative_dirws_coexistence(
+            binary, repository
+        ),
         "workflow_pairs": exercise_workflow_pairs(binary, repository),
         "agent_interaction": callers,
         "hands_checks": hands,

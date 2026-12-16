@@ -9846,7 +9846,12 @@ def scoped_validation_member(client, work, member, terminal, *, archived=False):
     """Recover the completed member's exact native Base and returned Group."""
     from adaptive_admission import read_pair_package
     from adaptive_definitions import member_key, pair_key
-    from adaptive_native_runtime import checked_observation, require, uuid_argument
+    from adaptive_native_runtime import (
+        checked_observation,
+        require,
+        uint,
+        uuid_argument,
+    )
 
     owner = work["workflow_owner"].removeprefix("aquarium:")
     record = installed_package(f"adaptive/reusable/{owner}-goal-v3.yaml")
@@ -9893,21 +9898,36 @@ def scoped_validation_member(client, work, member, terminal, *, archived=False):
         )
     group = view["group"]
     summary = group["summary"]
+    closure = group.get("closure")
+    closure_cause = closure.get("cause") if isinstance(closure, dict) else None
+    summary_closure_cause = summary.get("closure_cause")
     require(
         view["workspace"] == workspace
         and view["session"] == cursor["session"]
         and summary["execution"] == execution
         and (
-            not archived
-            or (
-                cursor["selected_group"] == execution
-                and cursor["goal_revision"] is not None
+            (
+                isinstance(closure, dict)
+                and closure_cause != "replan"
+                and summary_closure_cause != "replan"
+            )
+            if not archived
+            else (
+                uint(cursor.get("goal_revision"), low=1)
+                and uint(group.get("goal_revision"), low=1)
+                and group["goal_revision"] == cursor["goal_revision"]
+                and (
+                    cursor["selected_group"] is None
+                    or cursor["selected_group"] == execution
+                )
+                and isinstance(closure, dict)
+                and closure_cause == "completion"
+                and summary_closure_cause == "completion"
             )
         )
         and group["base_digest"] == base_key[2]
         and summary["definition_digest"] == group_key[2]
-        and summary["outcome"] == "completed"
-        and group["closure"] is not None,
+        and summary["outcome"] == "completed",
         "Member roster Group differs from the registered v3 Goal pair",
         "source-drift",
     )
@@ -14985,6 +15005,7 @@ def scoped_build_request(
             from adaptive_native_runtime import (
                 NativeRuntimeClient,
                 request_from_pending,
+                uint,
                 uuid_argument,
             )
 
@@ -15048,13 +15069,17 @@ def scoped_build_request(
                     and archived_obs_cursor["session"] == archived_session
                     and archived_obs_cursor["session_revision"]
                     >= archived_cursor["session_revision"]
-                    and archived_cursor.get("goal_revision") is not None
-                    and archived_obs_cursor.get("goal_revision")
+                    and uint(archived_cursor.get("goal_revision"), low=1)
+                    and uint(archived_obs_cursor.get("goal_revision"), low=1)
+                    and archived_obs_cursor["goal_revision"]
                     == archived_cursor["goal_revision"]
                     and archived_obs_cursor.get("selected_group")
                     == archived_cursor.get("selected_group")
-                    and archived_obs_cursor.get("selected_group")
-                    == last["group_execution"]
+                    and (
+                        archived_obs_cursor.get("selected_group") is None
+                        or archived_obs_cursor.get("selected_group")
+                        == last["group_execution"]
+                    )
                     and archived_disp.get("kind") == "handed_off"
                     and archived_disp.get("reference") == last["commit"]["path"],
                     "Archived Validation predecessor lacks verified completed handed_off proof",

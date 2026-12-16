@@ -26,7 +26,7 @@ RUNTIME_SPEC.loader.exec_module(podway_runtime_qualification)
 EXPECTED_VERSION = "v0.2.20"
 OUTPUT_SCHEMA = "podway.output/v4"
 AUTHORING_SCHEMA = "podway.successor-authoring-result/v1"
-RESULT_SCHEMA = "aquarium-podway-compatibility.v14"
+RESULT_SCHEMA = "aquarium-podway-compatibility.v15"
 COMMAND_TIMEOUT_SECONDS = 30
 BASE_SCHEMA = "podway.procedure/v3"
 GROUP_SCHEMA = "podway.execution-group/v1"
@@ -392,6 +392,22 @@ def verify(binary: Path, repository: Path) -> dict[str, Any]:
     ):
         raise CompatibilityError(
             "auto_dossier_transition did not satisfy all required v0.2.20 transition proofs"
+        )
+    initiative_coexistence = runtime_result.get("initiative_dirws_coexistence")
+    if (
+        not isinstance(initiative_coexistence, dict)
+        or initiative_coexistence.get("dirws_initiative_v3_completed_and_archived")
+        is not True
+        or initiative_coexistence.get("dirws_child_worktree_zero_collision") is not True
+        or initiative_coexistence.get("dirws_non_git_bundle_hygiene_verified")
+        is not True
+        or initiative_coexistence.get("multi_epic_archived_validation_start_verified")
+        is not True
+        or initiative_coexistence.get("multi_epic_invalid_predecessor_refused")
+        is not True
+    ):
+        raise CompatibilityError(
+            "initiative_dirws_coexistence did not satisfy all required v0.2.20 DIRWS+XREFS and multi-Epic proofs"
         )
     return {
         "schema": RESULT_SCHEMA,

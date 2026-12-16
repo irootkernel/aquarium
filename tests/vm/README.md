@@ -3194,3 +3194,20 @@ Scope limits and non-overclaiming boundaries:
   installs (`TASK-257`), Master's deferred legacy `aquarium-for-*` repository
   deletion, and Master's independent Gate `(g)` manual skill verification remain
   separate.
+
+### Initiative Commander scenario specification (`EPIC-060`)
+
+The reusable manual and VM qualification checklist for
+`$aquarium:initiative-commander` lives in
+[Initiative Commander](recipes/scenarios/initiative-commander.md). It reuses
+`SUITE=four-host-qualification MODE=manual` (see
+[Four-host qualification](recipes/scenarios/four-host-qualification.md)) for
+four-host `34`-skill discovery and Class 1 explicit gating
+(`initiative-commander`), pairs with the disposable `/tmp` Podway `v0.2.20`
+`aquarium-podway-compatibility.v15` `DIRWS` + `XREFS` + multi-Epic
+archived-predecessor Validation gate in
+[`TESTING.md`](../../TESTING.md#podway-v0220-adoption), and documents the
+separate Master live cross-project verification handoff without adding an
+automated `SUITE=all` entry. Any installed VM execution under `EPIC-060`
+(`TASK-291`) and Master's manual cross-project verification remain separately
+authorized and `unverified` until observed and recorded here.

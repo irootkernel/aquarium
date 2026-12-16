@@ -567,11 +567,8 @@ def _setup_archived_validation_scenario(
     archived_terminal_obs["cursor"]["session"] = archived_session
     archived_terminal_obs["cursor"]["session_revision"] = 5
     archived_terminal_obs["cursor"]["goal_revision"] = 1
-    archived_terminal_obs["cursor"]["selected_group"] = group_execution
-    archived_terminal_obs["selection"] = {
-        "execution": group_execution,
-        "definition_digest": goal_group_key[2],
-    }
+    archived_terminal_obs["cursor"]["selected_group"] = None
+    archived_terminal_obs["selection"] = None
     archived_cursor = copy.deepcopy(archived_terminal_obs["cursor"])
     roster_group_execution = (
         str(uuid4())
@@ -721,10 +718,14 @@ def _setup_archived_validation_scenario(
         active_obs["base"] = dict(
             zip(("id", "version", "digest"), retained["base_key"], strict=True)
         )
-        active_obs["selection"]["definition_digest"] = retained["group_key"][2]
+        active_obs["selection"] = {
+            "execution": group_execution,
+            "definition_digest": retained["group_key"][2],
+        }
         active_obs["lifecycle"] = "running"
         active_obs["cursor"]["session"] = other_epic_session
         active_obs["cursor"]["session_revision"] = 4
+        active_obs["cursor"]["selected_group"] = group_execution
         if active_obs["cursor"].get("attempt") is not None:
             active_obs["cursor"]["attempt"]["session"] = other_epic_session
             active_obs["cursor"]["attempt"]["base_digest"] = retained["base_key"][2]
@@ -817,6 +818,14 @@ def _setup_archived_validation_scenario(
         assert session == archived_session
         assert group == roster_group_execution
         assert fence == {"if_workspace_uuid": workspace, "archived": True}
+        closure_cause = "replan" if mutation == "closure-replan" else "completion"
+        group_goal_revision = (
+            True
+            if mutation == "goal-revision-bool"
+            else archived_cursor["goal_revision"] + 1
+            if mutation == "group-goal-revision-mismatch"
+            else archived_cursor["goal_revision"]
+        )
         return {
             "workspace": workspace,
             "session": session,
@@ -825,10 +834,12 @@ def _setup_archived_validation_scenario(
             "next_page_token": None,
             "group": {
                 "base_digest": goal_base_key[2],
-                "closure": {"cause": "returned"},
+                "goal_revision": group_goal_revision,
+                "closure": {"cause": closure_cause},
                 "summary": {
-                    "execution": group,
+                    "execution": group_execution,
                     "outcome": "completed",
+                    "closure_cause": closure_cause,
                     "definition_digest": goal_group_key[2],
                 },
             },
@@ -966,6 +977,21 @@ def test_archived_predecessor_validation_start_admits_verified_proof(
             "absent",
             "goal-revision-mismatch",
             "Archived Validation predecessor lacks verified completed handed_off proof",
+        ),
+        (
+            "absent",
+            "group-goal-revision-mismatch",
+            "Member roster Group differs from the registered v3 Goal pair",
+        ),
+        (
+            "absent",
+            "goal-revision-bool",
+            "Member roster Group differs from the registered v3 Goal pair",
+        ),
+        (
+            "absent",
+            "closure-replan",
+            "Member roster Group differs from the registered v3 Goal pair",
         ),
         (
             "absent",

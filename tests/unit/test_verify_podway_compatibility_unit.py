@@ -201,7 +201,7 @@ def test_goal_review_ordinal_is_bound_to_the_current_group_plan():
     assert decision["routes"]["replan"]["effect"] == "replan"
 
 
-def test_workspace_removal_replay_requires_success_with_v14_receipt() -> None:
+def test_workspace_removal_replay_requires_success_with_v15_receipt() -> None:
     runtime = verify_podway_compatibility.podway_runtime_qualification
     result = runtime.workspace_removal_result(
         removal_replay_process(), "/tmp/repository", None
@@ -209,7 +209,7 @@ def test_workspace_removal_replay_requires_success_with_v14_receipt() -> None:
     assert result["already_absent"] is True
     assert result["workspace_uuid"] is None
     assert (
-        verify_podway_compatibility.RESULT_SCHEMA == "aquarium-podway-compatibility.v14"
+        verify_podway_compatibility.RESULT_SCHEMA == "aquarium-podway-compatibility.v15"
     )
     assert verify_podway_compatibility.EXPECTED_VERSION == "v0.2.20"
 
@@ -577,6 +577,11 @@ def test_v12_inventory_refuses_live_root_before_any_child(monkeypatch):
     assert len(pairs) == 13
     assert len({source for base, group, _ in pairs for source in (base, group)}) == 25
     assert sum(binding is not None for _, _, binding in pairs) == 6
+    assert (
+        module.PACKAGED / "initiative-v3.yaml",
+        module.PACKAGED / "initiative-default-v3.yaml",
+        module.PACKAGED / "initiative-v3.binding.json",
+    ) in pairs
 
 
 def test_disposable_environment_ignores_inherited_git_and_home(tmp_path, monkeypatch):
@@ -746,34 +751,23 @@ def test_scoped_runtime_call_enforces_expected_exit_code(tmp_path):
         client.call("status", error="LEGACY_RUNTIME_STATE_UNSUPPORTED", expected_exit=5)
 
 
-@pytest.mark.parametrize(
-    ("auto_dossier_transition", "should_pass"),
-    [
-        (None, False),
-        (
-            {
-                "committed_handler_t01_zero_collision": True,
-                "committed_squad_t01_zero_collision": False,
-                "semantic_gap_abort_slot_released": True,
-            },
-            False,
-        ),
-        (
-            {
-                "committed_handler_t01_zero_collision": True,
-                "committed_squad_t01_zero_collision": True,
-                "semantic_gap_abort_slot_released": True,
-            },
-            True,
-        ),
-    ],
-)
-def test_v14_verify_requires_auto_dossier_transition_flags(
-    monkeypatch, tmp_path, auto_dossier_transition, should_pass
-):
+VALID_AUTO_DOSSIER = {
+    "committed_handler_t01_zero_collision": True,
+    "committed_squad_t01_zero_collision": True,
+    "semantic_gap_abort_slot_released": True,
+}
+VALID_INITIATIVE_COEXISTENCE = {
+    "dirws_initiative_v3_completed_and_archived": True,
+    "dirws_child_worktree_zero_collision": True,
+    "dirws_non_git_bundle_hygiene_verified": True,
+    "multi_epic_archived_validation_start_verified": True,
+    "multi_epic_invalid_predecessor_refused": True,
+}
+
+
+def _patch_verify_dependencies(monkeypatch, payload):
     module = verify_podway_compatibility
     runtime = module.podway_runtime_qualification
-
     monkeypatch.setattr(
         runtime, "check_repository", lambda *_args, **_kwargs: ("deadbeef", "cafebabe")
     )
@@ -787,15 +781,167 @@ def test_v14_verify_requires_auto_dossier_transition_flags(
     monkeypatch.setattr(
         runtime, "sha256_file", lambda *_args, **_kwargs: "sha256:" + "0" * 64
     )
-    payload = {"store18_runtime": {"store_generation": 18}}
+    monkeypatch.setattr(runtime, "qualify_runtime", lambda *_args, **_kwargs: payload)
+
+
+@pytest.mark.parametrize(
+    ("auto_dossier_transition", "should_pass"),
+    [
+        (None, False),
+        (
+            {
+                **VALID_AUTO_DOSSIER,
+                "committed_squad_t01_zero_collision": False,
+            },
+            False,
+        ),
+        (VALID_AUTO_DOSSIER, True),
+    ],
+)
+def test_v15_verify_requires_auto_dossier_transition_flags(
+    monkeypatch, tmp_path, auto_dossier_transition, should_pass
+):
+    module = verify_podway_compatibility
+    payload = {
+        "store18_runtime": {"store_generation": 18},
+        "initiative_dirws_coexistence": dict(VALID_INITIATIVE_COEXISTENCE),
+    }
     if auto_dossier_transition is not None:
         payload["auto_dossier_transition"] = auto_dossier_transition
-    monkeypatch.setattr(runtime, "qualify_runtime", lambda *_args, **_kwargs: payload)
+    _patch_verify_dependencies(monkeypatch, payload)
 
     if should_pass:
         result = module.verify(tmp_path / "podway", tmp_path)
-        assert result["schema"] == "aquarium-podway-compatibility.v14"
+        assert result["schema"] == "aquarium-podway-compatibility.v15"
         assert result["auto_dossier_transition"] == auto_dossier_transition
     else:
         with pytest.raises(module.CompatibilityError, match="auto_dossier_transition"):
             module.verify(tmp_path / "podway", tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("initiative_dirws_coexistence", "should_pass"),
+    [
+        (None, False),
+        (
+            {
+                **VALID_INITIATIVE_COEXISTENCE,
+                "dirws_initiative_v3_completed_and_archived": False,
+            },
+            False,
+        ),
+        (
+            {
+                **VALID_INITIATIVE_COEXISTENCE,
+                "dirws_child_worktree_zero_collision": False,
+            },
+            False,
+        ),
+        (
+            {
+                **VALID_INITIATIVE_COEXISTENCE,
+                "dirws_non_git_bundle_hygiene_verified": False,
+            },
+            False,
+        ),
+        (
+            {
+                **VALID_INITIATIVE_COEXISTENCE,
+                "multi_epic_archived_validation_start_verified": False,
+            },
+            False,
+        ),
+        (
+            {
+                **VALID_INITIATIVE_COEXISTENCE,
+                "multi_epic_invalid_predecessor_refused": False,
+            },
+            False,
+        ),
+        (VALID_INITIATIVE_COEXISTENCE, True),
+    ],
+)
+def test_v15_verify_requires_initiative_dirws_coexistence_flags(
+    monkeypatch, tmp_path, initiative_dirws_coexistence, should_pass
+):
+    module = verify_podway_compatibility
+    payload = {
+        "store18_runtime": {"store_generation": 18},
+        "auto_dossier_transition": dict(VALID_AUTO_DOSSIER),
+    }
+    if initiative_dirws_coexistence is not None:
+        payload["initiative_dirws_coexistence"] = initiative_dirws_coexistence
+    _patch_verify_dependencies(monkeypatch, payload)
+
+    if should_pass:
+        result = module.verify(tmp_path / "podway", tmp_path)
+        assert result["schema"] == "aquarium-podway-compatibility.v15"
+        assert result["initiative_dirws_coexistence"] == initiative_dirws_coexistence
+    else:
+        with pytest.raises(
+            module.CompatibilityError, match="initiative_dirws_coexistence"
+        ):
+            module.verify(tmp_path / "podway", tmp_path)
+
+
+def test_initiative_route_and_scenario_inventory_are_registered() -> None:
+    module = verify_podway_compatibility
+    runtime = module.podway_runtime_qualification
+    repository = SCRIPT.parents[1]
+
+    assert "initiative_dirws_coexistence" in runtime.QUALIFICATION_SCENARIOS
+    assert "auto_dossier_transition" in runtime.QUALIFICATION_SCENARIOS
+    assert {"store18_runtime", "xrefs", "dirws", "workflow_pairs"}.issubset(
+        set(runtime.QUALIFICATION_SCENARIOS)
+    )
+    assert len(runtime.QUALIFICATION_SCENARIOS) == len(
+        set(runtime.QUALIFICATION_SCENARIOS)
+    )
+
+    base = yaml.safe_load(
+        (repository / module.PACKAGED / "initiative-v3.yaml").read_text()
+    )
+    group = yaml.safe_load(
+        (repository / module.PACKAGED / "initiative-default-v3.yaml").read_text()
+    )
+    guards = runtime.pair_guard_values(base, group, runtime.INITIATIVE_ROUTE)
+    assert guards[("group", "execute-epic-stages", "stage-status")] == [
+        {
+            "evidence": {
+                "scope": "local",
+                "node": "execute-epic-stages",
+                "item": "stage-status",
+            },
+            "equals": "ready-for-e2e",
+        }
+    ]
+    assert guards[("group", "cross-project-e2e-and-remediation", "e2e-outcome")] == [
+        {
+            "evidence": {
+                "scope": "local",
+                "node": "cross-project-e2e-and-remediation",
+                "item": "e2e-outcome",
+            },
+            "equals": "pass",
+        }
+    ]
+    assert any(
+        guard.get("equals") == "completed"
+        for guard in guards[("group", "return-group-result", "execution-status")]
+    )
+    assert any(
+        guard.get("equals") == "approved"
+        for guard in guards[
+            ("base", "initiative-result-basis", "master-acceptance-direction")
+        ]
+    )
+    assert any(
+        guard.get("equals") == "exact"
+        for guard in guards[("base", "initiative-result-basis", "acceptance-binding")]
+    )
+    assert any(
+        guard.get("equals") == "achieved"
+        for guard in guards[
+            ("base", "initiative-assessment", "evaluator-final-outcome")
+        ]
+    )
