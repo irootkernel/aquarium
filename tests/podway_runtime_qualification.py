@@ -2425,7 +2425,15 @@ class ScopedRuntime:
         assert result["admissible"] is True
         return result
 
-    def start_pair(self, base, group, *, criteria=(), contained_absolute=False):
+    def start_pair(
+        self,
+        base,
+        group,
+        *,
+        criteria=(),
+        contained_absolute=False,
+        context_refs=(),
+    ):
         hands = {}
         assert self.sandbox is not None
         for source in (base, group):
@@ -2467,7 +2475,7 @@ class ScopedRuntime:
                 "Scoped contract fixture",
             )
             self.call("observe", error="SESSION_NOT_FOUND")
-        started = self.call(
+        start_args = [
             "start",
             "--procedure",
             argv_path,
@@ -2478,7 +2486,10 @@ class ScopedRuntime:
             "--idempotency-key",
             self.next_key("start"),
             "--with-observation",
-        )
+        ]
+        for ref in context_refs:
+            start_args.extend(["--context-ref", ref])
+        started = self.call(*start_args)
         prepared = mutation_observation(
             process_for_payload(0, started),
             "session.start",
@@ -4895,6 +4906,9 @@ def drive_pair(
     branch=None,
     stop_at=None,
     no_change=False,
+    context_refs=(),
+    complete_stopped=False,
+    before_terminal_complete=None,
 ):
     """Assert actual native placements and returns for one explicitly selected route."""
     base_doc, group_doc = (
@@ -4906,7 +4920,7 @@ def drive_pair(
         layer: {node["id"]: node for node in document["graph"]["nodes"]}
         for layer, document in documents.items()
     }
-    runtime.start_pair(base, group, criteria=("proof",))
+    runtime.start_pair(base, group, criteria=("proof",), context_refs=context_refs)
     initial = b'{"scenario":"Scoped native qualification"}\n'
     evidence = runtime.sandbox / "fixture-evidence.json"
     evidence.write_bytes(initial)
@@ -5081,26 +5095,47 @@ def drive_pair(
             )
         elif definition["type"] == "decision":
             if definition.get("assessment", {}).get("target") == "session_goal":
-                runtime.assess_scoped(["proof"], "satisfied", citations=[])
-                if stop_at:
+                if stop_at and complete_stopped:
+                    runtime.assess_scoped(["proof"], "unsatisfied", citations=[])
                     current = runtime.observation()["result"]["cursor"]
                     refused = runtime.mutate(
                         "decide",
                         "--option",
                         "achieved",
                         "--reason",
-                        "The completed Group alone cannot establish application.",
-                        error="OPTION_GUARD_UNSATISFIED",
+                        "A stopped approve-diff path cannot achieve the design goal.",
+                        error="GOAL_ASSESSMENT_OUTCOME_NOT_ALLOWED",
                     )
                     assert runtime.observation()["result"]["cursor"] == current
                     assert (
                         not document.exists() and product.read_bytes() == product_image
                     )
                     trace.append({"node": node, "refused_achievement": refused["code"]})
-                    return trace, report_history(
-                        runtime, group_id, anchor, boundary["plan_inputs"][0]
-                    )
-                option = "achieved"
+                    option = "not-achieved"
+                else:
+                    runtime.assess_scoped(["proof"], "satisfied", citations=[])
+                    if stop_at:
+                        current = runtime.observation()["result"]["cursor"]
+                        refused = runtime.mutate(
+                            "decide",
+                            "--option",
+                            "achieved",
+                            "--reason",
+                            "The completed Group alone cannot establish application.",
+                            error="OPTION_GUARD_UNSATISFIED",
+                        )
+                        assert runtime.observation()["result"]["cursor"] == current
+                        assert (
+                            not document.exists()
+                            and product.read_bytes() == product_image
+                        )
+                        trace.append(
+                            {"node": node, "refused_achievement": refused["code"]}
+                        )
+                        return trace, report_history(
+                            runtime, group_id, anchor, boundary["plan_inputs"][0]
+                        )
+                    option = "achieved"
             else:
                 option = active[node]
             if node == "approve-diff" and option == "approved":
@@ -5281,6 +5316,12 @@ def drive_pair(
                         }
                     }
                 )
+            if (
+                placement.get("terminal")
+                and layer == "base"
+                and before_terminal_complete is not None
+            ):
+                before_terminal_complete(runtime, node)
             try:
                 runtime.mutate("complete")
             except RuntimeQualificationError as error:
@@ -5449,6 +5490,301 @@ def qualify_runtime(binary: Path, repository: Path) -> dict[str, Any]:
     return result
 
 
+def exercise_auto_dossier_transition(binary, repository):
+    """Qualify aquarium-design-v3 Auto-Dossier -> archive -> T01 and semantic-gap abort."""
+    managed = repository / "plugins/aquarium/assets/podway/procedures"
+    packaged = repository / "plugins/aquarium/assets/adaptive/reusable"
+    design_base = managed / "aquarium-design-v3.yaml"
+    design_group = managed / "aquarium-design-default-v3.yaml"
+    epic_ref = "aq:aquarium:epic:EPIC-059"
+
+    def run_committed_transition(run_index: int, owner: str) -> dict[str, Any]:
+        t01_base = packaged / f"epic-{owner}-goal-v3.yaml"
+        t01_group = packaged / f"epic-{owner}-goal-default-v3.yaml"
+        with ScopedRuntime(binary, managed, run_index) as runtime:
+            committed: dict[str, str] = {}
+
+            def commit_before_closeout(rt: ScopedRuntime, terminal_node: str) -> None:
+                pre_complete = rt.observation()["result"]
+                if (
+                    terminal_node != "closeout"
+                    or pre_complete["lifecycle"] != "running"
+                    or pre_complete["cursor"]["attempt"]["node"] != "closeout"
+                ):
+                    raise RuntimeQualificationError(
+                        f"auto-dossier {owner}: expected running closeout before commit: {pre_complete}"
+                    )
+                dossier_path = rt.sandbox / "docs/approved.md"
+                if not dossier_path.is_file():
+                    raise RuntimeQualificationError(
+                        f"auto-dossier {owner}: applied fixture dossier is missing"
+                    )
+                bounded_process(
+                    ["git", "add", "docs/approved.md"],
+                    cwd=rt.sandbox,
+                    environment=rt.environment,
+                )
+                bounded_process(
+                    ["git", "commit", "-q", "-m", "[DOC] Commit fixture Auto-Dossier"],
+                    cwd=rt.sandbox,
+                    environment=rt.environment,
+                )
+                sha = (
+                    bounded_process(
+                        ["git", "rev-parse", "HEAD"],
+                        cwd=rt.sandbox,
+                        environment=rt.environment,
+                    )
+                    .stdout.decode("utf-8")
+                    .strip()
+                )
+                if re.fullmatch(r"[0-9a-f]{40}", sha) is None:
+                    raise RuntimeQualificationError(
+                        f"auto-dossier {owner}: invalid sandbox commit SHA: {sha!r}"
+                    )
+                committed["commit_sha"] = sha
+
+            drive_pair(
+                runtime,
+                design_base,
+                design_group,
+                PAIR_ROUTES["aquarium-design"],
+                context_refs=(epic_ref,),
+                before_terminal_complete=commit_before_closeout,
+            )
+            completed_env = runtime.observation()
+            completed = completed_env["result"]
+            if completed["lifecycle"] != "completed":
+                raise RuntimeQualificationError(
+                    f"auto-dossier {owner}: design session did not complete"
+                )
+            commit_sha = committed.get("commit_sha", "")
+            head_after = (
+                bounded_process(
+                    ["git", "rev-parse", "HEAD"],
+                    cwd=runtime.sandbox,
+                    environment=runtime.environment,
+                )
+                .stdout.decode("utf-8")
+                .strip()
+            )
+            if not commit_sha or commit_sha != head_after:
+                raise RuntimeQualificationError(
+                    f"auto-dossier {owner}: pre-closeout commit SHA drifted or missing"
+                )
+            workspace_uuid = completed_env["workspace"]["uuid"]
+            design_session_id = completed["cursor"]["session"]
+            design_revision = completed["cursor"]["session_revision"]
+            runtime.call(
+                "disposition",
+                "handed-off",
+                "--summary",
+                f"Committed Auto-Dossier for {owner} EPIC-059.",
+                "--reference",
+                f"git:{commit_sha}",
+                "--if-workspace-uuid",
+                workspace_uuid,
+                "--if-session-id",
+                design_session_id,
+                "--if-session-revision",
+                str(design_revision),
+                "--idempotency-key",
+                runtime.next_key(f"auto-dossier-{owner}-handed-off"),
+            )
+            disposed = runtime.observation()["result"]
+            if disposed["lifecycle"] != "completed":
+                raise RuntimeQualificationError(
+                    f"auto-dossier {owner}: disposed design lifecycle drifted"
+                )
+            runtime.call(
+                "archive",
+                "--if-workspace-uuid",
+                workspace_uuid,
+                "--if-session-id",
+                design_session_id,
+                "--if-session-revision",
+                str(disposed["cursor"]["session_revision"]),
+                "--idempotency-key",
+                runtime.next_key(f"auto-dossier-{owner}-archive"),
+            )
+            runtime.call("observe", error="SESSION_NOT_FOUND")
+            client = NativeClient(
+                runtime.sandbox,
+                runtime.snapshot_binary,
+                environment=runtime.environment,
+                generation=3,
+            )
+            archived_ctx = client.context_show(
+                session=design_session_id,
+                archived=True,
+                if_workspace_uuid=workspace_uuid,
+            )
+            if archived_ctx["session_location"] != "archived" or archived_ctx[
+                "context_refs"
+            ] != [epic_ref]:
+                raise RuntimeQualificationError(
+                    f"auto-dossier {owner}: archived context_refs mismatch: {archived_ctx}"
+                )
+            runtime.start_pair(
+                t01_base,
+                t01_group,
+                criteria=("proof",),
+                context_refs=(epic_ref,),
+            )
+            t01_obs = runtime.observation()["result"]
+            expected_base_id = f"aquarium-epic-{owner}-goal-v3"
+            if (
+                t01_obs["lifecycle"] != "running"
+                or t01_obs["base"]["id"] != expected_base_id
+                or t01_obs["cursor"]["session"] == design_session_id
+            ):
+                raise RuntimeQualificationError(
+                    f"auto-dossier {owner}: T01 session failed clean handoff: {t01_obs}"
+                )
+            archived_list = runtime.call("archive", "list")["result"]
+            if archived_list["count"] != 1 or not any(
+                row.get("session_id") == design_session_id
+                for row in archived_list.get("sessions", [])
+            ):
+                raise RuntimeQualificationError(
+                    f"auto-dossier {owner}: archive list missing design session"
+                )
+            return {
+                "owner": owner,
+                "design_session_id": design_session_id,
+                "commit_sha": commit_sha,
+                "committed_before_closeout": True,
+                "archived_context_refs": archived_ctx["context_refs"],
+                "t01_base_id": t01_obs["base"]["id"],
+                "t01_session_id": t01_obs["cursor"]["session"],
+                "t01_lifecycle": t01_obs["lifecycle"],
+                "zero_collision": True,
+            }
+
+    def run_semantic_gap_abort(run_index: int) -> dict[str, Any]:
+        with ScopedRuntime(binary, managed, run_index) as runtime:
+            initial_head = (
+                bounded_process(
+                    ["git", "rev-parse", "HEAD"],
+                    cwd=runtime.sandbox,
+                    environment=runtime.environment,
+                )
+                .stdout.decode("utf-8")
+                .strip()
+            )
+            drive_pair(
+                runtime,
+                design_base,
+                design_group,
+                PAIR_ROUTES["aquarium-design"],
+                stop_at="approve-diff",
+                context_refs=(epic_ref,),
+                complete_stopped=True,
+            )
+            aborted_env = runtime.observation()
+            aborted = aborted_env["result"]
+            if aborted["lifecycle"] != "completed":
+                raise RuntimeQualificationError(
+                    "semantic-gap abort: design session did not reach completed"
+                )
+            dossier_path = runtime.sandbox / "docs/approved.md"
+            head_after = (
+                bounded_process(
+                    ["git", "rev-parse", "HEAD"],
+                    cwd=runtime.sandbox,
+                    environment=runtime.environment,
+                )
+                .stdout.decode("utf-8")
+                .strip()
+            )
+            if dossier_path.exists() or head_after != initial_head:
+                raise RuntimeQualificationError(
+                    "semantic-gap abort: repository was modified despite approve-diff stop"
+                )
+            workspace_uuid = aborted_env["workspace"]["uuid"]
+            aborted_session_id = aborted["cursor"]["session"]
+            aborted_revision = aborted["cursor"]["session_revision"]
+            runtime.call(
+                "disposition",
+                "not-required",
+                "--reason",
+                "Semantic-gap abort at approve-diff; zero repository edits applied; escalating to full Design.",
+                "--if-workspace-uuid",
+                workspace_uuid,
+                "--if-session-id",
+                aborted_session_id,
+                "--if-session-revision",
+                str(aborted_revision),
+                "--idempotency-key",
+                runtime.next_key("auto-dossier-abort-not-required"),
+            )
+            disposed = runtime.observation()["result"]
+            runtime.call(
+                "archive",
+                "--if-workspace-uuid",
+                workspace_uuid,
+                "--if-session-id",
+                aborted_session_id,
+                "--if-session-revision",
+                str(disposed["cursor"]["session_revision"]),
+                "--idempotency-key",
+                runtime.next_key("auto-dossier-abort-archive"),
+            )
+            runtime.call("observe", error="SESSION_NOT_FOUND")
+            client = NativeClient(
+                runtime.sandbox,
+                runtime.snapshot_binary,
+                environment=runtime.environment,
+                generation=3,
+            )
+            archived_ctx = client.context_show(
+                session=aborted_session_id,
+                archived=True,
+                if_workspace_uuid=workspace_uuid,
+            )
+            if archived_ctx["session_location"] != "archived" or archived_ctx[
+                "context_refs"
+            ] != [epic_ref]:
+                raise RuntimeQualificationError(
+                    f"semantic-gap abort: archived context_refs mismatch: {archived_ctx}"
+                )
+            runtime.start_pair(
+                design_base,
+                design_group,
+                criteria=("proof",),
+                context_refs=(epic_ref,),
+            )
+            successor = runtime.observation()["result"]
+            if (
+                successor["lifecycle"] != "running"
+                or successor["base"]["id"] != "aquarium-design-v3"
+                or successor["cursor"]["session"] == aborted_session_id
+            ):
+                raise RuntimeQualificationError(
+                    f"semantic-gap abort: successor session failed clean slot start: {successor}"
+                )
+            return {
+                "aborted_session_id": aborted_session_id,
+                "zero_repository_edits": True,
+                "archived_context_refs": archived_ctx["context_refs"],
+                "successor_session_id": successor["cursor"]["session"],
+                "successor_lifecycle": successor["lifecycle"],
+                "slot_released": True,
+            }
+
+    handler_transition = run_committed_transition(0, "handler")
+    squad_transition = run_committed_transition(1, "squad")
+    semantic_gap_abort = run_semantic_gap_abort(2)
+    return {
+        "committed_handler_t01_zero_collision": handler_transition["zero_collision"],
+        "committed_squad_t01_zero_collision": squad_transition["zero_collision"],
+        "semantic_gap_abort_slot_released": semantic_gap_abort["slot_released"],
+        "handler_transition": handler_transition,
+        "squad_transition": squad_transition,
+        "semantic_gap_abort": semantic_gap_abort,
+    }
+
+
 def collect_runtime(binary, repository, fixture):
     sources = repository / "tests/fixtures/podway"
     goal = exercise_goal_runtime(fixture, binary)
@@ -5463,6 +5799,7 @@ def collect_runtime(binary, repository, fixture):
         "store18_runtime": goal,
         "xrefs": exercise_xrefs(binary, sources),
         "dirws": exercise_dirws(binary, sources),
+        "auto_dossier_transition": exercise_auto_dossier_transition(binary, repository),
         "workflow_pairs": exercise_workflow_pairs(binary, repository),
         "agent_interaction": callers,
         "hands_checks": hands,

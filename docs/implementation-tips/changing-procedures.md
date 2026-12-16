@@ -74,7 +74,7 @@ The five managed graphs account for 50 Base and 67 Group nodes.
 | [aquarium-goal-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-goal-v3.yaml) | [aquarium-goal-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-goal-default-v3.yaml) | 10 + 15. Goal tracking and `session_goal`, `record-goal-plan`, plan-scoped review carryover, guarded Group `replan` and Base `approve-closeout` replan. |
 | [aquarium-validation-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-validation-v3.yaml) | [aquarium-validation-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-validation-default-v3.yaml) | 10 + 17. `confirm`, independent audit and remediation return by `effect: rework`, final review and Base commit proof. |
 | [aquarium-task-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-task-v3.yaml) | [aquarium-task-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-task-default-v3.yaml) | 10 + 17. Integer review ordinals, `refine` with `skip: {allowed: true, reason_required: true}`, optional downstream refinement evidence and minimal `manual_rework`. |
-| [aquarium-design-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-design-v3.yaml) | [aquarium-design-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-design-default-v3.yaml) | 10 + 9. `required_when`, bounded lists, pinned `check_result` and `field: outcome`. Read-only drafts precede Base `approve-diff`. |
+| [aquarium-design-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-design-v3.yaml) | [aquarium-design-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-design-default-v3.yaml) | 10 + 9. `required_when`, bounded lists, pinned `check_result` and `field: outcome`. Read-only drafts precede Base `approve-diff`. Unchanged pair also serves `execute`-mode in-flow Auto-Dossier `DOSSIER_PREP` (omitting `target.design.caller`, optional `XREFS` `--context-ref`, caller-owned post-completion `archive`, zero 6th family). |
 | [aquarium-war-room-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-war-room-v3.yaml) | [aquarium-war-room-default-v3.yaml](../../plugins/aquarium/assets/podway/procedures/aquarium-war-room-default-v3.yaml) | 10 + 9. Artifact and list evidence, `decide-cause-and-scope` empty/nonempty guards, product non-modification and approved Base diagnostic records. |
 | [Delegated example Base](../../tests/fixtures/podway/delegated-example-v3.yaml) | [Delegated example Group](../../tests/fixtures/podway/delegated-example-default-v3.yaml) | Covers `binding_ref`, `role_ref`, `role_snapshot_digest`, `max_rounds`, `after_accept` and delegation acceptance/receipts. |
 
@@ -144,7 +144,13 @@ Run the official v0.2.20 compatibility gate against the exact Aquarium
 candidate in a physical disposable Git checkout under `/tmp`. Provision an
 offline local `.venv` and set `PODWAY_BIN` to the verified physical binary
 path before running `make test-podway-compat`. The gate refuses the live
-canonical checkout. A Gaori run is eligible only when its project root,
+canonical checkout. Its Store 18 runtime suite qualifies `XREFS`, standalone
+directory workspaces, all managed and packaged pairs, and the in-flow
+Auto-Dossier transition (`aquarium-design-v3` with `--context-ref` ->
+caller-owned post-completion `handed-off` + `archive` -> zero-collision
+`T01` start on `epic-handler-goal-v3` and `epic-squad-goal-v3`, plus
+semantic-gap `approve-diff` stop/`not-achieved` -> zero-edit `not-required`
++ `archive` slot release). A Gaori run is eligible only when its project root,
 process environment and evidence all belong to the disposable copy. Use
 `$use-gaori` for that route and await the original run. The distribution gate
 requires the official archive and checksum. Installed VM and Master

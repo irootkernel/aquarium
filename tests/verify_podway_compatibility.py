@@ -379,6 +379,16 @@ def verify(binary: Path, repository: Path) -> dict[str, Any]:
             f"store18_runtime reported store_generation={store18_generation!r}, "
             f"expected {runtime.EXPECTED_STORE_GENERATION}"
         )
+    auto_dossier = runtime_result.get("auto_dossier_transition")
+    if (
+        not isinstance(auto_dossier, dict)
+        or auto_dossier.get("committed_handler_t01_zero_collision") is not True
+        or auto_dossier.get("committed_squad_t01_zero_collision") is not True
+        or auto_dossier.get("semantic_gap_abort_slot_released") is not True
+    ):
+        raise CompatibilityError(
+            "auto_dossier_transition did not satisfy all required v0.2.20 transition proofs"
+        )
     return {
         "schema": RESULT_SCHEMA,
         "podway_version": EXPECTED_VERSION,

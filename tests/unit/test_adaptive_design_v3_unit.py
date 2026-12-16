@@ -1,5 +1,6 @@
 """Late direction stays within one visited Design Group."""
 
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,14 +9,16 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/aquarium/shared"))
 
+from adaptive_admission import source_records
 from adaptive_bundles import BundleError, canonical_json, sha256
-from adaptive_definitions import BASE_V3, native_document
+from adaptive_definitions import ASSETS, BASE_V3, FAMILY_ENTRYPOINTS, native_document
 from adaptive_design import (
     _diff_paths,
     scoped_apply_documents,
     scoped_diff_approval,
     scoped_manual_target,
 )
+from adaptive_design import context as design_context
 from adaptive_execution import scoped_build_request, scoped_decision_policy
 
 
@@ -441,3 +444,230 @@ def test_manual_rework_requires_both_contracts_and_same_group_history():
         scoped_manual_target(
             live, definition, [prior | {"validity": "stale"}], "discover"
         )
+
+
+@pytest.mark.parametrize(
+    ("owner", "profiles"),
+    [
+        ("aquarium:epic-handler", {}),
+        ("aquarium:epic-squad", {"Task Operator": {"cli": "codex", "model": "gpt-5"}}),
+    ],
+)
+def test_design_context_omitting_caller_skips_design_return_and_supplying_preserves_it(
+    tmp_path, owner, profiles
+):
+    dossier = tmp_path / "docs/todo/TODO-AUTO-DOSSIER.md"
+    dossier.parent.mkdir(parents=True)
+    content = b"# Fixture Auto-Dossier\n"
+    dossier.write_bytes(content)
+    digest = sha256(content)
+    patch = (
+        "diff --git a/docs/todo/TODO-AUTO-DOSSIER.md b/docs/todo/TODO-AUTO-DOSSIER.md\n"
+        "new file mode 100644\n--- /dev/null\n+++ b/docs/todo/TODO-AUTO-DOSSIER.md\n"
+        "@@ -0,0 +1 @@\n+# Fixture Auto-Dossier\n"
+    )
+    proposal = {
+        "diff": patch,
+        "targets": {
+            "docs/todo/TODO-AUTO-DOSSIER.md": {"before": None, "after": digest}
+        },
+    }
+    approval = {"source": "user", "decision": "approved", "proposal": proposal}
+    work = {
+        "repository": str(tmp_path),
+        "roadmap": "docs/roadmap/README.md",
+        "epic": "EPIC-059",
+    }
+    base_assignment = {
+        "work": work,
+        "target": {
+            "procedure_plan": {"entrypoint": "new-feature"},
+            "design": {
+                "proposal": proposal,
+                "applied": True,
+                "commit_required": True,
+                "delivery_commit": "a" * 40,
+            },
+        },
+        "authority": {"document_approval": approval},
+    }
+
+    # Omitting target.design.caller enables same-conversation DOSSIER_PREP continuation.
+    in_flow = design_context(tmp_path, base_assignment, "application")
+    assert in_flow["application"]["status"] == "verified-applied"
+    assert "collaboration_return" not in in_flow
+
+    # Supplying target.design.caller preserves design_return's new-conversation gate.
+    caller = {
+        "workflow_owner": owner,
+        "repository": str(tmp_path),
+        "roadmap": "docs/roadmap/README.md",
+        "epic": "EPIC-059",
+        "mode": "execute",
+    }
+    if profiles:
+        caller["profiles"] = profiles
+    escalated_assignment = {
+        **base_assignment,
+        "target": {
+            **base_assignment["target"],
+            "design": {**base_assignment["target"]["design"], "caller": caller},
+        },
+    }
+    escalated = design_context(tmp_path, escalated_assignment, "application")
+    assert escalated["application"]["status"] == "verified-applied"
+    returned = escalated["collaboration_return"]
+    assert returned["status"] == "new-conversation-required"
+    assert returned["automatic_delivery"] is False
+    assert returned["delivery_commit"] == "a" * 40
+    assert returned["request"].startswith(f"${owner} ")
+    assert returned["profiles"] == profiles
+
+
+def test_design_v3_pre_write_stop_and_not_achieved_leave_zero_files_written(
+    tmp_path, monkeypatch
+):
+    location = (
+        Path(__file__).resolve().parents[2]
+        / "plugins/aquarium/assets/podway/procedures/aquarium-design-v3.yaml"
+    )
+    document = native_document(location.read_bytes(), BASE_V3)
+    placements = {row["id"]: row for row in document["graph"]["nodes"]}
+    definitions = document["node_definitions"]
+
+    approve_diff = placements["approve-diff"]
+    assert approve_diff["routes"]["approved"] == {
+        "to": "apply-documents",
+        "effect": "advance",
+    }
+    assert approve_diff["routes"]["stopped"] == {
+        "to": "apply-documents",
+        "effect": "advance",
+    }
+    approve_diff_options = {
+        option["id"]: option for option in definitions[approve_diff["use"]]["options"]
+    }
+    assert any(
+        guard["evidence"]["item"] == "diff-approval-binding"
+        and guard["equals"] == "exact"
+        for guard in approve_diff_options["approved"]["guards"]
+    )
+    assess_goal = placements["assess-goal"]
+    assert definitions[assess_goal["use"]]["assessment"]["outcomes"] == {
+        "achieved": "achieved",
+        "not-achieved": "not_achieved",
+        "superseded": "superseded",
+    }
+
+    patch = (
+        "diff --git a/docs/todo/TODO-AUTO-DOSSIER.md b/docs/todo/TODO-AUTO-DOSSIER.md\n"
+        "new file mode 100644\n--- /dev/null\n+++ b/docs/todo/TODO-AUTO-DOSSIER.md\n"
+        "@@ -0,0 +1 @@\n+# Unwritten Draft\n"
+    )
+    after = sha256(b"# Unwritten Draft\n")
+    proposal = {
+        "diff": patch,
+        "targets": {"docs/todo/TODO-AUTO-DOSSIER.md": {"before": None, "after": after}},
+    }
+    stopped_approval = {"source": "user", "decision": "stopped", "proposal": proposal}
+    assignment = {
+        "target": {"design": {"proposal": proposal}},
+        "authority": {"document_approval": stopped_approval},
+    }
+    with pytest.raises(BundleError, match="exact proposed diff") as diff_error:
+        scoped_diff_approval(tmp_path, assignment, "design", sha256(patch.encode()))
+    assert diff_error.value.code == "authority-required"
+
+    cursor = {"attempt": {"node": "apply-documents", "scope": {"kind": "base"}}}
+    grant = {
+        "paths": ["docs/todo/TODO-AUTO-DOSSIER.md"],
+        "before": {"targets": {"docs/todo/TODO-AUTO-DOSSIER.md": None}},
+        "after": {"docs/todo/TODO-AUTO-DOSSIER.md": after},
+    }
+    with pytest.raises(BundleError, match="not current") as apply_error:
+        scoped_apply_documents(
+            SimpleNamespace(repository=tmp_path),
+            {"cursor": cursor},
+            {},
+            grant,
+            proposal,
+            stopped_approval,
+            expected=cursor,
+            write_documents=lambda _: pytest.fail("Writer invoked on stopped approval"),
+        )
+    assert apply_error.value.code == "authority-required"
+
+    pair = {
+        "binding": {"family": "design"},
+        "graph": {"structural": {"obligations": []}},
+    }
+    goal_obs = {
+        "cursor": {
+            "attempt": {"node": "assess-goal"},
+            "selected_group": "current",
+        },
+        "guidance": {},
+    }
+    stopped_history = [
+        {
+            "attempt": {"node": "approve-application"},
+            "selected_group": "current",
+            "lifecycle": "completed",
+            "validity": "valid",
+            "decision": {"option": "stopped"},
+        }
+    ]
+    monkeypatch.setattr("adaptive_execution.scoped_history", lambda *_: stopped_history)
+    with pytest.raises(BundleError, match="current approved application Decision"):
+        scoped_decision_policy(
+            None,
+            goal_obs,
+            pair,
+            {},
+            {"input": {"option": "achieved"}},
+            assess_goal,
+            [],
+        )
+    assert scoped_decision_policy(
+        None,
+        goal_obs,
+        pair,
+        {},
+        {"input": {"option": "not-achieved"}},
+        assess_goal,
+        [],
+    ) == {"effect": "advance", "to": "closeout"}
+    assert not list(tmp_path.iterdir())
+
+
+def test_adaptive_admission_keeps_closed_five_family_eight_entrypoint_bounds():
+    expected_families = {
+        "task": {"task-handler"},
+        "goal": {"epic-handler", "epic-squad"},
+        "validation": {"epic-validator", "epic-handler", "epic-squad"},
+        "design": {"new-feature", "new-project", "refactor"},
+        "diagnosis": {"war-room"},
+    }
+    assert FAMILY_ENTRYPOINTS == expected_families
+    assert len(FAMILY_ENTRYPOINTS) == 5
+    all_entrypoints = {ep for eps in FAMILY_ENTRYPOINTS.values() for ep in eps}
+    assert len(all_entrypoints) == 8
+
+    schema = json.loads(
+        (ASSETS / "schemas/procedure-binding-v3.schema.json").read_text()
+    )
+    binding_props = schema["$defs"]["binding_document"]["properties"]
+    assert set(binding_props["family"]["enum"]) == set(expected_families)
+    assert set(binding_props["entrypoints"]["items"]["enum"]) == all_entrypoints
+
+    v3_records = [record for _, record in source_records(generation=3)]
+    assert {record["family"] for record in v3_records} == set(expected_families)
+    design_records = [
+        record for record in v3_records if record["base"]["id"] == "aquarium-design-v3"
+    ]
+    assert len(design_records) == 1
+    assert set(design_records[0]["binding"]["entrypoints"]) == {
+        "new-feature",
+        "new-project",
+        "refactor",
+    }
