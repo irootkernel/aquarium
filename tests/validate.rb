@@ -301,7 +301,15 @@ skill_directories.each do |directory|
     assert(ui.fetch("policy").fetch("allow_implicit_invocation") == true,
            "standalone Herdr review follow-up must support implicit invocation: #{ui_path}")
   end
+  if directory.basename.to_s == "initiative-commander"
+    assert(metadata["disable-model-invocation"] == true,
+           "initiative commander must disable model invocation: #{path}")
+    assert(ui.fetch("policy").fetch("allow_implicit_invocation") == false,
+           "initiative commander must require explicit invocation: #{ui_path}")
+  end
 end
+assert(skill_directories.map { |d| d.basename.to_s }.include?("initiative-commander"),
+       "plugin must bundle initiative-commander skill")
 
 # Parse package data without inspecting Python source or duplicating workflow prose.
 Dir[PLUGIN.join("**/*.{json,yaml,yml}")].sort.each do |filename|

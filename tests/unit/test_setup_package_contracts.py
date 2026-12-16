@@ -259,6 +259,58 @@ def test_package_validator_enforces_claude_agent_frontmatter_and_skill_descripti
 
 
 @pytest.mark.parametrize(
+    "fault,expected_error",
+    [
+        (
+            "enable_model_invocation",
+            "initiative commander must disable model invocation",
+        ),
+        (
+            "allow_implicit_invocation",
+            "initiative commander must require explicit invocation",
+        ),
+    ],
+)
+def test_package_validator_enforces_initiative_commander_explicit_gating(
+    tmp_path, fault, expected_error
+):
+    shutil.copytree(ROOT / "plugins/aquarium", tmp_path / "plugins/aquarium")
+    shutil.copytree(ROOT / ".agents/plugins", tmp_path / ".agents/plugins")
+    shutil.copytree(ROOT / ".claude-plugin", tmp_path / ".claude-plugin")
+    (tmp_path / "tests/support").mkdir(parents=True)
+    shutil.copy2(ROOT / "tests/validate.rb", tmp_path / "tests/validate.rb")
+    shutil.copy2(LINK_CHECK, tmp_path / "tests/support/local_references.rb")
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+
+    plugin = tmp_path / "plugins/aquarium"
+    if fault == "enable_model_invocation":
+        skill = plugin / "skills/initiative-commander/SKILL.md"
+        skill.write_text(
+            skill.read_text(encoding="utf-8").replace(
+                "disable-model-invocation: true\n", "", 1
+            ),
+            encoding="utf-8",
+        )
+    else:
+        ui = plugin / "skills/initiative-commander/agents/openai.yaml"
+        ui.write_text(
+            ui.read_text(encoding="utf-8").replace(
+                "allow_implicit_invocation: false", "allow_implicit_invocation: true", 1
+            ),
+            encoding="utf-8",
+        )
+
+    result = subprocess.run(
+        ["ruby", str(tmp_path / "tests/validate.rb")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode != 0
+    assert expected_error in result.stderr
+
+
+@pytest.mark.parametrize(
     "relative_path",
     [
         "references/host-runtime-adapter.md",

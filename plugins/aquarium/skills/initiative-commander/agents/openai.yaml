@@ -1,0 +1,6 @@
+interface:
+  display_name: "Initiative Commander"
+  short_description: "Coordinate cross-project Initiatives across participating Git repositories"
+  default_prompt: "Use $aquarium:initiative-commander to coordinate a cross-project Initiative across participating repositories."
+policy:
+  allow_implicit_invocation: false
