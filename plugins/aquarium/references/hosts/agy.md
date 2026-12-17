@@ -1,6 +1,6 @@
 # Antigravity (AGY) Host Variation Profile
 
-This profile defines Antigravity (`agy`, 1st-priority host) runtime delegation mechanics under the [host-neutral runtime adapter contract](../host-runtime-adapter.md) (`ADR-0015`, amending `ADR-0014` Decision 3). The AGY-autoloaded operational rule [rules/aquarium-agy-runtime.md](../../rules/aquarium-agy-runtime.md) (`trigger: model_decision`) stays synchronized with this profile.
+This profile defines Antigravity (`agy`, 1st-priority host) runtime delegation mechanics under the [host-neutral runtime adapter contract](../host-runtime-adapter.md) (`ADR-0015`, amending `ADR-0014` Decision 3; narrowed by `ADR-0017` for owner-level Sorage collaboration and Track 2 `P03`/`P06` proposals). The AGY-autoloaded operational rule [rules/aquarium-agy-runtime.md](../../rules/aquarium-agy-runtime.md) (`trigger: model_decision`) stays synchronized with this profile.
 
 > **Verification boundary:** Live AGY tool-level isolation, worker `task_commit_gate.py` firing, `workspace: "share"` patch-harvest, `research` shell limits, and Master-authorized `epic-handler` selective `swarm` pinning remain `runtime unverified` until UTM macOS VM `four-host-qualification` and Master's functional verification.
 
@@ -28,9 +28,9 @@ Routine AGY delegation in `epic-handler`, `epic-squad`, `task-handler`, `release
 
 ## Opt-In `workspace: "share"` Patch-Harvest Protocol
 
-Default to a sole Writer on `Workspace: "inherit"`. Keep at most **one active `share` Writer at a time** (matching `adaptive_roles.py`'s single active Writer grant). Before any Writer transfer or Podway `v3` Design Regression, verify settlement of every active `invoke_subagent` and `swarm` worker and descendant. Whenever `workspace: "share"` is explicitly used (`invoke_subagent` or selective `swarm`):
+Default to a sole Writer on `Workspace: "inherit"`. Keep at most **one active `share` Writer at a time** (matching `adaptive_roles.py`'s single active Writer grant). Under [planning-capabilities.md](../planning-capabilities.md#track-2-conditional-plan-time-opt-in-matrix), CO may conditionally propose post-dispatch Writer `workspace: "share"` isolation at `P03`/`P06` when concrete isolation signals justify it (zero prompt fatigue on routine small single-repo work; never re-propose a declined offer in the same planning scope)—**omitting** `workspace: "share"` proposals whenever the parent checkout already has staged, unstaged, or untracked changes at proposal time. Before any Writer transfer or Podway `v3` Design Regression, verify settlement of every active `invoke_subagent` and `swarm` worker and descendant. Whenever `workspace: "share"` is explicitly used (`invoke_subagent` or selective `swarm`):
 
-1. Require **both** a clean parent checkout **and** a recorded base commit SHA before dispatch (AGY `1.5.5+` copies parent staged, unstaged, and untracked state into `share` worktrees).
+1. Require **both** a verified clean parent checkout **and** a recorded base commit SHA before dispatch—holding dispatch if a previously clean parent checkout becomes dirty before dispatch (AGY `1.5.5+` copies parent staged, unstaged, and untracked state into `share` worktrees).
 2. Require `self` workers using `agy-fast` to pass an explicit worktree `cwd` so the parent checkout is never mutated, and explicitly forbid worker `git add` / `git commit` inside worker briefs (overriding AGY's built-in `swarm` guidance).
 3. Receive the handoff, settle the worker and all descendants, and end write authority **before** harvesting.
 4. Harvest `git diff --binary <base>` plus any newly created untracked files without worker commits.
@@ -39,11 +39,11 @@ Default to a sole Writer on `Workspace: "inherit"`. Keep at most **one active `s
 
 ## Selective `swarm` Scopes (Master-Gated Only)
 
-CO calls `swarm` **only** when Master explicitly invokes `/swarm` or approves CO's `swarm` proposal; Invoke-First remains the primary default.
+CO calls `swarm` **only** when Master explicitly invokes `/swarm` or approves CO's `swarm` proposal; Invoke-First remains the primary default. Under [planning-capabilities.md](../planning-capabilities.md#track-2-conditional-plan-time-opt-in-matrix), CO may conditionally surface a concise `P03`/`P06` Track 2 proposal for selective `swarm` on large multi-Task `epic-handler` live-catalog pinning or broad `epic-squad` same-model sharding, with zero prompt fatigue on small single-repo work and zero repeated re-proposals if Master declines.
 
 - **`$aquarium:epic-handler` (single-host AGY-native live-catalog pinning):**
-  - `$aquarium:epic-handler` exposes **no** `CLI + model` role-profile interface and adopts **no** Sorage Channel ([epic-orchestration.md](../epic-orchestration.md)); explicit `CLI + model` role profiles are refused and redirected to `$aquarium:epic-squad`.
-  - When Master authorizes `swarm` in single-host AGY-native `$aquarium:epic-handler`, CO may pin `EE`, `TE`, `TO`, and `SO` strictly via AGY's live model catalog (`swarm{action:"models"}`, never CO-self-selected and never hardcoded transient model IDs) paired with an explicitly selected technical completion review route (such as `$aquarium:herdr-review`), without Sorage Channel overhead.
+  - `$aquarium:epic-handler` exposes **no** `CLI + model` role-profile interface and uses **no** Sorage Channel for internal single-host role delegation ([epic-orchestration.md](../epic-orchestration.md)); explicit `CLI + model` role profiles are refused fail-closed and redirected to `$aquarium:epic-squad`, while Master-authorized or Commander-mediated owner-level Sorage Channel/Exchange collaboration is honored under [sorage-collaboration.md](../sorage-collaboration.md) (preserving delegated and leaf exclusions).
+  - When Master authorizes `swarm` in single-host AGY-native `$aquarium:epic-handler`, CO may pin `EE`, `TE`, `TO`, and `SO` strictly via AGY's live model catalog (`swarm{action:"models"}`, never CO-self-selected and never hardcoded transient model IDs) paired with an explicitly selected technical completion review route (such as `$aquarium:herdr-review`), without internal role-delegation Sorage Channel overhead.
   - Leave `plugins/aquarium/shared/adaptive_roles.py` (`route: "native"`, `configuration: "current-coordinator"`, `requested: None`) unchanged; record Master-authorized `swarm` model pinning strictly as Coordinator runtime execution provenance under [evidence-residency.md](../evidence-residency.md).
 - **`$aquarium:epic-squad` (profile-omitted AGY-native same-model only):**
   - Any explicit `CLI + model` role profile (including same-CLI profiles) **always** routes fail-closed through Herdr + Sorage Channel ([epic-squad-collaboration.md](../epic-squad-collaboration.md)) and is never substituted by AGY `swarm`.

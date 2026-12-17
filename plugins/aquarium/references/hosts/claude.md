@@ -1,6 +1,6 @@
 # Claude Code Host Variation Profile
 
-This profile defines Claude Code (`claude`, 2nd-priority host) runtime delegation mechanics under the [host-neutral runtime adapter contract](../host-runtime-adapter.md) (`ADR-0015`, `ADR-0013`). It pairs directly with the host-local adapter [hosts/claude/adapter.md](../../hosts/claude/adapter.md) and the four bundled agent definitions under `hosts/claude/agents/`.
+This profile defines Claude Code (`claude`, 2nd-priority host) runtime delegation mechanics under the [host-neutral runtime adapter contract](../host-runtime-adapter.md) (`ADR-0015`, `ADR-0013`; narrowed by `ADR-0017` on owner-level Sorage collaboration). It pairs directly with the host-local adapter [hosts/claude/adapter.md](../../hosts/claude/adapter.md) and the four bundled agent definitions under `hosts/claude/agents/`.
 
 ## Manifest and Four Bundled Namespaced Agents
 
@@ -20,7 +20,7 @@ This profile defines Claude Code (`claude`, 2nd-priority host) runtime delegatio
 
 - All four bundled `aquarium:*` agents run with `model: inherit` (matching the active Claude Coordinator).
 - In `$aquarium:epic-squad`, omitted role profiles inherit these native `aquarium:*` agents, whereas any explicit `CLI + model` role profile or cross-provider pool **always** routes fail-closed through Herdr + Sorage Channel ([epic-squad-collaboration.md](../epic-squad-collaboration.md)).
-- `$aquarium:epic-handler` exposes no `CLI + model` role-profile interface and adopts no Sorage Channel ([epic-orchestration.md](../epic-orchestration.md)); refuse explicit `CLI + model` role profiles and redirect them to `$aquarium:epic-squad`, while separately selected technical completion reviews remain independent.
+- `$aquarium:epic-handler` exposes no `CLI + model` role-profile interface and uses no Sorage Channel for internal single-host role delegation ([epic-orchestration.md](../epic-orchestration.md)); refuse explicit `CLI + model` role profiles fail-closed and redirect them to `$aquarium:epic-squad`, while honoring Master-authorized or Commander-mediated owner-level Sorage Channel/Exchange collaboration under [sorage-collaboration.md](../sorage-collaboration.md) (preserving delegated and leaf exclusions) and keeping separately selected technical completion reviews independent.
 
 ## Direct-Read Gated Skills, Hooks, Paired Skills, and MCP
 

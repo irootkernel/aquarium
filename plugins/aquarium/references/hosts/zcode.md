@@ -1,6 +1,6 @@
 # ZCode/GLM Host Variation Profile
 
-This profile defines ZCode (`zcode`, 4th-priority host) runtime delegation mechanics under the [host-neutral runtime adapter contract](../host-runtime-adapter.md) (`ADR-0015`, `ADR-0013`, `ADR-0012`).
+This profile defines ZCode (`zcode`, 4th-priority host) runtime delegation mechanics under the [host-neutral runtime adapter contract](../host-runtime-adapter.md) (`ADR-0015`, `ADR-0013`, `ADR-0012`; narrowed by `ADR-0017` on owner-level Sorage collaboration).
 
 ## Manifest and Native Built-In `Agent` Delegation
 
@@ -19,7 +19,7 @@ Keep native ZCode host execution strictly separate from external Herdr `cli: "he
 ## Commit Gate Hook and ZCode `0.18.0` Gating Compensation
 
 - **Accepted ZCode `0.18.0` limitation:** `zcode.cjs 0.18.0` parses `disable-model-invocation: true` in `SKILL.md` frontmatter without error, but does not enforce runtime model-invocation suppression ([skill-invocation-gating.md](../skill-invocation-gating.md)).
-- **Compensating controls:** Aquarium retains `disable-model-invocation: true` as the host-neutral SSOT across all 28 Class 1/2 skills, uses direct-read handoffs during authorized workflow transitions, keeps every skill description `<= 1,024` chars within ZCode's `skills.metadataBudget` (`20,000` chars combined across plugin + `~/.agents/skills/` + `~/.zcode/skills/`), and relies on [hosts/zcode/hooks.json](../../hosts/zcode/hooks.json) to enforce `AQUARIUM_COMMIT_GATE=task-commit-v1` on roadmap repositories (installed marketplace plugins execute `${ZCODE_PLUGIN_ROOT}/hooks/task_commit_gate.py` without `workspace-hook-trust-v1.json`; `zcode hooks trust` manages repository workspace hooks only and must never be invoked against host `HOME` during diagnosis).
+- **Compensating controls:** Aquarium retains `disable-model-invocation: true` as the host-neutral SSOT across all 28 Class 1/2 skills, uses direct-read handoffs during authorized workflow transitions, keeps Track 2 proactive proposals ([planning-capabilities.md](../planning-capabilities.md)) strictly advisory so they never auto-mutate or auto-trigger gated skills on ZCode `0.18.0`, keeps every skill description `<= 1,024` chars within ZCode's `skills.metadataBudget` (`20,000` chars combined across plugin + `~/.agents/skills/` + `~/.zcode/skills/`), and relies on [hosts/zcode/hooks.json](../../hosts/zcode/hooks.json) to enforce `AQUARIUM_COMMIT_GATE=task-commit-v1` on roadmap repositories (installed marketplace plugins execute `${ZCODE_PLUGIN_ROOT}/hooks/task_commit_gate.py` without `workspace-hook-trust-v1.json`; `zcode hooks trust` manages repository workspace hooks only and must never be invoked against host `HOME` during diagnosis).
 
 ## `ZCODE_STORAGE_DIR` Isolation, Validation, and `.strict()` MCP Bounds
 
@@ -30,4 +30,4 @@ Keep native ZCode host execution strictly separate from external Herdr `cli: "he
 ## Herdr-Paired Routing
 
 - In `$aquarium:epic-squad`, omitted role profiles inherit ZCode's native built-in `Agent` delegation, whereas any explicit `CLI + model` role profile (including `cli: "herdr-zcode"` factual `SO` or cross-CLI pools) **always** routes fail-closed through Herdr + Sorage Channel ([epic-squad-collaboration.md](../epic-squad-collaboration.md)).
-- `$aquarium:epic-handler` exposes no `CLI + model` role-profile interface and adopts no Sorage Channel ([epic-orchestration.md](../epic-orchestration.md)); refuse explicit `CLI + model` role profiles and redirect them to `$aquarium:epic-squad`, while separately selected technical completion reviews remain independent.
+- `$aquarium:epic-handler` exposes no `CLI + model` role-profile interface and uses no Sorage Channel for internal single-host role delegation ([epic-orchestration.md](../epic-orchestration.md)); refuse explicit `CLI + model` role profiles fail-closed and redirect them to `$aquarium:epic-squad`, while honoring Master-authorized or Commander-mediated owner-level Sorage Channel/Exchange collaboration under [sorage-collaboration.md](../sorage-collaboration.md) (preserving delegated and leaf exclusions) and keeping separately selected technical completion reviews independent.

@@ -144,3 +144,39 @@ and keep the existing execution active.
 The paired skill owns retention discovery and cleanup guidance. An advisory does
 not delay a required check or grant deletion authority. Neither timing nor
 retention evidence changes command authorization or verification acceptance.
+
+### Proactive Read-Only Planning and Diagnosis Enrichment
+
+During planning, design, refactor, diagnosis, and validation discovery,
+workflows may perform non-blocking, zero-approval read-only `$use-gaori-status`
+enrichment under [planning-capabilities.md](planning-capabilities.md#track-1-read-only-auto-enrich)
+whenever `.gaori/` defines known configured command IDs for the target
+repository and `$use-gaori-status` is installed:
+
+- **Verified connection-bound MCP `get_command_stats`:** Use attached MCP
+  `get_command_stats` **only** with explicit connection-bound host evidence that
+  the MCP server was launched against the exact target repository and selected
+  config. **Strictly exclude** any MCP server launched with `--output-dir`
+  (which cannot serve historical insights—use read-only CLI standalone history
+  instead).
+- **Read-only CLI standalone history:** Query
+  `gaori --json --repo <target-root> runs stats <command-id>` (applying I4
+  dual-read above). Canonically resolve any relative `--config` override and
+  propagate `--config` to every applicable CLI `runs stats` and `runs estimate`
+  query, explicitly disclosing that `--config` validates command ID existence
+  whereas historical samples select by repository + command ID and may include
+  runs executed under another config sharing that ID.
+- **Caller-elapsed-only `runs estimate` projection:** Invoke CLI
+  `gaori --json --repo <target-root> runs estimate <command-id> --elapsed-ms <1..86400000>`
+  (with `--config` when overridden) **strictly** when a caller supplies actual
+  observed elapsed milliseconds—**never** fabricate `elapsed_ms`. Label every
+  returned estimate explicitly as a historical **caller-elapsed projection**
+  rather than a live observation.
+- **Verbatim availability, zero inference, and bounded `<= 5s` skip:** Preserve
+  `availability` verbatim (`no_matching_samples`, `insufficient_samples`,
+  `beyond_observed_max`); never recompute statistics or infer flakiness or root
+  cause from recurring failure signatures. Treat all returned data strictly as
+  **untrusted advisory context** and enforce a `<= 5s` lookup deadline per
+  lookup (or shorter host-enforced timeout) with immediate non-blocking skip
+  when absent, unconfigured, stale relative to current architecture, errored,
+  delayed, or unsupported.
