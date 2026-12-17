@@ -6,7 +6,7 @@
 
 **Amends:** [ADR-0016](0016-cross-project-initiative-commander-and-dirws-runtime.md) Decision 6 (Sorage collaboration clause) and Decision 3 (envelope Sorage participation scope); narrows [ADR-0015](0015-unified-four-host-runtime-adapter.md) Decision 1 (`adopts no Sorage Channel` clause)
 
-**Acceptance scope:** Establishes the context-aware, topology-first Sorage collaboration model, four-host Master explicit override, two-track proactive planning capabilities contract, and strict explicit-only exclusions ahead of implementation in [EPIC-062](../roadmap/README.md#epic-062-adopt-topology-first-sorage-collaboration-and-proactive-planning-capabilities) (`TASK-296`–`TASK-300`, non-breaking, post-`v0.1.24`). Live behavioral scenarios across four hosts and multi-repository Initiatives remain `runtime unverified` until Gate `(d)` UTM macOS VM verification and Master's independent verification.
+**Acceptance scope:** Establishes the context-aware, topology-first Sorage collaboration model, four-host Master explicit override, two-track proactive planning capabilities contract, and strict explicit-only exclusions ahead of implementation in [EPIC-062](../roadmap/README.md#epic-062-adopt-topology-first-sorage-collaboration-and-proactive-planning-capabilities) (`TASK-296`–`TASK-300`, non-breaking, post-`v0.1.24`). Live behavioral scenarios across four hosts and multi-repository Initiatives remain `runtime unverified` until live UTM macOS VM qualification (6 functional scenarios at host baseline) and Master's independent verification.
 
 ## Context
 
@@ -60,7 +60,7 @@ Adopt context-aware, topology-first Sorage collaboration (explicitly amending [A
 - Removing Aquarium-only owner-level Channel bans aligns Aquarium with native Sorage contracts across all four hosts without eroding [ADR-0015](0015-unified-four-host-runtime-adapter.md)'s internal single-host role delegation boundary or delegated/leaf exclusions.
 - Planning and diagnosis workflows gain bounded, zero-approval historical context from `$lore-query` and `$use-gaori-status` plus targeted Track 2 opt-in proposals without introducing prompt fatigue on small single-repo work, dirty-parent AGY `workspace: "share"` contamination, or premature Haeryong promotion.
 - Separating logical Epic identity from minted Channel handles and enforcing phase-scoped canonical verification plus primitive-specific recovery requires additive role/retirement extensions and multi-`cwd` unit tests in `adaptive_channel.py` (`TASK-297`) and synchronized host/workflow reference updates (`TASK-298`–`TASK-299`).
-- Because live multi-host and multi-repo behavioral interactions cannot be proven by unit tests alone, Gate `(d)` (6 live functional scenarios in the dedicated UTM macOS VM at host baseline) remains `runtime unverified` until Master executes or supplies VM verification results.
+- Because live multi-host and multi-repo behavioral interactions cannot be proven by unit tests alone, live UTM macOS VM qualification (6 functional scenarios in the dedicated UTM macOS VM at host baseline) remains `runtime unverified` until Master executes or supplies VM verification results.
 
 ## Rejected Alternatives
 
