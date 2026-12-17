@@ -2304,3 +2304,1078 @@ def test_t232_nested_channel_envelope_refuses_malformed_binding(
         "identity-mismatch",
         None,
     )
+
+
+INITIATIVE_DIRWS = "/tmp/home/.aquarium/initiative_podways/INIT-001"
+INITIATIVE_INVOCATION = {
+    "id": "init-001-invocation",
+    "contract": "channel",
+    "history": "never-created",
+    "disposition": "active",
+}
+COMMANDER_ADMISSION = {
+    **ADMISSION,
+    "installation": "shared-sorage-home",
+    "actor": "commander",
+    "cwd": INITIATIVE_DIRWS,
+}
+COMMANDER_ENSURE = {
+    "route": "herdr",
+    "due": True,
+    "main": "Commander",
+    "continuity": "current",
+}
+
+
+def _initiative_claim(
+    role,
+    *,
+    public_handle,
+    runtime_session,
+    location,
+    occupant,
+    repository="/repos/repo-a",
+    epic="EPIC-101",
+    adapter="herdr-tui",
+):
+    claim = role_claim()
+    work_scope = {
+        **claim["brief"]["work_scope"],
+        "repository": repository,
+        "epic": epic,
+        "task": None,
+    }
+    claim["brief"] = {
+        **claim["brief"],
+        "display_role": role,
+        "work_scope": work_scope,
+    }
+    actor = herdr_actor(
+        adapter,
+        handle=public_handle,
+        runtime=runtime_session,
+        location=location,
+        occupant=occupant,
+    )
+    for key in ("expected", "observation"):
+        del claim[key]["herdr_session"], claim[key]["pane"]
+        claim[key].update(actor, display_role=role, work_scope=deepcopy(work_scope))
+    claim["result"] = correlate_role_instance(
+        claim["brief"],
+        claim["expected"],
+        claim["observation"],
+        original_operation=claim["original_operation"],
+    )
+    return claim
+
+
+def _open_initiative_channel():
+    state = {"invocation": INITIATIVE_INVOCATION, "channel": None, "pending": None}
+    create = plan(
+        "ensure",
+        state=state,
+        admission=COMMANDER_ADMISSION,
+        ref="init-create",
+        **COMMANDER_ENSURE,
+    )
+    settled = observe(
+        create,
+        response(
+            create["operation"],
+            {
+                "channel": native_channel(create, channel_id=CHANNEL_ID),
+                "existing": False,
+            },
+        ),
+    )
+    return create, settled
+
+
+def _bind_initiative_participant(state, claim, handle, *, ref):
+    intent = plan(
+        "bind",
+        state=state,
+        admission=COMMANDER_ADMISSION,
+        ref=ref,
+        **bind_request(claim, handle=handle),
+    )
+    role = intent["operation"]["arguments"]["role"]
+    settled = observe(
+        intent,
+        response(intent["operation"], {"participant": participant(handle, role)}),
+    )
+    return intent, settled
+
+
+def _participant_payload(
+    state,
+    *,
+    handle,
+    instance,
+    actor,
+    cwd,
+    request,
+    transport="mcp",
+    pending=None,
+):
+    return {
+        "invocation": state["invocation"],
+        "channel": state["channel"],
+        "participant": {
+            "handle": handle,
+            "instance": instance,
+            "installation": COMMANDER_ADMISSION["installation"],
+            "actor": actor,
+            "cwd": cwd,
+            "evidence": f"observed {handle} workspace",
+        },
+        "pending": pending,
+        "admission": {
+            **COMMANDER_ADMISSION,
+            "actor": actor,
+            "cwd": cwd,
+            "mcp": {
+                **COMMANDER_ADMISSION["mcp"],
+                "status": "available" if transport == "mcp" else "unavailable",
+            },
+        },
+        "request": request,
+    }
+
+
+def _initiative_reservation(instance, *, display_role, repository, epic):
+    reservation = reserve(**reservation_case())["reservation"]
+    reservation["instance"] = deepcopy(instance)
+    reservation["assignment"]["work"].update(
+        display_role=display_role,
+        repository=repository,
+        epic=epic,
+    )
+    return reservation
+
+
+def test_initiative_commander_binds_cross_repo_epic_coordinators_and_evaluator(
+    channel_io_guard,
+):
+    create, state = _open_initiative_channel()
+    assert create["operation"]["tool"] == "channel_create"
+    assert create["operation"]["cwd"] == INITIATIVE_DIRWS
+    assert create["operation"]["arguments"]["main"] == "Commander"
+    assert state["channel"]["participants"] == {
+        "Commander": {"role": "main", "runtime": None, "status": "active"}
+    }
+
+    commander_claim = _initiative_claim(
+        "Commander",
+        public_handle="commander-pub",
+        runtime_session="commander-rt",
+        location="pane-cmd",
+        occupant="occ-cmd",
+        repository=INITIATIVE_DIRWS,
+        epic="INIT-001",
+    )
+    rejected_main = plan(
+        "bind",
+        state=state,
+        admission=COMMANDER_ADMISSION,
+        ref="bind-commander",
+        **bind_request(commander_claim, handle="Commander-2"),
+    )
+    assert (
+        rejected_main["status"],
+        rejected_main["reason"],
+        rejected_main["operation"],
+    ) == ("held", "participant-conflict", None)
+
+    claim_a = _initiative_claim(
+        "Epic Coordinator",
+        public_handle="epic-co-a",
+        runtime_session="rt-a",
+        location="pane-a",
+        occupant="occ-a",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+    claim_b = _initiative_claim(
+        "Epic Coordinator",
+        public_handle="epic-co-b",
+        runtime_session="rt-b",
+        location="pane-b",
+        occupant="occ-b",
+        repository="/repos/repo-b",
+        epic="EPIC-202",
+    )
+    claim_eval = _initiative_claim(
+        "Initiative Evaluator",
+        public_handle="init-eval",
+        runtime_session="rt-eval",
+        location="pane-eval",
+        occupant="occ-eval",
+        repository=INITIATIVE_DIRWS,
+        epic="INIT-001",
+    )
+
+    bind_a_payload = {
+        "invocation": state["invocation"],
+        "channel": state["channel"],
+        "pending": state["pending"],
+        "admission": COMMANDER_ADMISSION,
+        "request": {
+            "action": "bind",
+            "ref": "bind-a",
+            **bind_request(claim_a, handle="repo-a:EPIC-101"),
+        },
+    }
+    with channel_io_guard():
+        bind_a_intent = plan_channel(**bind_a_payload)
+    assert run_cli("plan", json.dumps(bind_a_payload)) == (0, bind_a_intent)
+    assert bind_a_intent["operation"]["tool"] == "channel_add"
+    assert bind_a_intent["operation"]["arguments"] == {
+        "channel": CHANNEL_ID,
+        "handle": "repo-a:EPIC-101",
+        "role": "worker",
+        "cwd": INITIATIVE_DIRWS,
+    }
+    state = observe(
+        bind_a_intent,
+        response(
+            bind_a_intent["operation"],
+            {"participant": participant("repo-a:EPIC-101", "worker")},
+        ),
+    )
+
+    bind_b_intent, state = _bind_initiative_participant(
+        state, claim_b, "repo-b:EPIC-202", ref="bind-b"
+    )
+    assert bind_b_intent["operation"]["arguments"]["role"] == "worker"
+
+    bind_eval_intent, state = _bind_initiative_participant(
+        state, claim_eval, "init-eval-1", ref="bind-eval"
+    )
+    assert bind_eval_intent["operation"]["arguments"]["role"] == "judge"
+
+    assert {
+        handle: row["role"] for handle, row in state["channel"]["participants"].items()
+    } == {
+        "Commander": "main",
+        "repo-a:EPIC-101": "worker",
+        "repo-b:EPIC-202": "worker",
+        "init-eval-1": "judge",
+    }
+
+    for handle, claim, role, repo, epic in (
+        ("repo-a:EPIC-101", claim_a, "Epic Coordinator", "/repos/repo-a", "EPIC-101"),
+        ("repo-b:EPIC-202", claim_b, "Epic Coordinator", "/repos/repo-b", "EPIC-202"),
+        (
+            "init-eval-1",
+            claim_eval,
+            "Initiative Evaluator",
+            INITIATIVE_DIRWS,
+            "INIT-001",
+        ),
+    ):
+        reservation = _initiative_reservation(
+            claim["observation"], display_role=role, repository=repo, epic=epic
+        )
+        assert correlate_sender(
+            channel=state["channel"],
+            reservation=reservation,
+            receipt={"channel_id": CHANNEL_ID, "from": handle, "seq": 1},
+        ) == {"status": "matched", "reason": "same-participant"}
+
+    wrong_role_res = _initiative_reservation(
+        claim_a["observation"],
+        display_role="Initiative Evaluator",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+    assert correlate_sender(
+        channel=state["channel"],
+        reservation=wrong_role_res,
+        receipt={"channel_id": CHANNEL_ID, "from": "repo-a:EPIC-101", "seq": 1},
+    ) == {"status": "stale", "reason": "participant-role-mismatch"}
+
+    commander_role_res = _initiative_reservation(
+        claim_a["observation"],
+        display_role="Commander",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+    assert correlate_sender(
+        channel=state["channel"],
+        reservation=commander_role_res,
+        receipt={"channel_id": CHANNEL_ID, "from": "repo-a:EPIC-101", "seq": 1},
+    ) == {"status": "stale", "reason": "participant-role-mismatch"}
+
+
+@pytest.mark.parametrize("transport", ["mcp", "cli"])
+def test_cross_repo_channel_posts_enforce_per_participant_cwd_body_file_confinement(
+    transport, channel_io_guard
+):
+    _, state = _open_initiative_channel()
+    claim_a = _initiative_claim(
+        "Epic Coordinator",
+        public_handle="epic-co-a",
+        runtime_session="rt-a",
+        location="pane-a",
+        occupant="occ-a",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+    claim_b = _initiative_claim(
+        "Epic Coordinator",
+        public_handle="epic-co-b",
+        runtime_session="rt-b",
+        location="pane-b",
+        occupant="occ-b",
+        repository="/repos/repo-b",
+        epic="EPIC-202",
+    )
+    _, state = _bind_initiative_participant(
+        state, claim_a, "repo-a:EPIC-101", ref="bind-a"
+    )
+    _, state = _bind_initiative_participant(
+        state, claim_b, "repo-b:EPIC-202", ref="bind-b"
+    )
+
+    repo_a_report = _participant_payload(
+        state,
+        handle="repo-a:EPIC-101",
+        instance=claim_a["observation"],
+        actor="epic-co-a-actor",
+        cwd="/repos/repo-a",
+        transport=transport,
+        request={
+            "action": "post",
+            "ref": "post-report-a",
+            "from": "repo-a:EPIC-101",
+            "kind": "report",
+            "bodyFile": "reports/epic-101.md",
+            "source": {
+                "path": "reports/epic-101.md",
+                "cwd": "/repos/repo-a",
+                "resolved_cwd": "/repos/repo-a",
+                "resolved_path": "/repos/repo-a/reports/epic-101.md",
+                "body": "repo-a report\n",
+                "evidence": "repo-a file readback",
+            },
+            "original_operation": "stage-1-repo-a",
+        },
+    )
+    with channel_io_guard():
+        planned_report = plan_participant_post(**repo_a_report)
+    assert planned_report["status"] == "intent"
+    assert planned_report["operation"]["cwd"] == "/repos/repo-a"
+    assert planned_report["operation"]["arguments"]["kind"] == "report"
+    assert planned_report["operation"]["arguments"]["bodyFile"] == "reports/epic-101.md"
+
+    repo_b_question = _participant_payload(
+        state,
+        handle="repo-b:EPIC-202",
+        instance=claim_b["observation"],
+        actor="epic-co-b-actor",
+        cwd="/repos/repo-b",
+        transport=transport,
+        request={
+            "action": "post",
+            "ref": "post-question-b",
+            "from": "repo-b:EPIC-202",
+            "kind": "question",
+            "bodyFile": "notes/question.md",
+            "source": {
+                "path": "notes/question.md",
+                "cwd": "/repos/repo-b",
+                "resolved_cwd": "/repos/repo-b",
+                "resolved_path": "/repos/repo-b/notes/question.md",
+                "body": "repo-b question?\n",
+                "evidence": "repo-b file readback",
+            },
+            "original_operation": "stage-1-repo-b",
+        },
+    )
+    planned_question = plan_participant_post(**repo_b_question)
+    assert planned_question["status"] == "intent"
+    assert planned_question["operation"]["cwd"] == "/repos/repo-b"
+    assert planned_question["operation"]["arguments"]["kind"] == "question"
+
+    repo_a_relay = _participant_payload(
+        state,
+        handle="repo-a:EPIC-101",
+        instance=claim_a["observation"],
+        actor="epic-co-a-actor",
+        cwd="/repos/repo-a",
+        transport=transport,
+        request={
+            "action": "post",
+            "ref": "post-relay-a-to-b",
+            "from": "repo-a:EPIC-101",
+            "kind": "relay_request",
+            "to": "repo-b:EPIC-202",
+            "bodyFile": "relays/schema-update.md",
+            "source": {
+                "path": "relays/schema-update.md",
+                "cwd": "/repos/repo-a",
+                "resolved_cwd": "/repos/repo-a",
+                "resolved_path": "/repos/repo-a/relays/schema-update.md",
+                "body": "relay payload for repo-b\n",
+                "evidence": "repo-a relay readback",
+            },
+            "original_operation": "stage-1-relay",
+        },
+    )
+    planned_relay = plan_participant_post(**repo_a_relay)
+    assert planned_relay["status"] == "intent"
+    assert planned_relay["operation"]["arguments"]["kind"] == "relay_request"
+    assert planned_relay["operation"]["arguments"]["to"] == "repo-b:EPIC-202"
+
+    for body_file, resolved_path in (
+        ("../repo-b/secret.md", "/repos/repo-b/secret.md"),
+        ("/repos/repo-b/secret.md", "/repos/repo-b/secret.md"),
+        (f"{INITIATIVE_DIRWS}/plan.md", f"{INITIATIVE_DIRWS}/plan.md"),
+    ):
+        escape = deepcopy(repo_a_report)
+        escape["request"]["bodyFile"] = body_file
+        escape["request"]["source"]["path"] = body_file
+        escape["request"]["source"]["resolved_path"] = resolved_path
+        blocked = plan_participant_post(**escape)
+        assert (blocked["status"], blocked["reason"], blocked["operation"]) == (
+            "blocked",
+            "source-outside-workspace",
+            None,
+        )
+
+    escape_b = deepcopy(repo_b_question)
+    escape_b["request"]["bodyFile"] = "../repo-a/secret.md"
+    escape_b["request"]["source"]["path"] = "../repo-a/secret.md"
+    escape_b["request"]["source"]["resolved_path"] = "/repos/repo-a/secret.md"
+    assert plan_participant_post(**escape_b)["reason"] == "source-outside-workspace"
+
+    unnormalized = deepcopy(repo_a_report)
+    unnormalized["request"]["source"]["resolved_path"] = "/repos/repo-a/../repo-b/x.md"
+    with pytest.raises(ValueError, match="resolved path"):
+        plan_participant_post(**unnormalized)
+
+    if transport == "mcp":
+        native_rejected = post_observation(
+            repo_a_report,
+            planned_report,
+            native_refusal(planned_report["operation"], "SOURCE_OUTSIDE_WORKSPACE"),
+        )
+        assert (
+            native_rejected["status"],
+            native_rejected["reason"],
+            native_rejected["pending"],
+        ) == ("blocked", "source-outside-workspace", None)
+        assert native_rejected["channel"] == state["channel"]
+
+
+def test_level1_initiative_and_level2_squad_channels_fail_closed_on_cross_correlation(
+    channel_io_guard,
+):
+    _, l1_state = _open_initiative_channel()
+    l1_claim = _initiative_claim(
+        "Epic Coordinator",
+        public_handle="epic-co-a",
+        runtime_session="rt-l1-a",
+        location="pane-l1-a",
+        occupant="occ-l1-a",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+    _, l1_state = _bind_initiative_participant(
+        l1_state, l1_claim, "repo-a:EPIC-101", ref="l1-bind-a"
+    )
+    l1_reservation = _initiative_reservation(
+        l1_claim["observation"],
+        display_role="Epic Coordinator",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+
+    l2_invocation = {
+        "id": "repo-a-epic-101-squad-invocation",
+        "contract": "channel",
+        "history": "never-created",
+        "disposition": "active",
+    }
+    l2_admission = {
+        **COMMANDER_ADMISSION,
+        "actor": "epic-co-a-actor",
+        "cwd": "/repos/repo-a",
+    }
+    l2_create = plan(
+        "ensure",
+        state={"invocation": l2_invocation, "channel": None, "pending": None},
+        admission=l2_admission,
+        ref="l2-create",
+        route="herdr",
+        due=True,
+        main="Epic-CO-A",
+        continuity="current",
+    )
+    l2_state = observe(
+        l2_create,
+        response(
+            l2_create["operation"],
+            {
+                "channel": native_channel(l2_create, channel_id=OTHER_ID),
+                "existing": False,
+            },
+        ),
+    )
+    l2_claim = _initiative_claim(
+        "Task Operator",
+        public_handle="task-op-1",
+        runtime_session="rt-l2-to1",
+        location="pane-l2-to1",
+        occupant="occ-l2-to1",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+    l2_bind = plan(
+        "bind",
+        state=l2_state,
+        admission=l2_admission,
+        ref="l2-bind-to1",
+        **bind_request(l2_claim, handle="to-task-1"),
+    )
+    l2_state = observe(
+        l2_bind,
+        response(
+            l2_bind["operation"], {"participant": participant("to-task-1", "worker")}
+        ),
+    )
+    l2_reservation = _initiative_reservation(
+        l2_claim["observation"],
+        display_role="Task Operator",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+
+    assert l1_state["channel"]["id"] != l2_state["channel"]["id"]
+    assert l1_state["channel"]["name"] != l2_state["channel"]["name"]
+    assert l1_state["channel"]["invocation_id"] != l2_state["channel"]["invocation_id"]
+
+    assert correlate_sender(
+        channel=l1_state["channel"],
+        reservation=l1_reservation,
+        receipt={"channel_id": OTHER_ID, "from": "repo-a:EPIC-101", "seq": 1},
+    ) == {"status": "stale", "reason": "channel-mismatch"}
+    assert correlate_sender(
+        channel=l2_state["channel"],
+        reservation=l2_reservation,
+        receipt={"channel_id": CHANNEL_ID, "from": "to-task-1", "seq": 1},
+    ) == {"status": "stale", "reason": "channel-mismatch"}
+
+    l1_row = upstream_message("l1 report\n", **{"from": "repo-a:EPIC-101"})
+    l2_row = upstream_message("l2 report\n", **{"from": "to-task-1"})
+    l1_read = plan(
+        "messages", state=l1_state, admission=COMMANDER_ADMISSION, ref="l1-read"
+    )
+    l2_read = plan("messages", state=l2_state, admission=l2_admission, ref="l2-read")
+    l1_obs = response(l1_read["operation"], {"items": [l1_row]})
+    l2_obs = response(l2_read["operation"], {"items": [l2_row]})
+
+    l1_assign_ev = {
+        **upstream_pin(l1_state["channel"], l1_row),
+        "assignment": l1_reservation["assignment"],
+        "operation_ref": l1_reservation["request"]["reference"],
+        "evidence": "l1 assignment",
+    }
+    l2_assign_ev = {
+        **upstream_pin(l2_state["channel"], l2_row),
+        "assignment": l2_reservation["assignment"],
+        "operation_ref": l2_reservation["request"]["reference"],
+        "evidence": "l2 assignment",
+    }
+
+    with channel_io_guard():
+        assert (
+            inspect_upstream(
+                channel=l1_state["channel"],
+                reservation=l1_reservation,
+                messages_observation=l1_obs,
+                seq=17,
+                body_readback=upstream_readback(l1_state["channel"], l1_row),
+                assignment_evidence=l1_assign_ev,
+            )["status"]
+            == "matched"
+        )
+        assert (
+            inspect_upstream(
+                channel=l2_state["channel"],
+                reservation=l2_reservation,
+                messages_observation=l2_obs,
+                seq=17,
+                body_readback=upstream_readback(l2_state["channel"], l2_row),
+                assignment_evidence=l2_assign_ev,
+            )["status"]
+            == "matched"
+        )
+
+        l2_against_l1 = inspect_upstream(
+            channel=l1_state["channel"],
+            reservation=l1_reservation,
+            messages_observation=l2_obs,
+            seq=17,
+            body_readback=upstream_readback(l1_state["channel"], l1_row),
+            assignment_evidence=l1_assign_ev,
+        )
+        assert (l2_against_l1["status"], l2_against_l1["reason"]) == (
+            "stale",
+            "channel-mismatch",
+        )
+
+        l1_against_l2 = inspect_upstream(
+            channel=l2_state["channel"],
+            reservation=l2_reservation,
+            messages_observation=l1_obs,
+            seq=17,
+            body_readback=upstream_readback(l2_state["channel"], l2_row),
+            assignment_evidence=l2_assign_ev,
+        )
+        assert (l1_against_l2["status"], l1_against_l2["reason"]) == (
+            "stale",
+            "channel-mismatch",
+        )
+
+        same_uuid_wrong_invocation = deepcopy(l1_obs)
+        same_uuid_wrong_invocation["operation"]["invocation_id"] = l2_invocation["id"]
+        mismatch_inv = inspect_upstream(
+            channel=l1_state["channel"],
+            reservation=l1_reservation,
+            messages_observation=same_uuid_wrong_invocation,
+            seq=17,
+            body_readback=upstream_readback(l1_state["channel"], l1_row),
+            assignment_evidence=l1_assign_ev,
+        )
+        assert (mismatch_inv["status"], mismatch_inv["reason"]) == (
+            "held",
+            "message-readback-unverified",
+        )
+
+    cross_scope = plan(
+        "messages",
+        state={
+            "invocation": l1_state["invocation"],
+            "channel": l2_state["channel"],
+            "pending": None,
+        },
+        admission=COMMANDER_ADMISSION,
+        ref="cross-scope",
+    )
+    assert (cross_scope["status"], cross_scope["reason"]) == (
+        "blocked",
+        "identity-mismatch",
+    )
+
+
+def test_commander_ack_before_worker_post_recovery_and_duplicate_ack_idempotency(
+    channel_io_guard,
+):
+    _, state = _open_initiative_channel()
+    claim_a = _initiative_claim(
+        "Epic Coordinator",
+        public_handle="epic-co-a",
+        runtime_session="rt-a",
+        location="pane-a",
+        occupant="occ-a",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+    _, state = _bind_initiative_participant(
+        state, claim_a, "repo-a:EPIC-101", ref="bind-a"
+    )
+    reservation = _initiative_reservation(
+        claim_a["observation"],
+        display_role="Epic Coordinator",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+
+    worker_inputs = _participant_payload(
+        state,
+        handle="repo-a:EPIC-101",
+        instance=claim_a["observation"],
+        actor="epic-co-a-actor",
+        cwd="/repos/repo-a",
+        request={
+            "action": "post",
+            "ref": "worker-post-1",
+            "from": "repo-a:EPIC-101",
+            "kind": "report",
+            "body": "epic-101 completed\n",
+            "original_operation": reservation["request"]["reference"],
+        },
+    )
+    post_intent = plan_participant_post(**worker_inputs)
+    post_op = post_intent["operation"]
+    unknown_post = post_observation(
+        worker_inputs, post_intent, response(post_op, outcome="unknown", envelope=None)
+    )
+    assert unknown_post["status"] == "recover-original"
+    assert unknown_post["pending"] == {
+        "kind": "sorage-participant-post",
+        "operation": post_op,
+    }
+
+    blind_resend = plan_participant_post(
+        **{**worker_inputs, "pending": unknown_post["pending"]}
+    )
+    assert (blind_resend["status"], blind_resend["operation"]) == (
+        "recover-original",
+        None,
+    )
+
+    unhandled_row = upstream_message(
+        "epic-101 completed\n", **{"from": "repo-a:EPIC-101"}
+    )
+    cmd_read = plan(
+        "messages", state=state, admission=COMMANDER_ADMISSION, ref="cmd-read-1"
+    )
+    cmd_page = response(cmd_read["operation"], {"items": [unhandled_row]})
+    pin = upstream_pin(state["channel"], unhandled_row)
+    ack_payload = {
+        "decision": upstream_decision(
+            reservation, state["channel"], unhandled_row, "final-result"
+        ),
+        "messages_observation": cmd_page,
+        "body_readback": upstream_readback(state["channel"], unhandled_row),
+        "assignment_evidence": {
+            **pin,
+            "assignment": reservation["assignment"],
+            "operation_ref": reservation["request"]["reference"],
+            "evidence": "observed original assignment",
+        },
+        "intake_evidence": {
+            **pin,
+            "status": "intaken",
+            "operation_ref": reservation["request"]["reference"],
+            "evidence": "verified final intake",
+        },
+    }
+    first_ack = plan(
+        "ack",
+        state=state,
+        admission=COMMANDER_ADMISSION,
+        ref="cmd-ack-1",
+        items=[ack_payload],
+        note="commander-first-ack",
+    )
+    first_ack_done = observe(
+        first_ack,
+        response(
+            first_ack["operation"],
+            {"handled": [17], "alreadyHandled": [], "note": "commander-first-ack"},
+        ),
+    )
+    assert (first_ack_done["status"], first_ack_done["pending"]) == (
+        "acknowledged",
+        None,
+    )
+
+    for bad_readback in (
+        {
+            "action": "readback",
+            "ref": "bad-sender-filter",
+            "from": "repo-a:EPIC-101",
+            "recovery": {"original_ref": post_op["ref"]},
+        },
+        {
+            "action": "readback",
+            "ref": "bad-all-false",
+            "all": False,
+            "recovery": {"original_ref": post_op["ref"]},
+        },
+    ):
+        rejected = plan_participant_post(
+            **{
+                **worker_inputs,
+                "pending": unknown_post["pending"],
+                "request": bad_readback,
+            }
+        )
+        assert (rejected["status"], rejected["reason"], rejected["operation"]) == (
+            "recover-original",
+            "readback-request-mismatch",
+            None,
+        )
+
+    worker_readback = plan_participant_post(
+        **{
+            **worker_inputs,
+            "pending": unknown_post["pending"],
+            "request": {
+                "action": "readback",
+                "ref": "worker-readback-all",
+                "recovery": {"original_ref": post_op["ref"]},
+            },
+        }
+    )
+    assert worker_readback["status"] == "intent"
+    assert worker_readback["operation"]["arguments"] == {
+        "channel": CHANNEL_ID,
+        "all": True,
+        "cwd": "/repos/repo-a",
+    }
+    assert "from" not in worker_readback["operation"]["arguments"]
+
+    acked_row = {
+        **unhandled_row,
+        "handled": True,
+        "handleNote": "commander-first-ack",
+    }
+    readback_obs = response(
+        post_op,
+        basis="same-channel-readback",
+        outcome="unknown",
+        envelope=None,
+        readback={
+            "original_ref": post_op["ref"],
+            "pages": [response(worker_readback["operation"], {"items": [acked_row]})],
+        },
+        body_readback=upstream_readback(state["channel"], acked_row),
+        post_provenance={
+            **{
+                key: post_op[key]
+                for key in ("invocation_id", "installation", "actor", "cwd")
+            },
+            "original_ref": post_op["ref"],
+            "channel_id": CHANNEL_ID,
+            "from": "repo-a:EPIC-101",
+            "seq": 17,
+            "evidence": "recovered post already ACKed by Commander",
+        },
+    )
+    with channel_io_guard():
+        recovered_post = post_observation(worker_inputs, post_intent, readback_obs)
+    assert (
+        recovered_post["status"],
+        recovered_post["reason"],
+        recovered_post["pending"],
+    ) == ("posted", "post-observed", None)
+    assert recovered_post["receipt"] == {
+        "channel_id": CHANNEL_ID,
+        "from": "repo-a:EPIC-101",
+        "seq": 17,
+    }
+
+    duplicate_ack = plan(
+        "ack",
+        state=first_ack_done,
+        admission=COMMANDER_ADMISSION,
+        ref="cmd-ack-2",
+        items=[ack_payload],
+        note="duplicate-retry-note",
+    )
+    dup_data = {
+        "handled": [],
+        "alreadyHandled": [17],
+        "note": "duplicate-retry-note",
+    }
+    assert (
+        observe(duplicate_ack, response(duplicate_ack["operation"], dup_data))["status"]
+        == "recover-original"
+    )
+    first_proof = [
+        {
+            "decision": ack_payload["decision"],
+            "evidence": "first commander ack",
+            "note": "commander-first-ack",
+        }
+    ]
+    dup_done = observe(
+        duplicate_ack,
+        response(duplicate_ack["operation"], dup_data, first_handling=first_proof),
+    )
+    assert (dup_done["status"], dup_done["reason"], dup_done["pending"]) == (
+        "acknowledged",
+        "ack-observed",
+        None,
+    )
+
+    unknown_dup = observe(
+        duplicate_ack,
+        response(duplicate_ack["operation"], outcome="unknown", envelope=None),
+    )
+    cmd_ack_read = plan(
+        "messages",
+        state=unknown_dup,
+        admission=COMMANDER_ADMISSION,
+        ref="cmd-ack-readback",
+        recovery={"original_ref": duplicate_ack["operation"]["ref"]},
+    )
+    assert cmd_ack_read["operation"]["arguments"] == {
+        "channel": CHANNEL_ID,
+        "all": True,
+        "cwd": INITIATIVE_DIRWS,
+    }
+    preserved_note_readback = response(
+        duplicate_ack["operation"],
+        basis="same-channel-readback",
+        outcome="unknown",
+        envelope=None,
+        first_handling=first_proof,
+        readback={
+            "original_ref": duplicate_ack["operation"]["ref"],
+            "pages": [response(cmd_ack_read["operation"], {"items": [acked_row]})],
+        },
+    )
+    assert (
+        observe(unknown_dup, preserved_note_readback)["status"],
+        observe(unknown_dup, preserved_note_readback)["pending"],
+    ) == ("acknowledged", None)
+
+    mutated_note_readback = deepcopy(preserved_note_readback)
+    mutated_note_readback["readback"]["pages"][0]["envelope"]["data"]["items"][0][
+        "handleNote"
+    ] = "duplicate-retry-note"
+    assert (
+        observe(unknown_dup, mutated_note_readback)["pending"] == unknown_dup["pending"]
+    )
+
+
+def test_stage_participant_retired_settlement_and_fresh_handle_reentry_bounds():
+    _, state = _open_initiative_channel()
+    stage1_claim = _initiative_claim(
+        "Epic Coordinator",
+        public_handle="epic-co-a-s1",
+        runtime_session="rt-a-s1",
+        location="pane-a-s1",
+        occupant="occ-a-s1",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+    _, state = _bind_initiative_participant(
+        state, stage1_claim, "repo-a:EPIC-101", ref="bind-s1"
+    )
+
+    settlement = {
+        "invocation_id": INITIATIVE_INVOCATION["id"],
+        "channel_id": CHANNEL_ID,
+        "handle": "repo-a:EPIC-101",
+        "runtime": state["channel"]["participants"]["repo-a:EPIC-101"]["runtime"],
+        "evidence": ["stage-1 epic settled"],
+        "intake_settled": True,
+        "execution_settled": True,
+        "descendants_settled": True,
+        "outputs_settled": True,
+        "communication_settled": True,
+    }
+    incomplete = {
+        "handle": "repo-a:EPIC-101",
+        "cause": "stage-participant-retired",
+        "settlement": {**settlement, "communication_settled": False},
+    }
+    assert (
+        plan("retire", state=state, admission=COMMANDER_ADMISSION, **incomplete)[
+            "reason"
+        ]
+        == "settlement-unverified"
+    )
+
+    retire_intent = plan(
+        "retire",
+        state=state,
+        admission=COMMANDER_ADMISSION,
+        ref="retire-s1",
+        handle="repo-a:EPIC-101",
+        cause="stage-participant-retired",
+        settlement=settlement,
+    )
+    assert retire_intent["status"] == "intent"
+    assert retire_intent["operation"]["tool"] == "channel_remove"
+    assert retire_intent["operation"]["arguments"] == {
+        "channel": CHANNEL_ID,
+        "handle": "repo-a:EPIC-101",
+        "cwd": INITIATIVE_DIRWS,
+    }
+    retired = observe(
+        retire_intent,
+        response(
+            retire_intent["operation"],
+            {"participant": participant("repo-a:EPIC-101", "worker", removed=True)},
+        ),
+    )
+    assert (retired["status"], retired["reason"], retired["pending"]) == (
+        "ready",
+        "participant-removed",
+        None,
+    )
+    assert retired["channel"]["participants"]["repo-a:EPIC-101"]["status"] == "removed"
+
+    stage3_claim = _initiative_claim(
+        "Epic Coordinator",
+        public_handle="epic-co-a-s3",
+        runtime_session="rt-a-s3",
+        location="pane-a-s3",
+        occupant="occ-a-s3",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+    reused_handle = plan(
+        "bind",
+        state=retired,
+        admission=COMMANDER_ADMISSION,
+        ref="rebind-old-handle",
+        **bind_request(stage3_claim, handle="repo-a:EPIC-101"),
+    )
+    assert (
+        reused_handle["status"],
+        reused_handle["reason"],
+        reused_handle["operation"],
+    ) == ("held", "participant-conflict", None)
+
+    for too_long in ("repo-a:EPIC-101#" + "2" * 49, "🐬" * 65):
+        with pytest.raises(ValueError, match="Sorage participant handle"):
+            plan(
+                "bind",
+                state=retired,
+                admission=COMMANDER_ADMISSION,
+                ref="rebind-too-long",
+                **bind_request(stage3_claim, handle=too_long),
+            )
+
+    for at_bound in ("repo-a:EPIC-101#" + "2" * 48, "🐬" * 64):
+        assert len(at_bound) == 64
+        assert len(at_bound.encode("utf-8")) <= 256
+        bounded_intent = plan(
+            "bind",
+            state=retired,
+            admission=COMMANDER_ADMISSION,
+            ref="rebind-at-bound",
+            **bind_request(stage3_claim, handle=at_bound),
+        )
+        assert bounded_intent["status"] == "intent"
+        assert bounded_intent["operation"]["arguments"]["handle"] == at_bound
+
+    reentry_intent, reentry_state = _bind_initiative_participant(
+        retired, stage3_claim, "repo-a:EPIC-101#2", ref="rebind-s3"
+    )
+    assert reentry_intent["operation"]["tool"] == "channel_add"
+    assert reentry_intent["operation"]["arguments"]["handle"] == "repo-a:EPIC-101#2"
+    assert reentry_intent["operation"]["arguments"]["role"] == "worker"
+    assert (
+        reentry_state["channel"]["participants"]["repo-a:EPIC-101"]["status"]
+        == "removed"
+    )
+    assert (
+        reentry_state["channel"]["participants"]["repo-a:EPIC-101#2"]["status"]
+        == "active"
+    )
+    stage3_reservation = _initiative_reservation(
+        stage3_claim["observation"],
+        display_role="Epic Coordinator",
+        repository="/repos/repo-a",
+        epic="EPIC-101",
+    )
+    assert correlate_sender(
+        channel=reentry_state["channel"],
+        reservation=stage3_reservation,
+        receipt={"channel_id": CHANNEL_ID, "from": "repo-a:EPIC-101", "seq": 1},
+    ) == {"status": "stale", "reason": "sender-unavailable"}
+    assert correlate_sender(
+        channel=reentry_state["channel"],
+        reservation=stage3_reservation,
+        receipt={"channel_id": CHANNEL_ID, "from": "repo-a:EPIC-101#2", "seq": 2},
+    ) == {"status": "matched", "reason": "same-participant"}

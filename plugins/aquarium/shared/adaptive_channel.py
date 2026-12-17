@@ -13,12 +13,15 @@ from uuid import UUID
 MAX_SAFE_INTEGER = (1 << 53) - 1
 ROLES = {
     "Coordinator": "main",
+    "Commander": "main",
     "Epic Evaluator": "judge",
     "Task Evaluator": "judge",
     "Release Evaluator": "judge",
+    "Initiative Evaluator": "judge",
     "Task Operator": "worker",
     "Release Executor": "worker",
     "Support Operator": "worker",
+    "Epic Coordinator": "worker",
 }
 TUI_ADDRESS = ("herdr_session", "pane", "occupant")
 CORE_ADDRESS = ("endpoint", "terminal", "occupant")
@@ -667,7 +670,11 @@ def _plan_retire(state, admission, request):
     handle = _handle(request.get("handle"))
     _choice(
         request.get("cause"),
-        ("task-team-retired", "failed-participant-replaced"),
+        (
+            "task-team-retired",
+            "failed-participant-replaced",
+            "stage-participant-retired",
+        ),
         "retirement cause",
     )
     participant = channel["participants"].get(handle)
@@ -1581,13 +1588,26 @@ def inspect_upstream(
     except (TypeError, ValueError):
         return {"status": "held", "reason": "message-readback-unverified"}
     uuid = operation["arguments"].get("channel")
+    subject = operation["subject"]
     if (
         operation["tool"] == "channel_messages"
         and _uuid(uuid)
-        and uuid == operation["subject"].get("channel_id")
+        and uuid == subject.get("channel_id")
+        and _known(subject.get("name"))
+        and _valid_handle(subject.get("main"))
+        and operation["installation"] == channel.get("installation")
         and uuid != channel["id"]
     ):
-        rows = _message_page({**channel, "id": uuid}, messages_observation)
+        # Read-only foreign channel view used solely to classify a disjoint Channel UUID observation as ("stale", "channel-mismatch").
+        foreign = {
+            **channel,
+            "invocation_id": operation["invocation_id"],
+            "id": uuid,
+            "name": subject["name"],
+            "main": subject["main"],
+            "actor": operation["actor"],
+        }
+        rows = _message_page(foreign, messages_observation)
         if rows is not None and seq in rows:
             return {"status": "stale", "reason": "channel-mismatch"}
     rows = _message_page(channel, messages_observation)

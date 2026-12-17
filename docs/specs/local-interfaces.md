@@ -1062,8 +1062,8 @@ each call intent. Add the fields for the selected action.
 | --- | --- |
 | `ensure` | `route`, `due`, `main`, `continuity` (`current`, `successor` or `resume`), optional `title` |
 | `show` | Optional create `recovery: {uuid, identity_evidence}`, where the evidence carries `{uuid, invocation_id, operation_ref, reference}` |
-| `bind` | `brief`, `handle`, `runtime`, `evidence` and optional `correlation` |
-| `retire` | `handle`, `cause` (`task-team-retired` or `failed-participant-replaced`), `settlement` |
+| `bind` | `brief`, `handle`, `runtime`, `evidence` and optional `correlation` (maps display roles to Sorage roles: `Coordinator`/`Commander` -> `main`, rejected by `bind`; `Epic Evaluator`/`Task Evaluator`/`Release Evaluator`/`Initiative Evaluator` -> `judge`; `Task Operator`/`Release Executor`/`Support Operator`/`Epic Coordinator` -> `worker`) |
+| `retire` | `handle`, `cause` (`task-team-retired`, `failed-participant-replaced` or `stage-participant-retired`), `settlement` |
 | `messages` | Optional `all`, `after`, `from`, `kind`, `limit`, `wait`, `timeout`, `interval` |
 | `ack` | Nonempty `items` of verified messages with CO decisions, optional `note` |
 | `close` | `settlement` and `roster`, the current original `channel_show` observation |
@@ -1079,7 +1079,9 @@ in `observation.settings.requested`. Reuse requires `correlation` with
 result, evidence}` from the same TASK-203 call. For `correlate-sender`,
 use the actual role `reservation.instance` and the Sorage receipt's
 `{channel_id, from, seq}`. Both UUIDs must be valid. Different valid UUIDs
-return `stale` with `channel-mismatch`. The caller retains the full native
+return `stale` with `channel-mismatch`. `inspect-upstream` also fails closed
+with `stale` and `channel-mismatch` when a disjoint Channel UUID observation on
+the same installation matches `seq`. The caller retains the full native
 message.
 
 Settlement identifies `invocation_id`, `channel_id` and a nonempty
