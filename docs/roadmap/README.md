@@ -42,7 +42,7 @@ Completed and Cancelled Epics (`EPIC-001`–`EPIC-037`, `EPIC-042`–`EPIC-044`,
 | EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | Completed |
 | EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | Completed |
 | EPIC-061 | Optimize Aquarium Test Environment, Adopt mise Preflight, and Accelerate Local Test Suites | Completed |
-| EPIC-062 | Adopt Topology-First Sorage Collaboration and Proactive Planning Capabilities | Planned |
+| EPIC-062 | Adopt Topology-First Sorage Collaboration and Proactive Planning Capabilities | In Progress |
 
 ## EPIC-000: Independent Tasks
 
@@ -193,7 +193,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 ## EPIC-062: Adopt Topology-First Sorage Collaboration and Proactive Planning Capabilities
 
-**Status:** `Planned`
+**Status:** `In Progress`
 
 **Target Release:** Unscheduled (post-`v0.1.24`)
 
@@ -210,7 +210,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
-| TASK-296 | Author `ADR-0017` amending `ADR-0016` Decision 6 and codifying topology-first Sorage and two-track proactive planning capabilities | Author `docs/architecture-decision-records/0017-topology-first-sorage-and-proactive-planning-capabilities.md` (topology-first Sorage with Level-1 Initiative Channel default, logical-Epic vs. fresh-handle re-entry, phase-scoped canonical verification, primitive-specific Channel/Exchange/Handoff recovery, Level-1/Level-2 isolation, four-host Master explicit override, Two-Track Proactive Planning Capabilities, and strict explicit-only exclusions including deferred Haeryong) and register in `docs/architecture-decision-records/README.md`; pass Gate `(c)` (`inspect_docs.py --repository "$(pwd -P)"`, relative path/anchor checks, `git diff --check`). | Planned | EPIC-060 |
+| TASK-296 | Author `ADR-0017` amending `ADR-0016` Decision 6 and codifying topology-first Sorage and two-track proactive planning capabilities | Author `docs/architecture-decision-records/0017-topology-first-sorage-and-proactive-planning-capabilities.md` (topology-first Sorage with Level-1 Initiative Channel default, logical-Epic vs. fresh-handle re-entry, phase-scoped canonical verification, primitive-specific Channel/Exchange/Handoff recovery, Level-1/Level-2 isolation, four-host Master explicit override, Two-Track Proactive Planning Capabilities, and strict explicit-only exclusions including deferred Haeryong) and register in `docs/architecture-decision-records/README.md`; pass Gate `(c)` (`inspect_docs.py --repository "$(pwd -P)"`, relative path/anchor checks, `git diff --check`). | Completed | EPIC-060 |
 | TASK-297 | Extend `adaptive_channel.py` for cross-project mediated Channels and add multi-`cwd` isolation unit tests | Additively extend `ROLES` (`Commander`, `Epic Coordinator`, `Initiative Evaluator`) and `_plan_retire` cause (`stage-participant-retired`) in `plugins/aquarium/shared/adaptive_channel.py`, add cross-repo multi-`cwd`, `relay_request`, per-participant `bodyFile` confinement, Level-1/Level-2 disjointness (`channel-mismatch`), ACK-before-recovery post `all: true` readback + duplicate-ack `alreadyHandled` idempotency, and post-retirement same-Epic fresh-handle re-entry tests in `tests/unit/test_adaptive_channel_unit.py`; pass Gates `(a)` and `(b)`. | Planned | TASK-296 |
 | TASK-298 | Create `planning-capabilities.md` and update core integration & four-host runtime contracts (`sorage-collaboration`, `gaori-integration`, `host-runtime-adapter`, `hosts/{agy,claude,codex,zcode}`, `aquarium-agy-runtime`) | Author `plugins/aquarium/references/planning-capabilities.md` (Track 1 `$lore-query` standard keys / `$use-gaori-status` verified `runs stats` + Track 2 conditional opt-in matrix for Sorage, AGY `swarm`/clean-parent `workspace: "share"`, and mixed-Squad `herdr-zcode` `SO` + explicit-only exclusions keeping Haeryong deferred); update `sorage-collaboration.md`, `gaori-integration.md`, `host-runtime-adapter.md`, `hosts/{agy,claude,codex,zcode}.md`, and `rules/aquarium-agy-runtime.md` (reconciling owner-level Channel rules while leaving `haeryong-integration.md` untouched); pass Gates `(b)` and `(c)`. | Planned | TASK-297 |
 | TASK-299 | Wire proactive planning and topology-first Sorage into `initiative-commander`, workflow references, and 11 concise `SKILL.md` pointers | Update `initiative-commander/{SKILL.md,references/{commander-orchestration.md,initiative-sot.md}}` (keeping `SKILL.md <= 12,000` B soft / `< 24,000` B hard), `plan-handoff.md`, `epic-handler/references/{planning-and-approval.md,packaged-handler-execution.md}`, `epic-squad-{collaboration,native}.md`, `workflow-roles.md`, `herdr-supervision.md`, orchestration references, and concise pointers in `11` existing `SKILL.md` files (explicitly replacing conflicting owner-level `no Channel` clauses while keeping `< 24,000` B hard and `description <= 250` soft / `<= 1,024` hard); pass Gates `(b)` and `(c)`. | Planned | TASK-298 |
