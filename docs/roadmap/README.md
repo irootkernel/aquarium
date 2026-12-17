@@ -42,7 +42,7 @@ Completed and Cancelled Epics (`EPIC-001`–`EPIC-037`, `EPIC-042`–`EPIC-044`,
 | EPIC-059 | Implement Auto-Dossier Creation, Independent Review, and Commit Podway v3 Workflow | Completed |
 | EPIC-060 | Add initiative-commander Skill and Cross-Project Initiative Governance | Completed |
 | EPIC-061 | Optimize Aquarium Test Environment, Adopt mise Preflight, and Accelerate Local Test Suites | Completed |
-| EPIC-062 | Adopt Topology-First Sorage Collaboration and Proactive Planning Capabilities | In Progress |
+| EPIC-062 | Adopt Topology-First Sorage Collaboration and Proactive Planning Capabilities | Completed |
 
 ## EPIC-000: Independent Tasks
 
@@ -193,7 +193,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 ## EPIC-062: Adopt Topology-First Sorage Collaboration and Proactive Planning Capabilities
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** Unscheduled (post-`v0.1.24`)
 
@@ -206,7 +206,7 @@ Replace passive-only Sorage authorization and scope-based Channel restrictions w
 
 This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/release-policy.md): verified across index, raw working-tree bytes, and `--untracked-files=all` against pre-`EPIC-062` baseline `7f61d20a`, all `23` shipped Podway `v3` YAML files (`10` managed + `13` reusable), `9` reusable JSON files, `known-sources-v3.json`, `procedure-binding-v3.schema.json`, `adaptive_roles.py`, `adaptive_squad.py`, `haeryong-integration.md`, all 4 host plugin manifests, and all hook files remain **100% byte-identical**; the bundled skill count remains unchanged at `34` (`TASK-299` updates concise pointer prose and reconciles conflicting owner-level `no Channel` clauses across `11` existing `SKILL.md` files within host size and description limits). Post-`TASK-300` Epic Validation closeout owns whole-Epic acceptance, `Canonical Outcomes` promotion, `docs/todo/README.md` cleanup (table row and `Sequencing Notes`), and approved dossier deletion. Independent of [EPIC-045](#epic-045-adopt-common-release-procedures-and-release-squad) and [EPIC-046](#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows).
 
-**Detailed SOT:** [Topology-First Sorage Collaboration and Proactive Planning Capabilities dossier](../todo/TODO-PROACTIVE-PLANNING-AND-SORAGE.md)
+**Canonical Outcomes:** [`ADR-0017`](../architecture-decision-records/0017-topology-first-sorage-and-proactive-planning-capabilities.md), [`ADR-0016`](../architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md), [`ADR-0015`](../architecture-decision-records/0015-unified-four-host-runtime-adapter.md), [`planning-capabilities.md`](../../plugins/aquarium/references/planning-capabilities.md), [`sorage-collaboration.md`](../../plugins/aquarium/references/sorage-collaboration.md), [`gaori-integration.md`](../../plugins/aquarium/references/gaori-integration.md), [`host-runtime-adapter.md`](../../plugins/aquarium/references/host-runtime-adapter.md), [`hosts/agy.md`](../../plugins/aquarium/references/hosts/agy.md), [`hosts/claude.md`](../../plugins/aquarium/references/hosts/claude.md), [`hosts/codex.md`](../../plugins/aquarium/references/hosts/codex.md), [`hosts/zcode.md`](../../plugins/aquarium/references/hosts/zcode.md), [`aquarium-agy-runtime.md`](../../plugins/aquarium/rules/aquarium-agy-runtime.md), [`initiative-commander/SKILL.md`](../../plugins/aquarium/skills/initiative-commander/SKILL.md), [`commander-orchestration.md`](../../plugins/aquarium/skills/initiative-commander/references/commander-orchestration.md), [`initiative-sot.md`](../../plugins/aquarium/skills/initiative-commander/references/initiative-sot.md), [`agents-guidance.md`](../../plugins/aquarium/skills/dev-setup/references/agents-guidance.md), [`docs/specs/workflow-contracts.md`](../specs/workflow-contracts.md), [`docs/specs/safety-and-evidence.md`](../specs/safety-and-evidence.md), [`docs/specs/agent-orchestration.md`](../specs/agent-orchestration.md), [`docs/specs/capabilities.md`](../specs/capabilities.md), [`docs/specs/tool-integrations.md`](../specs/tool-integrations.md), [`docs/specs/local-interfaces.md`](../specs/local-interfaces.md), [`docs/architecture/workflow-runtime.md`](../architecture/workflow-runtime.md), [`docs/architecture/components.md`](../architecture/components.md), [`docs/architecture/state-and-evidence.md`](../architecture/state-and-evidence.md), [`AGENTS.md`](../../AGENTS.md), [`README.md`](../../README.md), [`README.ko.md`](../../README.ko.md), [`TERMS.md`](../../TERMS.md), [`PRIVACY.md`](../../PRIVACY.md), and [`CHANGELOG.md`](../../CHANGELOG.md) (closed after Master's final Epic acceptance and automated Gates `(a)`–`(c)` / `make test` verification; live UTM macOS VM qualification across 6 behavioral scenarios remains `unverified` until pre-`v0.1.25` VM verification; temporary dossier deleted).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
