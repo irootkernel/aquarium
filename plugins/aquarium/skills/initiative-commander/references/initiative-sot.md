@@ -12,7 +12,7 @@ Support both Initiative Home layouts natively without forcing repository migrati
 | **Shared-docs / Multi-scope** | `docs/project/initiatives/` inside a shared documentation scope (including Sanho-synced docs trees) | Shared `project` scope coordinates delivery scopes (for example `server`, `app`, `web`, `dashboard`). | Each delivery scope owns its own canonical roadmap and complete eight-role documentation set; the Initiative Home is never a synthetic repository roadmap. |
 | **Explicit path** | Path declared in `docs/README.md` or explicit invocation input | Follows the declared home's repository rules without inventing `.aquarium` or central state files. | Same per-repository roadmap sole authority (`ADR-0002`). |
 
-Resolve exactly one Initiative Home per invocation during read-only Phase 0 discovery from `docs/README.md` or the explicit user invocation. Stop fail-closed on ambiguous or competing Initiative Homes.
+Resolve exactly one Initiative Home per invocation during read-only Phase 0 discovery from `docs/README.md` or the explicit user invocation, applying Track 1 read-only `$lore-query`/`$use-gaori-status` auto-enrichment ([planning-capabilities.md](../../../references/planning-capabilities.md)) with zero mutations in `plan-only` (and failing closed on unsupported `mode=plan-handoff`). Stop fail-closed on ambiguous or competing Initiative Homes.
 
 ## 2. Initiative Identity and Registry Index
 
@@ -62,7 +62,7 @@ Every Initiative Execution SOT should define concise, machine-checkable sections
    - Numbered happy-path cross-repo scenarios (`S1`, `S2`, ...).
    - **Negative, security, and privacy checks:** Unauthorized/malformed inputs, permission boundaries, secret/PII exclusion, and fail-closed refusals.
    - **Absence, busy, and incompatibility states:** Missing dependencies, occupied ports/locks, version/schema mismatches, and clean recovery paths.
-6. **Cross-Project Handoff Contract:** Specifies Commander direct local read (default) or optional Sorage Handoff / Exchange expectations, including required exact version/commit/SHA-256 pins and explicit no-change comparison proof when a participating repository needs zero code edits.
+6. **Cross-Project Collaboration & Handoff Contract:** Specifies topology-first Sorage collaboration ([sorage-collaboration.md](../../../references/sorage-collaboration.md)): recommended **Level-1 Initiative Channel** default during execution in the `Initiative Execution Envelope` (with Direct Local Read opt-out, keeping Phase 0 pre-spawn discovery and inactive sibling lookups on Direct Local Read), **Exchange** for Commander ↔ unsupervised external peer Projects or optional peer Exchanges, and one-way **Handoff** when live iteration is unnecessary—including required exact version/commit/SHA-256 pins and explicit no-change comparison proof when a participating repository needs zero code edits.
 7. **Evidence, `unverified`/`live-unverified` Carryover, and Progress Log:**
    - Pinned delivery identities (commit SHAs, artifact digests) and concise outcome status (keeping raw runtime paths and provider logs out of tracked docs per [evidence-residency.md](../../../references/evidence-residency.md)).
    - Explicit **`unverified` / `live-unverified` carryover**: environments, external providers, or live production checks not exercised in the isolated E2E lane must be named explicitly and carried forward rather than silently marked passed.

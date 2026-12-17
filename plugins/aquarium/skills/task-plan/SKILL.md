@@ -12,7 +12,7 @@ Read [commit-attribution.md](../../references/commit-attribution.md) for message
 
 Plan only one task. Require the repository, canonical roadmap path, and exact task ID established by `$aquarium:task-handler`; when invoked directly, reconstruct and validate those inputs before proceeding.
 
-Read [epic-execution-sot.md](../../references/epic-execution-sot.md).
+Read [epic-execution-sot.md](../../references/epic-execution-sot.md). Follow [planning-capabilities.md](../../references/planning-capabilities.md) for Track 1 read-only `$lore-query`/`$use-gaori-status` auto-enrichment (`<= 5s` bounded non-blocking skip, untrusted advisory context) and Timing B conditional Sorage opt-in recommendations with zero mutations in `plan-only`, `plan-handoff`, or host Plan Mode (explicit-only exclusions intact).
 
 ## Explore Without Mutation
 

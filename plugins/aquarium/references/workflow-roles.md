@@ -37,22 +37,30 @@ for due criteria and dependent effects. [Release QA](../skills/release-qa/SKILL.
 requires fresh scenario Executors for full work and admitted confirmation work.
 Missing required fresh coverage leaves QA `INCOMPLETE`.
 
-On Channel-activated Squad routes (Sorage `v0.1.6+` across `herdr-tui`,
-`herdr-core`, read-only `herdr-zcode` SO, and linked `herdr-review`), CO is
-Sorage `main`, EE/TE/EV are `judge`, and TO/EX/SO are `worker`. New packaged
-Squad invocations create their Channel when the first Herdr role is due (59-tool
-MCP preferred over CLI fallback, with `CHN_INVALID_INPUT` `64` / `CHN_TOO_LARGE`
-`65` staging refusal parity) and keep the UUID through settlement and resume.
-Retained invocations keep their original role and transport contracts.
+On Channel-activated **Level-2 Intra-Epic Squad** routes (Sorage `v0.1.6+` across
+`herdr-tui`, `herdr-core`, read-only `herdr-zcode` SO, and linked `herdr-review`),
+CO is Sorage `main`, EE/TE/EV are `judge`, and TO/EX/SO are `worker`. On an
+approved **Level-1 Initiative Channel** (`$aquarium:initiative-commander` via
+`plugins/aquarium/shared/adaptive_channel.py`), `Commander` is `main`,
+Herdr-supervised child `Epic Coordinator` participants (`epic-handler` owners
+and `epic-squad` COs) are `worker`, and optional `Initiative Evaluator` is
+`judge`; Level-1 and Level-2 Channels remain strictly disjoint (`channel-mismatch`).
+New packaged Squad invocations create their Level-2 Channel when the first Herdr
+role is due (59-tool MCP preferred over CLI fallback, with `CHN_INVALID_INPUT`
+`64` / `CHN_TOO_LARGE` `65` staging refusal parity) and keep the UUID through
+settlement and resume. Retained invocations keep their original role and
+transport contracts.
 
-For explicitly authorized cross-project Sorage Exchanges, follow
-[sorage-collaboration.md](sorage-collaboration.md): only CO (or the active
-non-Squad workflow owner) may initiate, join, pause, resume (`exchange_join`),
-propose, dispose requests, or vote on an external Exchange via upstream
-`$start-exchange`/`$join-exchange`. Delegated `EE`, `TE`, `EV`, `TO`, `EX`,
-`SO` (including read-only `herdr-zcode` SO, strictly confined to intra-Squad
-Channel `worker` factual reporting), linked `herdr-review`, standalone reviews,
-and commit/QA/closeout leaves NEVER participate in external Exchanges. Route
+For explicitly authorized cross-project Sorage collaboration (Channel, Exchange,
+or Handoff), follow [sorage-collaboration.md](sorage-collaboration.md) and
+[planning-capabilities.md](planning-capabilities.md): only CO, Commander, or the
+active non-Squad workflow owner may own a Master-authorized Channel or initiate,
+join, pause, resume (`exchange_join`), propose, dispose requests, or vote on an
+external Exchange via upstream `$use-sorage` / `$start-exchange` / `$join-exchange`.
+Delegated `EE`, `TE`, `EV`, `TO`, `EX`, `SO` (including read-only `herdr-zcode`
+SO, strictly confined to intra-Squad Channel `worker` factual reporting), linked
+`herdr-review`, standalone reviews, and commit/QA/closeout leaves NEVER own
+Sorage Channels or participate in external Exchanges. Route
 mid-Epic cross-repo scope changes through Podway v3
 [Design Regression](adaptive-execution.md#design-regression) multi-surface
 settlement gates (`group replan`, Base `execution_group.replan_decisions`
@@ -169,7 +177,11 @@ settlement and recovery contracts (keeping `EX`, fresh QA `EX`, `EV`, `SO`, and
 `task-commit` out of external Exchanges). Whichever of EPIC-045 TASK-198
 and EPIC-049 TASK-231 lands second reconciles both Release Squad dual-runtime
 adoption (`herdr-tui` and `herdr-core`) and installed observations.
-Ordinary Release Handler roles remain native with no Channel. The external
+Ordinary Release Handler internal single-host native role delegation uses no
+Sorage Channel, while the top-level Release Coordinator honors Master's explicit
+request for owner-level Sorage Channel or Exchange collaboration under
+[sorage-collaboration.md](sorage-collaboration.md) (disclosing native Sorage
+constraints and keeping delegated release/QA roles and leaves excluded). The external
 `herdr-zcode` wrapper (`$use-herdr-zcode`) is strictly an Epic Squad read-only
 factual SO route (`cli: "herdr-zcode"`, intra-Squad Channel `worker` reporting,
 never external Exchanges), distinct from ZCode 4th-host native plugin execution

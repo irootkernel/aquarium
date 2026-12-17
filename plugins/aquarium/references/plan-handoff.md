@@ -7,8 +7,8 @@ Read this reference when `task-handler`, `epic-handler` or `epic-squad` selects 
 The handlers support four entry modes:
 
 - `execute` is the default and continues with the approving agent without persisting the complete plan.
-- `plan-only` returns the plan without creating a file, goal, or Podway session or changing repository or external state. The scoped native EE request below is available only to `epic-handler` with actual permission.
-- `plan-handoff` asks to deliver an approved plan through a supported Markdown attachment and stop before implementation. Shipped v3 defaults hold before start.
+- `plan-only` returns the plan (including any Track 1 read-only enrichment and Track 2 conditional recommendations under [planning-capabilities.md](planning-capabilities.md)) without creating a file, goal, or Podway session or changing repository, Sorage, `swarm`, Herdr, or external state. The scoped native EE request below is available only to `epic-handler` with actual permission.
+- `plan-handoff` asks to deliver an approved plan through a supported Markdown attachment and stop before implementation (emitting any Track 2 recommendations with zero Sorage, `swarm`, Herdr, or gated-skill mutations). Shipped v3 defaults hold before start.
 - `resume` continues the exact matching handler session.
 
 Treat an unqualified request to "plan only" as `plan-only`. Select `plan-handoff` only when the user explicitly says that another AI or agent will continue, asks to prepare a handoff, or supplies `mode=plan-handoff`. Select `resume` for an explicit continuation request. If an explicit mode conflicts with the user's prose, stop and resolve the conflict before mutation.
@@ -27,7 +27,7 @@ This clause applies before approval of the `epic-handler` execution envelope. In
 
 Disclose the current host's native, read-only Epic Evaluator (EE) request and the sources it would send. At P02, require actual user and host permission for that request in the current mode. Record the original EE operation and its public handle as soon as the host reports it. Follow the host's prompts and restrictions. Missing permission or prerequisites go through P02D to PCONTINUE. Preserve the request, scope, owner of any cleanup, remaining authority and exact continuation. Keep an unsettled request with its original operation until the host provides a definitive result. A timeout, idle state or missing readback grants no dispatch or retry. Keep the caller's current mode and provider.
 
-At P04, bind the report-only ordinary v3 assignment to the exact plan, original criteria, permitted reads and selected mode. Include the native graph and source pins on the Podway path. On opt-out, use the canonical planning inputs for the non-Podway path. Leave delivery-session and attempt fields inapplicable in either case.
+At P04, bind the report-only ordinary v3 assignment to the exact plan, original criteria, permitted reads and selected mode. Include the native graph and source pins on the Podway path. On opt-out, use the canonical planning inputs for the non-Podway path. Leave delivery-session and attempt fields inapplicable in either case. During `P01`/`P03`/`P06` planning, apply [planning-capabilities.md](planning-capabilities.md) for Track 1 read-only `$lore-query`/`$use-gaori-status` auto-enrichment and Timing B conditional opt-in proposals (including AGY-only selective `swarm` live-catalog pinning and clean-parent `workspace: "share"` only when the parent checkout is clean at proposal time and verified clean with a recorded base SHA before dispatch, plus Sorage opt-in only when cross-repo signals justify it).
 
 Require the scoped assessment in both the issued assignment instructions and the structured dispatch. The EE's original report must include `checkpoint_assessment` with phase `epic-plan`, its `state` and `basis`, and every due criterion in `checkpoint_assessment.criteria` under its original criterion and part IDs. When the checkpoint resolves an `unmet` or `unverified` part, require a readable `reason` or `applicability` on that part in the original `criteria` (on the criterion row if it has no parts). Preserve the original global negatives and `verdict` alongside the scoped `checkpoint_result`. See the [shared per-part assessment rule](epic-squad-execution.md#verify-a-current-composition).
 
@@ -74,7 +74,13 @@ their exact v3 packages. Each entry includes `family`, `source_sha256`,
 Bind the user's actual approval to the plan bytes and digest.
 `scoped_squad_planning_approval()` checks that authority for the v3 runtime.
 A missing or mismatched graph holds P04/P06 at PCONTINUE. Explicit opt-out
-uses ordinary planning without the package inspection.
+uses ordinary planning without the package inspection. During Squad `P01`/`P03`/`P06`
+planning, apply [planning-capabilities.md](planning-capabilities.md) for Track 1
+read-only `$lore-query`/`$use-gaori-status` enrichment and Timing B conditional
+opt-in proposals (AGY-only profile-omitted same-model `swarm` and clean-parent
+`workspace: "share"`, optional read-only `herdr-zcode` `SO` for heavy
+multi-file/log mixed Squads, and Sorage opt-in when cross-repo signals justify
+it, with zero prompt fatigue on routine work).
 
 At P04, reserve the disclosed assignment from the original Coordinator to
 the actual `EE.{epic}.continuous` handle. Verify output-only startup readiness

@@ -53,8 +53,10 @@ model/effort telemetry remains unconfirmed. Changing a requested/defaulted profi
 or route needs user direction.
 Do not change host defaults or invent CLI flags, enforcement helpers or probes.
 
-On a Channel-activated Herdr route (Sorage `v0.1.6+` across `herdr-tui`,
-`herdr-core`, read-only `herdr-zcode` SO, and linked `herdr-review`), observe
+On a Channel-activated Herdr route (Sorage `v0.1.6+` **Level-2 Intra-Epic Squad
+Channel** across `herdr-tui`, `herdr-core`, read-only `herdr-zcode` SO, and
+linked `herdr-review`—strictly disjoint from any parent `$aquarium:initiative-commander`
+**Level-1 Initiative Channel** via `channel-mismatch`), observe
 the actual allocation and startup identity before sending the role
 initialization prompt. Verify the invocation UUID, register the actual judge or
 worker, then initialize the role. Prefer Sorage's 59-tool MCP surface with CLI
@@ -87,7 +89,10 @@ No result or question may be injected into the Coordinator's interactive input.
 
 ### Explicit herdr-zcode Support Operators
 
-Load the installed `$use-herdr-zcode` only for an approved `Support Operators`
+During Timing B planning for heavy multi-file or log-heavy mixed Herdr Squads on
+a configured host, CO may conditionally propose an economical factual-collection
+`cli: "herdr-zcode"` `SO` under [planning-capabilities.md](planning-capabilities.md)
+without forcing or offering it on small Epics. Load the installed `$use-herdr-zcode` only for an approved `Support Operators`
 profile with exact `cli: "herdr-zcode"` and explicit model and effort. Resolve
 the exact executable. A profile on an ordinary role must not resolve to the
 wrapper through an alias or symlink. ZCode and its permitted native descendants
@@ -220,8 +225,12 @@ current model (`configuration: "current-coordinator"`), never use `swarm` to
 pin or switch away from CO's model (use explicit Herdr `CLI + model` profiles
 for different models); call `swarm` strictly for same-model broad parallel
 board coordination on profile-omitted AGY-native roles when Master invokes
-`/swarm` or explicitly approves CO's `swarm` proposal, following all worker,
-`/tmp`, `share`, `status`, and CO-only mutation controls in
+`/swarm` or explicitly approves CO's conditional `P03`/`P06` `swarm` proposal
+([planning-capabilities.md](planning-capabilities.md); omitting
+`workspace: "share"` proposals whenever the parent checkout is already dirty at
+proposal time and verifying both a clean parent checkout and a recorded base
+commit SHA before dispatch per [hosts/agy.md](hosts/agy.md)), following all
+worker, `/tmp`, `share`, `status`, and CO-only mutation controls in
 [aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md) (never
 `plugins/aquarium/agents/` or `/teamwork`).
 

@@ -443,6 +443,21 @@ the shared TUI/Core contracts above:
   pane/terminal, report the exact prompt and handle, hold the operation, and
   escalate to Master. Non-interactive child execution requires explicitly
   pre-authorized launch permissions bound in the approved launch profile.
+- **Level-1 Initiative Channel downstream control via Herdr and Level-1/Level-2
+  isolation:** When Master's approved `Initiative Execution Envelope` activates
+  the recommended **Level-1 Initiative Channel** (`adaptive_channel.py` /
+  `$use-sorage` under [sorage-collaboration.md](sorage-collaboration.md)),
+  `Commander` (`main`) cannot post on Sorage Channels and therefore delivers all
+  downstream directives, `P06`/closeout relays, and follow-ups through the
+  persisted nested Herdr pane/terminal while child Coordinators (`worker`) report
+  compact upstream `report`, `question`, and `relay_request` payloads on the
+  Level-1 Channel. Any child `$aquarium:epic-squad` **Level-2 Intra-Epic Squad
+  Channel** remains strictly disjoint (separate `invocation_id` and Channel
+  UUID; cross-Channel correlation fails closed with `channel-mismatch`). Apply
+  phase-scoped O(1) canonical verification inside affected child Git
+  repositories and mint a fresh native-length handle (`<= 64` scalar / `<= 256`
+  UTF-8 bytes) after confirmed `stage-participant-retired` retirement or
+  failed-Coordinator replacement.
 - **Level-2-before-Level-1 pane cleanup ordering:** A Level-1 child Coordinator
   running `$aquarium:epic-squad` or Herdr-backed review checkpoints may own
   Level-2 Squad worker or reviewer panes/terminals. Before closing any Level-1

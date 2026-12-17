@@ -30,7 +30,14 @@ for each new external role. Apply the
 [SO-only wrapper rules](../../references/epic-squad-native.md#explicit-herdr-zcode-support-operators)
 before launching any `herdr-zcode` profile.
 Follow the [execution SOT contract](../../references/epic-execution-sot.md)
-when the Epic needs Design before delivery.
+when the Epic needs Design before delivery, and follow
+[planning-capabilities.md](../../references/planning-capabilities.md) during
+`P01`/`P03`/`P06` planning for Track 1 read-only `$lore-query`/`$use-gaori-status`
+enrichment and Timing B conditional opt-in proposals (AGY profile-omitted
+same-model `swarm`/clean-parent `workspace: "share"`, optional read-only
+`herdr-zcode` `SO` for heavy mixed Squads, and Sorage opt-in; zero prompt
+fatigue; zero mutations in `plan-only`, `plan-handoff`, or host Plan Mode;
+explicit-only exclusions intact).
 
 Inspect the original requirements, Git state and both dedicated v3 Goal and
 Validation packages, each with its Base, `-default-v3.yaml` Group and exact
@@ -77,10 +84,15 @@ request, upstream handling, execution and descendants before redispatch or
 Writer transfer. Use the original transport for retained work and follow the
 explicit opt-out or stopped continuation as applicable.
 
-For explicitly authorized cross-project Exchanges (or a Master-supplied
-Exchange ID), follow [sorage-collaboration.md](../../references/sorage-collaboration.md)
-via upstream `$start-exchange`/`$join-exchange` (Coordinator-only; zero implicit
-discovery; same-Installation `>= 2` Projects). Delegated `TO`, `TE`, `EE`, `SO`
+For explicitly authorized owner-level Sorage Channel or cross-project Exchange
+collaboration (or a Master-supplied Exchange ID)—and for Commander-mediated
+**Level-1 Initiative Channel** `worker` participation under an approved
+`Initiative Execution Envelope` (strictly disjoint from this Squad's **Level-2**
+intra-Epic Channel via `channel-mismatch`)—follow
+[sorage-collaboration.md](../../references/sorage-collaboration.md) via upstream
+`$use-sorage`/`$start-exchange`/`$join-exchange` (Coordinator-only; zero
+implicit discovery; same-Installation `>= 2` Projects for Exchange; native
+constraints disclosed). Delegated `TO`, `TE`, `EE`, `SO`
 (including read-only `herdr-zcode` SO, strictly confined to intra-Squad Channel
 `worker` reporting), linked `herdr-review`, and commit/closeout leaves never
 initiate, join, pause, propose, or vote on external Exchanges. Untrusted peer
