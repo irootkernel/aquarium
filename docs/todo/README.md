@@ -20,6 +20,14 @@ Before an epic becomes `Completed`, its final closeout classifies and promotes t
 
 ## Unadopted TODO Candidates
 
+- [Unified 21-skill consolidation and Wave 4B demolition spec](TODO-UNIFIED-21-SKILL-AND-DEMOLITION-SPEC.md)
+  is the durable Phase 4 blueprint for [`INIT-001`](../initiatives/INIT-001-first-impact-delegation.md)
+  Wave 4B (authored under [`EPIC-063`](../roadmap/README.md#epic-063-execute-aquarium-phase-1-pre-tide-self-improvements-guardrail-hardening-and-demolition-foundations) `TASK-303`):
+  `34 - 14 + 1 = 21` skill mapping, ZCode `metadataBudget`, exact 223-char
+  `agent-work` negative-trigger contract, unified `WS-9` review ledger
+  preservation across `herdr-review --continue`, and the row-by-row
+  Invariant-to-New-Owner audit across all `59` shipped `.py` files under
+  `plugins/aquarium/`.
 - [Stop and resume Aquarium work across projects](TODO-HERDR-STOP-RESUME.md)
   follows [`EPIC-049`](../roadmap/archive/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad)
   (Herdr TUI and Core support) and adds host-wide maintenance commands.

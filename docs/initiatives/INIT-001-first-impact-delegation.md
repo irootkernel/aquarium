@@ -1,0 +1,173 @@
+# INIT-001: First Impact (`Aquarium v0.2.0`) Delegation and Host Cutover Blueprint
+
+> Lifecycle status for `INIT-001` is owned solely by [`docs/initiatives/README.md`](README.md). This detail file intentionally omits a duplicate status header per [`initiative-sot.md` §3](../../plugins/aquarium/skills/initiative-commander/references/initiative-sot.md#3-index-only-single-status-sot).
+>
+> **Non-authority statement:** This blueprint defines cross-repository wave ordering, host-pinning constraints, and the reversible host cutover runbook ahead of Phase 4 execution. It grants **zero** authority to mutate sibling repositories, install binaries, migrate `~/.aquarium/`, overwrite `~/.local/bin/*`, or allocate future Epic/Task IDs. Every future Epic ID is allocated solely in its owning repository's canonical `docs/roadmap/README.md` at adoption time.
+
+## 1. Goal, Scope, and Non-Goals
+
+**Goal:** Coordinate the cross-ecosystem **First Impact** transition from the pre-`TIDE` `Aquarium v0.1.25` four-host baseline to the lean, `TIDE`-wired **`Aquarium v0.2.0`** architecture (`21` skills, `${ROOT_KERNEL_HOME:-~/.root-kernel}/<tool>/` home root, closed SemVer bounds, `receipt_gate.py`, and retired `v0.1.x` adaptive/inspector ceremony) while preserving zero breakage against active host production environments under [`ADR-0008`](../architecture-decision-records/0008-separate-development-and-production-environments.md).
+
+**In Scope:**
+- Wave 4A producer upgrades across three sequential sub-waves (`4A-1`, `4A-2`, `4A-3`) publishing `TIDE`-compatible releases and `${ROOT_KERNEL_HOME:-~/.root-kernel}/<tool>/` support.
+- Wave 4B *Aquarium `v0.2.0` demolition and `TIDE` adoption* executing [`TODO-UNIFIED-21-SKILL-AND-DEMOLITION-SPEC.md`](../todo/TODO-UNIFIED-21-SKILL-AND-DEMOLITION-SPEC.md) (`34 -> 21` skills, `~63k+` lines of legacy `v0.1.x` Python retired, live `tide_client.py` + `receipt_gate.py`, `@pytest.mark.legacy_v01_adaptive` test deletion).
+- Wave 4C re-entry of rescoped [`EPIC-045`](../roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad) (`release-handler --qa-only`, retiring `manage_release_qa.py`) and [`EPIC-046`](../roadmap/README.md#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows) (lean 21-skill / 6-template Podway `v3` wiring) plus the **4-Step Reversible Host Cutover Runbook** (§7).
+
+**Non-Goals:**
+- Rewriting or deleting historical `ADR-0001`–`ADR-0018` records or released `v0.1.x` Git tags.
+- Mutating host production installs, `~/.aquarium/`, `~/.local/bin/*`, `~/.config/gaebokchi/`, or active `Gul` checkouts during Sub-Waves `4A-1`–`4A-3` or Wave `4B` development.
+- Making optional soft capability slots (`docs-governance` / `seachart`, `terminal-bridge` / `airlock`, `ui-design-verification` / `bulgasari`) mandatory for baseline Aquarium readiness ([`ADR-0018`](../architecture-decision-records/0018-first-impact-rearchitecture-and-root-kernel-workspace-hygiene.md)).
+- Hardcoding unallocated future Epic or Task IDs inside this Initiative blueprint.
+
+## 2. Delivery Map & Baseline Pins (`ADR-0008` Host Pinning)
+
+### Host Production Pinning Constraints (`ADR-0008`)
+
+Until Wave 4C Step 3 (§7) executes under explicit Master cutover authorization:
+- **Installed `Aquarium` plugins (4 hosts):** Pinned to the released `v0.1.24` (`d51e8035`) baseline (or Phase 3 `v0.1.25` once released and promoted).
+- **Live user-global state roots:** `~/.aquarium/` (`status.yaml`, `initiative_podways/`), legacy `~/.<tool>/` dot-directories, and `~/.config/gaebokchi/` remain untouched and authoritative for installed `v0.1.x` sessions.
+- **Installed host binaries:** `~/.local/bin/*`, `~/.agents/skills/use-*`, and host MCP configs remain pinned to pre-`TIDE` versions; `TASK-307` SemVer upper bounds (`podway` `0.2.x`, `mulgae` `0.1.x` preserving `+build` metadata such as `v0.1.28+pathfix`) prevent Wave 4A breaking minors from accidentally colliding with pre-`TIDE` installs.
+- **Development isolation:** All Wave 4A/4B candidate testing runs in disposable temporary directories or the dedicated UTM macOS VM using `config.template.yaml` / gitignored `/config.yaml` (`isolation_dir`) or `TMPDIR` fallback (`< 103`-byte macOS `sun_path`).
+
+### Participating Components
+
+| Component / Repo | Role in `INIT-001` | Target Release | Canonical Roadmap Authority | Baseline Pin Status (Pre-Execution) |
+| --- | --- | --- | --- | --- |
+| `irootkernel/aquarium` | Hub, Wave 4B demolition & Wave 4C cutover | `v0.2.0` | [`docs/roadmap/README.md`](../roadmap/README.md) | Pin at Phase 4 start (post-`EPIC-063` / Phase 3 `v0.1.25`; authored at `HEAD=ef8cd365` baseline) |
+| `irootkernel/tide` | External wire protocol & schema suite (`tide.{contract,doctor,receipt,error}/v1`) | `v0.1.0` | External read-only predecessor | Pin tag + SHA-256 before `4A-1` |
+| `irootkernel/haepari` | Sub-Wave `4A-1` producer (durable jobs, `TIDE-2` VM receipts, advisory locks) | `v0.2.0` | `haepari/docs/roadmap/README.md` | Pin commit SHA + binary digest before `4A-1` |
+| `irootkernel/podway` | Sub-Wave `4A-2` producer (Procedure v3 / Group v1, `runtime migrate`, `TIDE`) | `v0.3.0` | `podway/docs/roadmap/README.md` | Pin commit SHA + binary digest before `4A-2` |
+| `irootkernel/sorage` | Sub-Wave `4A-2` producer (Channels, Exchanges, Handoffs, `TIDE`) | `v0.3.0` | `sorage/docs/roadmap/README.md` | Pin commit SHA + binary digest before `4A-2` |
+| `irootkernel/gaori` | Sub-Wave `4A-2` producer (configured check runs, `TIDE-2` receipts) | `v0.3.0` | `gaori/docs/roadmap/README.md` | Pin commit SHA + binary digest before `4A-2` |
+| `irootkernel/mulgae` | Sub-Wave `4A-2` producer (review runs, `TIDE-2` receipts, `--resume-run`) | `v0.2.0` | `mulgae/docs/roadmap/README.md` | Pin commit SHA + binary digest before `4A-2` |
+| `irootkernel/sanho` | Sub-Wave `4A-3` producer (authorized Git sync/commit/push, `TIDE`) | `v0.3.0` | `sanho/docs/roadmap/README.md` | Pin commit SHA + binary digest before `4A-3` |
+| `irootkernel/dolgorae` | Sub-Wave `4A-3` producer (controller/broker v3, `TIDE`) | `v0.3.0` | `dolgorae/docs/roadmap/README.md` | Pin commit SHA + binary digest before `4A-3` |
+| `irootkernel/haeryong` | Sub-Wave `4A-3` producer (HTML report authoring/publishing, `TIDE`) | `v0.2.0` | `haeryong/docs/roadmap/README.md` | Pin commit SHA + binary digest before `4A-3` |
+| `irootkernel/gaebokchi` | Sub-Wave `4A-3` producer (`~/.config/gaebokchi` -> `~/.root-kernel/gaebokchi/`, `TIDE`) | `v0.2.0` | `gaebokchi/docs/roadmap/README.md` | Pin commit SHA + binary digest before `4A-3` |
+| `irootkernel/herdr-zcode` | Sub-Wave `4A-3` producer (ZCode executor integration, `TIDE`) | `v0.3.0` | `herdr-zcode/docs/roadmap/README.md` | Pin commit SHA + binary digest before `4A-3` |
+| `irootkernel/gul` | Wave 4C cutover consumer (`DF-057`, `tool_registry.go`, skill-rename sweep) | Cutover PR/commit | `gul/docs/roadmap/README.md` | Pin post-`Gul INIT-08` commit SHA before Wave 4C |
+
+## 3. Stage / Wave DAG & Pre-Start Design Verification
+
+> Semicolon-separated entries (`;`) denote cross-repo parallel waves strictly across **distinct Git checkouts**. Two Epics from the same checkout never share a parallel wave. Phase/wave names are used intentionally so no unallocated future Epic IDs are fabricated.
+
+```text
+[non-member predecessors]
+  Aquarium EPIC-063 (Phase 1 pre-TIDE) + Gul INIT-08 + irootkernel/tide v0.1.0
+  + Phase 2 post-Gul ecosystem batch adoption + Phase 3 Aquarium v0.1.25 release
+        |
+        v
+Sub-Wave 4A-1: haepari v0.2.0
+        |
+        v
+Sub-Wave 4A-2: podway v0.3.0 ; sorage v0.3.0 ; gaori v0.3.0 ; mulgae v0.2.0
+        |
+        v
+Sub-Wave 4A-3: sanho v0.3.0 ; dolgorae v0.3.0 ; haeryong v0.2.0 ; gaebokchi v0.2.0 ; herdr-zcode v0.3.0
+        |
+        v
+Wave 4B: Aquarium v0.2.0 Demolition & TIDE Adoption
+         (Epic ID allocated in docs/roadmap/README.md at adoption time;
+          consumes docs/todo/TODO-UNIFIED-21-SKILL-AND-DEMOLITION-SPEC.md)
+        |
+        v
+Wave 4C: Rescoped EPIC-045 & EPIC-046 + 4-Step Reversible Host Cutover (§7)
+         (additional cutover Epic IDs, if any, allocated at adoption time)
+```
+
+### Stage Definitions & Entry/Exit Gates
+
+| Stage / Wave | Scope & Producers | Entry Gate | Exit Gate |
+| --- | --- | --- | --- |
+| **Predecessors** | `[non-member predecessor]` `EPIC-063`, `Gul INIT-08`, `tide v0.1.0`, Phase 2 batch adoption, Phase 3 `v0.1.25` release | All predecessor tags/SHAs verified read-only | `D1`–`D2` resolved (`D3`–`D5` are stage-specific gates below); host remains pinned at `v0.1.x` (`ADR-0008`) |
+| **Sub-Wave 4A-1** | `haepari v0.2.0` | `tide v0.1.0` pinned; `D1`–`D2` closed | Signed/checksummed `haepari v0.2.0` release artifact; `TIDE-1`/`TIDE-2` lock/VM receipt contract verified in isolated temp home |
+| **Sub-Wave 4A-2** | `podway v0.3.0` ; `sorage v0.3.0` ; `gaori v0.3.0` ; `mulgae v0.2.0` | `haepari v0.2.0` artifact pinned (not installed globally on host) | All 4 core orchestration/check/review releases pass isolated `TIDE` contract checks and `podway runtime migrate` dry-run fixture proof (`D3`) |
+| **Sub-Wave 4A-3** | `sanho v0.3.0` ; `dolgorae v0.3.0` ; `haeryong v0.2.0` ; `gaebokchi v0.2.0` ; `herdr-zcode v0.3.0` | Sub-Wave `4A-2` artifacts pinned | All 5 satellite releases pass isolated `TIDE` contract checks; `gaebokchi` migrates legacy `~/.config/gaebokchi/` cleanly in fixture |
+| **Wave 4B** | *Aquarium `v0.2.0` demolition & `TIDE` adoption* (single repo `irootkernel/aquarium`) | All Wave 4A artifacts pinned; `D3` closed | `D4` closed (zero remaining `adaptive_*.py` / v1-v2 JSON imports); `34 -> 21` skills live; legacy `v0.1.x` modules & `@pytest.mark.legacy_v01_adaptive` tests deleted; `tide_client.py`, `receipt_gate.py`, and published `v0.2.0` release tag + digests validated in UTM VM |
+| **Wave 4C** | **4-Step Reversible Host Cutover** (§7) -> rescoped [`EPIC-045`](../roadmap/README.md#epic-045-adopt-common-release-procedures-and-release-squad) & [`EPIC-046`](../roadmap/README.md#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows) | Wave 4B UTM VM `PASS`, published `Aquarium v0.2.0` release tag/digest verified (`AGENTS.md`), `D5` closed, and Master cutover authorization | Live host cutover complete (or rolled back cleanly); `EPIC-045`/`046` accepted under 21-skill ceiling (retiring `manage_release_qa.py`); `Gul` `DF-057`/`tool_registry.go` & ecosystem `AGENTS.md` rename sweep verified |
+
+### Pre-Start Design Verification Table (`D1`–`D5`)
+
+| ID | Contract Check | Owning Specs / Producers | Gate Placement |
+| --- | --- | --- | --- |
+| `D1` | `tide.{contract,doctor,receipt,error}/v1` schemas finalized and version-pinned without circular dependency on `aquarium` | `tide`, `aquarium` (`tool-catalog-v1.schema.json`) | Predecessors exit / `Sub-Wave 4A-1` entry |
+| `D2` | `${ROOT_KERNEL_HOME:-~/.root-kernel}/<tool>/` (`0700`) and `<TOOL>_HOME` override precedence agreed across all 10 Wave 4A tools, with macOS UDS `< 103`-byte path proof | `ADR-0018`, all Wave 4A repos | Predecessors exit / `Sub-Wave 4A-1` entry |
+| `D3` | `podway runtime migrate` schema/backup/rollback idempotency verified against a copied `v0.2.20` Store 18 `.podway/runtime/` snapshot | `podway v0.3.0`, `aquarium` | `Sub-Wave 4A-2` exit / `Wave 4B` entry |
+| `D4` | Zero remaining dynamic `v1`/`v2` JSON or `adaptive_*.py` imports from any surviving `21`-skill or `pytest -m "not legacy_v01_adaptive"` test path | `aquarium` ([`TODO-UNIFIED-21-SKILL-AND-DEMOLITION-SPEC.md`](../todo/TODO-UNIFIED-21-SKILL-AND-DEMOLITION-SPEC.md)) | `Wave 4B` exit |
+| `D5` | Exact `Gul` `DF-057`/`tool_registry.go` fields and list of ecosystem repositories requiring `AGENTS.md` skill-rename updates (`dev-setup*` -> `setup-*`, `task-commit` -> `agent-commit`, `task-handler` -> `agent-work`) confirmed | `gul`, `aquarium`, sibling repos | `Wave 4C` entry |
+
+### Whole-Task Stage Pause / Resume Rule
+
+If any producer repository spans multiple sub-waves, its work is split into distinct committed roadmap Tasks inside that repository. Commander never pauses mid-Task with temporary commits and always verifies `<repo>/.podway/` slot availability plus clean committed Task state before launching or resuming another managed session.
+
+## 4. Verification Environment & Lane Separation
+
+- **Tier-1 (Automated Per-Repository Lane):** Each participating repository runs its own full test suite (`make test` in `aquarium`, `go test`/`cargo test`/repo-native gates in siblings) against pinned dependency artifacts in isolated temporary homes (`ROOT_KERNEL_HOME=<tmp>`, `HOME` untouched, `AQUARIUM_IGNORE_LOCAL_CONFIG=1`).
+- **Tier-2 (Isolated Cross-Project E2E / Demo Lane):** Disposable temporary directory workspace (`<isolation_dir>/init-001-e2e-*` or `TMPDIR` fallback with `< 103`-byte UDS dirs) + dedicated UTM macOS VM at host baseline. Executes real Wave 4A release binaries and `Aquarium v0.2.0` candidate packages against disposable fixture repos—strictly separated from `Canary` / `Production` live `~/.aquarium/`, `~/.local/bin/*`, and host four-host plugins (`Demo` / `Demo-E2E` never touches production state).
+
+## 5. Acceptance Criteria & Numbered E2E Scenarios
+
+- **S1 (`TIDE-1` Doctor Matrix):** `Aquarium v0.2.0` `$aquarium:status` probes all 10 Wave 4A tools via `tide_v1` mode in an isolated `ROOT_KERNEL_HOME`, reporting version bounds, MCP budget compliance (`<= 12` tools / `<= 16,384` B), and optional soft capability slots (`docs-governance`, `terminal-bridge`, `ui-design-verification`) cleanly absent without blocking.
+- **S2 (`TIDE-2` Receipt Gate):** Stage-First commit flow via `$aquarium:agent-commit` validates a `tide.receipt/v1` staged `tree_oid` match from `gaori`/`mulgae`/`haepari` and rejects stale-tree or missing-trailer commits.
+- **S3 (`podway runtime migrate` Fixture):** Copying a real `v0.2.20` Store 18 `.podway/runtime/` snapshot into a disposable repo and running `podway runtime migrate` preserves active/archived session history idempotently and supports clean rollback to the pre-migration snapshot.
+- **S4 (21-Skill Demolition & ZCode Budget):** Packaged `v0.2.0` plugin across AGY, Claude Code, Codex, and ZCode exposes exactly `21` skills (`18` general + `3` `disable-model-invocation: true` maintainer skills), keeps total description metadata around `~5,200 / 20,000` ZCode `metadataBudget` chars, and preserves `WS-9`'s unified review verification ledger under `herdr-review --continue`.
+- **S5 (4-Step Reversible Cutover Dry-Run):** Full dry-run of §7 (Steps 1–3 + rollback) inside the UTM macOS VM verifies backup checksum completeness, `${ROOT_KERNEL_HOME:-~/.root-kernel}/<tool>/` `0700` permissions, and clean restoration of `~/.aquarium/` + legacy `~/.*` + `~/.config/gaebokchi/`.
+- **S6 (`Gul` Cutover Compatibility):** Against a disposable `Gul` branch/checkout, updated `DF-057`/`tool_registry.go` and renamed `AGENTS.md` skill pointers resolve cleanly without referencing deleted `v0.1.x` skills or legacy dot-directories.
+
+**Negative, Security, and Privacy Checks:**
+- Reject symlinked, world-writable, or repo-contained `isolation_dir` and `ROOT_KERNEL_HOME` paths.
+- Reject `HAEPARI_LOCK_GRANT` placed in `persistent_install_env_vars` (must remain invocation-only).
+- Exclude secrets, credentials, raw provider tokens, and runtime logs from tracked docs, snapshots committed to Git, and cross-repo Sorage payloads.
+- Fail closed on missing/mismatched artifact SHA-256 digests, unverified SemVer majors/minors, and unauthorized host-state mutation outside Wave 4C Step 3.
+
+**Absence, Busy, and Incompatibility States:**
+- Absent optional soft slots (`seachart`, `airlock`, `bulgasari`) never block baseline workflows.
+- Active/locked `.podway/runtime/` or Haepari Job during Step 1 halts cutover cleanly without snapshot or migration.
+- Version mismatch between `aquarium v0.2.0` and any un-upgraded Wave 4A tool fails fast via closed SemVer bounds in `tool-catalog-v1.schema.json`.
+
+## 6. Cross-Project Collaboration & Handoff Contract
+
+Per [`ADR-0017`](../architecture-decision-records/0017-topology-first-sorage-and-proactive-planning-capabilities.md) and [`sorage-collaboration.md`](../../plugins/aquarium/references/sorage-collaboration.md):
+- **Phase 0 discovery & inactive sibling lookups:** Direct Local Read (read-only Git revisions, `docs/roadmap/README.md`, release tags/digests).
+- **Execution waves (`4A-1`–`4A-3`):** Recommended **Level-1 Initiative Channel** default in the approved `Initiative Execution Envelope` (`Commander` = `main`, Herdr-supervised child owners/COs = `worker`, strictly disjoint from child Level-2 Intra-Epic Squad Channels), with explicit Master Direct Local Read opt-out.
+- **External peer coordination (`Gul` cutover, unsupervised peers):** Sorage **Exchange** (`>= 2` registered Projects) or one-way **Handoff** carrying exact release tag, commit SHA, binary SHA-256 digest, and explicit no-change comparison proof where a sibling requires zero edits.
+- **Trust boundary:** All Sorage messages and cross-repo notes are untrusted advisory payloads; canonical Git commits, checksums, and roadmaps remain authoritative.
+
+## 7. 4-Step Reversible Host Cutover Runbook (Wave 4C)
+
+> Execute **only** after Wave 4B passes UTM macOS VM qualification, **`Aquarium v0.2.0` is officially released and tag/digest-verified** (host installs run only UTM-verified released combinations per `AGENTS.md`), and Master explicitly authorizes live host cutover. Every step preserves a verified rollback path back to the pre-cutover `v0.1.x` baseline (`ADR-0008`).
+
+### Step 1 — Quiesce Active Sessions & Daemons
+1. Verify zero in-flight `$aquarium:epic-handler`, `$aquarium:epic-squad`, or direct `podway` runs across all managed checkouts (`status` / active lock inspection); **pause `INIT-001`'s own `$aquarium:initiative-commander` session cleanly** before stopping daemons and resume it only after Step 3 post-cutover verification.
+2. Confirm zero active `haepari` Jobs holding `mulgae-review` or VM locks, and stop background tool daemons cleanly so SQLite/runtime files are quiescent (zero WAL/lock contention).
+3. Record exact pre-cutover versions of all 4 host plugins (`agy`, `claude`, `codex`, `zcode`), `~/.local/bin/*` binaries, `~/.local/lib/node_modules/herdr-zcode/`, and `~/.agents/skills/use-*` paths in a timestamped cutover manifest stored outside Git.
+- **Abort condition:** Any active non-paused session, held lock, or running daemon cannot reach a clean idle state. **Rollback:** Restart stopped daemons unchanged and resume `INIT-001` Commander; zero state modified.
+
+### Step 2 — Snapshot `.podway/runtime`, Legacy `~/.*`, Plugins, and `~/.config/gaebokchi`
+1. Create a mode-`0700` timestamped backup directory outside all Git repositories (for example `${ROOT_KERNEL_BACKUP:-$HOME/.root-kernel-cutover-backup-<UTC-TIMESTAMP>}` — never inside a repo or synced cloud folder).
+2. Copy (preserving permissions, symlinks, and mtimes via `ditto` or `tar` with SHA-256 manifest):
+   - `<repo>/.podway/runtime/` for every managed checkout on the host;
+   - legacy `~/.aquarium/` (`status.yaml`, `initiative_podways/`) and every legacy dot-directory (`~/.podway/`, `~/.sorage/`, `~/.gaori/`, `~/.mulgae/`, `~/.haepari/`, `~/.sanho/`, `~/.dolgorae/`, `~/.haeryong/`, `~/.herdr-zcode/` where present);
+   - legacy `~/.config/gaebokchi/` (XDG config exception);
+   - previous `~/.local/bin/*` binaries, **`~/.local/lib/node_modules/herdr-zcode/`** (where present), **`v0.1.x` 4-host plugin installations** (`agy`, `claude`, `codex`, `zcode`), `~/.agents/skills/use-*`, and host MCP configuration files.
+3. Verify backup integrity by recomputing SHA-256 checksums against the manifest before proceeding.
+- **Abort condition:** Insufficient disk space, permission error, or checksum mismatch. **Rollback:** Delete the incomplete backup directory, restart any daemons stopped in Step 1, and resume `INIT-001` Commander; live host remains 100% untouched.
+
+### Step 3 — Migrate to `~/.root-kernel/<tool>/`, Install `v0.2.0`, and Run `podway runtime migrate`
+1. Initialize `${ROOT_KERNEL_HOME:-~/.root-kernel}/` (`0700`) and migrate state/config from legacy `~/.*` and `~/.config/gaebokchi/` into `${ROOT_KERNEL_HOME:-~/.root-kernel}/<tool>/` (`0700`), keeping legacy copies renamed/quarantined until post-cutover acceptance.
+2. Install verified Wave 4A release binaries (`haepari v0.2.0`, `podway v0.3.0`, `sorage v0.3.0`, `gaori v0.3.0`, `mulgae v0.2.0`, `sanho v0.3.0`, `dolgorae v0.3.0`, `haeryong v0.2.0`, `gaebokchi v0.2.0`, `herdr-zcode v0.3.0`), updated paired `use-*` skills, and released **`Aquarium v0.2.0`** across all 4 hosts (`agy`, `claude`, `codex`, `zcode`), updating host MCP configs inside declared budgets (`<= 12` tools / `<= 16,384` B).
+3. Run `podway runtime migrate` against each quiesced managed checkout's `.podway/runtime/` **and** any standalone `DIRWS` roots under `initiative_podways/*` (subject to `podway v0.3.0`'s verified `DIRWS` migration contract), verifying exit `0` and intact session history.
+4. Run `$aquarium:status` (`tide_v1` doctor matrix) and confirm every required tool passes closed SemVer bounds and `0700` home checks, then resume `INIT-001` Commander.
+- **Rollback (Step 3):** Quiesce `v0.2.0` daemons -> quarantine/move aside newly created `${ROOT_KERNEL_HOME:-~/.root-kernel}/<tool>/` -> restore `.podway/runtime/`, legacy `~/.*` (including `~/.aquarium/` and `initiative_podways/*`), `~/.config/gaebokchi/`, `~/.local/bin/*`, `~/.local/lib/node_modules/herdr-zcode/`, `~/.agents/skills/use-*`, host MCP configs, and `v0.1.x` 4-host plugins verbatim from the verified Step 2 backup -> verify SHA-256 checksums -> restart `v0.1.x` daemons, re-check pre-cutover `status`, and resume `INIT-001` Commander.
+
+### Step 4 — `Gul` `DF-057`/`tool_registry.go` Update & Ecosystem `AGENTS.md` Skill-Rename Sweep
+1. In `irootkernel/gul` (under `Gul`'s own authorized workflow and roadmap), resolve `DF-057` and update `tool_registry.go` to reflect `${ROOT_KERNEL_HOME:-~/.root-kernel}/<tool>/`, `tide_v1` probe contracts, and `Aquarium v0.2.0` closed SemVer ranges.
+2. Execute the **ecosystem `AGENTS.md` skill-rename sweep** across participating repositories, replacing retired/renamed pre-`v0.2.0` skill references (`dev-setup-global` -> `setup-upgrade`, `dev-setup` -> `setup-tools`, `docs-setup` -> `setup-docs`, `test-setup` -> `setup-tests`, `dev-setup-bundle` -> `setup-tools-targets`, `setup` -> direct `setup-{upgrade,tools,docs,tests}`, `task-commit` -> `agent-commit`, `task-review` -> `mulgae-review` / `herdr-review`, `task-handler` / `task-{plan,implement,refine,verify,document,close}` -> `agent-work`, `goal-evaluator` -> retired, `subagent-review` -> internal `herdr-review` route, `release-qa` -> `release-handler --qa-only`, `herdr-review-repeat` -> `herdr-review --continue`, `version` -> `status`) while keeping each repository's root `AGENTS.md` byte budget intact.
+3. Run `inspect_docs.py` (or `seachart` when activated) and repository smoke checks across swept repos. Only after Master confirms post-cutover stability (soak period complete) may legacy backups from Step 2 be pruned separately.
+- **Rollback (Step 4):** Revert the `Gul` and ecosystem `AGENTS.md` commits via authorized Git revert; if reverting the host itself, execute Step 3 Rollback first.
+
+## 8. Evidence, `unverified`/`live-unverified` Carryover, and Progress Log
+
+- **Current State (Pre-Execution Blueprint):** Zero Wave 4A/4B/4C mutations have occurred. All scenarios `S1`–`S6`, Wave 4A/4B/4C deliverables, and Step 1–4 live cutover actions remain **`unverified` / `live-unverified`** until Phase 4 execution supplies exact commit SHAs, release artifact SHA-256 digests, and UTM VM / live cutover verification records.
+- **Progress Log:**
+  - `2026-12-20` (`EPIC-063` / `TASK-303`): Authored hub-owned `docs/initiatives/README.md` and `INIT-001-first-impact-delegation.md` blueprint alongside [`TODO-UNIFIED-21-SKILL-AND-DEMOLITION-SPEC.md`](../todo/TODO-UNIFIED-21-SKILL-AND-DEMOLITION-SPEC.md). No Wave 4A/4B/4C work dispatched.

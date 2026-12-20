@@ -36,7 +36,7 @@ The synchronized four-host plugin manifests own the current package version, the
 - Read [Architecture decision records](architecture-decision-records/README.md) (`ADR-0001`–`ADR-0018`) for durable design rationale behind current boundaries.
 - Follow [Implementation tips](implementation-tips/README.md) when modifying skills, Procedures, inspectors, Herdr qualification, tests, or releases.
 - Use [Operations](ops/README.md) for normative [release policy](ops/release-policy.md), [Haepari VM verification](ops/haepari-vm-verification.md), [production setup status](ops/production-status.md), [Herdr migration](ops/herdr-migration.md), and [project toolchains](ops/project-toolchains.md).
-- Use the [Roadmap](roadmap/README.md) for active/planned delivery identity and status, [Roadmap archive](roadmap/archive/README.md) for completed/cancelled delivery history, [TODO and work dossiers](todo/README.md) for active execution SOTs and future candidates, and [Deferred feedback](deferred-feedback/README.md) for postponed smaller findings.
+- Use the [Roadmap](roadmap/README.md) for active/planned delivery identity and status, [Roadmap archive](roadmap/archive/README.md) for completed/cancelled delivery history, [Initiatives](initiatives/README.md) for hub-owned cross-project Initiative registry and status, [TODO and work dossiers](todo/README.md) for active execution SOTs and future candidates, and [Deferred feedback](deferred-feedback/README.md) for postponed smaller findings.
 
 ## Directory Agent Guidance Coverage
 
