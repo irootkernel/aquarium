@@ -1,0 +1,429 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aquarium.local/schemas/tool-catalog-v1.schema.json",
+  "title": "tool-catalog-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "catalog_revision",
+    "root_kernel_home_env",
+    "default_root_kernel_home",
+    "tools",
+    "capability_slots",
+    "trusted_upstream_skills"
+  ],
+  "properties": {
+    "schema": {
+      "const": "aquarium.tool-catalog/v1"
+    },
+    "catalog_revision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "root_kernel_home_env": {
+      "const": "ROOT_KERNEL_HOME"
+    },
+    "default_root_kernel_home": {
+      "const": "~/.root-kernel"
+    },
+    "tools": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/slug"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/tool_entry"
+      }
+    },
+    "capability_slots": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/slug"
+      },
+      "properties": {
+        "docs-governance": {
+          "$ref": "#/$defs/capability_slot_entry"
+        },
+        "terminal-bridge": {
+          "$ref": "#/$defs/capability_slot_entry"
+        },
+        "ui-design-verification": {
+          "$ref": "#/$defs/capability_slot_entry"
+        }
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/capability_slot_entry"
+      }
+    },
+    "trusted_upstream_skills": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/trusted_upstream_skill_entry"
+      }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,31}$",
+      "not": {
+        "pattern": "[\\u0000\\r\\n]"
+      }
+    },
+    "skill_name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,63}$",
+      "not": {
+        "pattern": "[\\u0000\\r\\n]"
+      }
+    },
+    "env_var_name": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "not": {
+        "pattern": "[\\u0000\\r\\n]"
+      }
+    },
+    "non_empty_line": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\u0000\\r\\n]+$",
+      "not": {
+        "pattern": "[\\u0000\\r\\n]"
+      }
+    },
+    "relative_path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^/\\u0000\\r\\n]+(?:/[^/\\u0000\\r\\n]+)*$",
+      "not": {
+        "pattern": "[\\u0000\\r\\n]|(?:^|/)\\.\\.(?:/|$)"
+      }
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^v?(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$",
+      "not": {
+        "pattern": "[\\u0000\\r\\n]"
+      }
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "not": {
+        "pattern": "[\\u0000\\r\\n]"
+      }
+    },
+    "supported_versions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "minimum",
+        "upper_bound_exclusive"
+      ],
+      "properties": {
+        "minimum": {
+          "$ref": "#/$defs/semver"
+        },
+        "upper_bound_exclusive": {
+          "$ref": "#/$defs/semver"
+        }
+      }
+    },
+    "home_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "env_var",
+        "default_subpath"
+      ],
+      "properties": {
+        "env_var": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/env_var_name"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "default_subpath": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/relative_path"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "paired_skill_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "relative_source_dir",
+        "required",
+        "expected_tree_digest"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/skill_name"
+        },
+        "relative_source_dir": {
+          "$ref": "#/$defs/relative_path"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "expected_tree_digest": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/sha256"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "mcp_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "supported",
+        "default_scope",
+        "max_default_tools",
+        "max_default_schema_bytes",
+        "persistent_install_env_vars",
+        "invocation_only_env_vars",
+        "profiles"
+      ],
+      "properties": {
+        "supported": {
+          "type": "boolean"
+        },
+        "default_scope": {
+          "enum": [
+            "global",
+            "local_scoped",
+            "none"
+          ]
+        },
+        "max_default_tools": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 12
+        },
+        "max_default_schema_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16384
+        },
+        "persistent_install_env_vars": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "not": {
+              "const": "HAEPARI_LOCK_GRANT"
+            }
+          }
+        },
+        "invocation_only_env_vars": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/env_var_name"
+          }
+        },
+        "profiles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/non_empty_line"
+          }
+        }
+      }
+    },
+    "daemon_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "has_background_service",
+        "uds_relative_path"
+      ],
+      "properties": {
+        "has_background_service": {
+          "type": "boolean"
+        },
+        "uds_relative_path": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/relative_path"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "tool_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "naming_class",
+        "repository",
+        "tier",
+        "supported_versions",
+        "home",
+        "probe_mode",
+        "paired_skills",
+        "mcp",
+        "daemon"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/slug"
+        },
+        "naming_class": {
+          "enum": [
+            "active_domain_actor",
+            "passive_infrastructure",
+            "upstream_adapter"
+          ]
+        },
+        "repository": {
+          "$ref": "#/$defs/non_empty_line"
+        },
+        "tier": {
+          "enum": [
+            "baseline_required",
+            "ecosystem_optional",
+            "ui_shell"
+          ]
+        },
+        "supported_versions": {
+          "$ref": "#/$defs/supported_versions"
+        },
+        "home": {
+          "$ref": "#/$defs/home_config"
+        },
+        "probe_mode": {
+          "enum": [
+            "legacy_inspector",
+            "tide_v1"
+          ]
+        },
+        "paired_skills": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/paired_skill_entry"
+          }
+        },
+        "mcp": {
+          "$ref": "#/$defs/mcp_config"
+        },
+        "daemon": {
+          "$ref": "#/$defs/daemon_config"
+        }
+      }
+    },
+    "capability_slot_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slot_id",
+        "provider",
+        "required",
+        "fallback_when_absent",
+        "capabilities_expected",
+        "onboarding_window"
+      ],
+      "properties": {
+        "slot_id": {
+          "$ref": "#/$defs/slug"
+        },
+        "provider": {
+          "$ref": "#/$defs/slug"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "fallback_when_absent": {
+          "enum": [
+            "builtin:inspect_docs.py",
+            "none"
+          ]
+        },
+        "capabilities_expected": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/non_empty_line"
+          }
+        },
+        "onboarding_window": {
+          "enum": [
+            "unactivated",
+            "window_a_v020",
+            "window_b_post_v020"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "onboarding_window": {
+                "const": "unactivated"
+              }
+            },
+            "required": [
+              "onboarding_window"
+            ]
+          },
+          "then": {
+            "properties": {
+              "required": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "trusted_upstream_skill_entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "repository",
+        "source_dir"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/skill_name"
+        },
+        "repository": {
+          "$ref": "#/$defs/non_empty_line"
+        },
+        "source_dir": {
+          "$ref": "#/$defs/relative_path"
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
