@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from typing import ClassVar
 
+import pytest
+
 REPOSITORY = Path(__file__).resolve().parents[2]
 RECIPES_ROOT = REPOSITORY / "tests/vm/recipes"
 STABLE_PROFILE = (
@@ -4118,6 +4120,7 @@ class Store18CandidateSimulationTest(unittest.TestCase):
             check=False,
         )
 
+    @pytest.mark.legacy_v01_adaptive
     def test_candidate_store18_selected_pair_and_context(self):
         self.environment["FAKE_PODWAY_PROFILE"] = "candidate-v0.2.20"
         self.environment["FAKE_PODWAY_MANIFEST"] = self.forward_manifest_digest
@@ -4294,6 +4297,7 @@ class Store18CandidateSimulationTest(unittest.TestCase):
             json.loads(context.stdout)["expected"]["cursor"]["session"], session
         )
 
+    @pytest.mark.legacy_v01_adaptive
     def test_candidate_store_refusals_preserve_state(self):
         for generation, writer, expected in (
             (15, "v0.2.17", "LEGACY_RUNTIME_STATE_UNSUPPORTED"),

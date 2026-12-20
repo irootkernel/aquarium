@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.legacy_v01_adaptive
+
 SPEC = importlib.util.spec_from_file_location(
     "gaori_compatibility", Path(__file__).parents[1] / "verify_gaori_compatibility.py"
 )

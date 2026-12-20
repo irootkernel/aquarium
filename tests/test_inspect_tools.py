@@ -16,7 +16,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import pytest
 import yaml
+
+pytestmark = pytest.mark.legacy_v01_adaptive
 
 ROOT = Path(__file__).resolve().parents[1]
 GLOBAL_SCRIPT_DIRECTORY = ROOT / "plugins/aquarium/skills/dev-setup-global/scripts"

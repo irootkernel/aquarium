@@ -6,6 +6,8 @@ from unittest import mock
 
 import pytest
 
+pytestmark = pytest.mark.legacy_v01_adaptive
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "plugins/aquarium/skills/dev-setup/scripts"
 spec = importlib.util.spec_from_file_location(

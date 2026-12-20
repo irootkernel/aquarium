@@ -22,6 +22,8 @@ from unittest import mock
 
 import pytest
 
+pytestmark = pytest.mark.legacy_v01_adaptive
+
 REPOSITORY = Path(__file__).resolve().parents[2]
 INSPECT_TOOLS_PATH = (
     REPOSITORY / "plugins/aquarium/skills/dev-setup/scripts/inspect_tools.py"

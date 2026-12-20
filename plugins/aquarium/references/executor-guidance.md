@@ -2,8 +2,9 @@
 
 Use the [ordinary v3 orchestration contract](ordinary-agent-orchestration.md)
 for supported native assignments and handoffs. Follow the current Coordinator's
-harness and preserve selected supported options or defaults. Admitted formal
-sessions keep their original role snapshot and [formal v1 contract](formal-agent-orchestration-v1.md);
+harness and preserve selected supported options or defaults. Admitted formal sessions keep their original role snapshot and formal v1
+acceptance/receipt obligations summarized in
+[native-agent-mappings.md](native-agent-mappings.md) (retained continuation);
 these updated instructions do not migrate them.
 
 ## Receive the assignment

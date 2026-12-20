@@ -7,8 +7,11 @@ description: "Assess an assigned node, Task, Epic, design, or diagnosis goal aga
 
 Read the [ordinary v3 contract](../../references/ordinary-agent-orchestration.md)
 for criterion states, applicability, logical lifetime, assessment documents,
-minimal public provenance and recovery. Admitted formal sessions retain their
-original role snapshot and [formal v1 contract](../../references/formal-agent-orchestration-v1.md).
+minimal public provenance and recovery. Admitted formal sessions retain their original role snapshot and formal v1
+acceptance/receipt obligations summarized in
+[native-agent-mappings.md](../../references/native-agent-mappings.md) and
+[agent-orchestration.md](../../references/agent-orchestration.md) (retained
+continuation after standalone formal v1 Markdown retirement).
 
 Return a semantic assessment of the assigned exact candidate. The caller owns
 dispatch, native result acceptance, Podway progression, and user authority.

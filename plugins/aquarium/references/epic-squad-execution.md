@@ -712,7 +712,7 @@ distinct paths under [epic-execution-sot.md](epic-execution-sot.md#execute-mode-
   (bounded Design execution envelope) and runs one-time `DOSSIER_PREP` before `P03`
   (never repeated per Task `T02..Tn`) on unchanged managed `aquarium-design-v3`
   **omitting `target.design.caller`** (passing optional `XREFS` `--context-ref` on
-  Podway `>= v0.2.20` Store 18 when applicable). After pre-write independent Design
+  Podway `v0.2.20+` within `0.2.x`, Store 18 when applicable). After pre-write independent Design
   Evaluator review, Master's pre-write exact-diff approval + separate one-time
   `$aquarium:task-commit` (`Aquarium-Workflow: aquarium:new-feature`), and
   caller-owned post-completion disposition (`handed_off` with exact commit SHA)

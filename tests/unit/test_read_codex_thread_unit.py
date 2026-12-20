@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.legacy_v01_adaptive
+
 SCRIPT = (
     Path(__file__).parents[2]
     / "plugins/aquarium/skills/goal-evaluator/scripts/read_codex_thread.py"

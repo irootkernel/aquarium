@@ -84,7 +84,7 @@ enter direct request identity or `request_digest`. Write-free `context show`
 `context_refs` must never be loaded into model prompts or forwarded to model
 providers.
 
-Verify the `>= v0.2.20` Store 18 executable/Store contract (`workspace show`
+Verify the `v0.2.20+` (within `0.2.x`) Store 18 executable/Store contract (`workspace show`
 reports `schema_generation: 18` and `workspace_kind` of `git_worktree` or
 explicitly opted-in standalone `directory`, with Store 1–17 refused via
 `LEGACY_RUNTIME_STATE_UNSUPPORTED` v4) and declared request and response schemas

@@ -3,8 +3,9 @@
 The v3 Design and War Room pairs use ordinary Actions under the
 [v3 contract](ordinary-agent-orchestration.md). Native roles use the current
 Coordinator harness without role-snapshot, private-history or configuration
-qualification. Admitted formal snapshots keep their original
-[v1 contract](formal-agent-orchestration-v1.md) and receipt requirements.
+qualification. Admitted formal snapshots keep their original acceptance and receipt
+requirements summarized in [native-agent-mappings.md](native-agent-mappings.md)
+(retained continuation after standalone formal v1 Markdown retirement).
 
 In the current v3 pairs, the Group performs read-only research, draft and QA.
 Design `discover` and `quality` and War Room `investigate` and `quality` bind

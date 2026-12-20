@@ -260,3 +260,9 @@ find plugins/aquarium -name '*.py' -type f | sort | xargs wc -l
 AQUARIUM_VALIDATE_NATIVE_CLIS=1 ruby tests/validate.rb
 git --no-pager diff --check
 ```
+
+**Observed `TASK-309` Disposable Removal-Proof Baseline (12 Expected Wave-4B-Only Failures):**
+In `EPIC-063` `TASK-309`, running `-m "not legacy_v01_adaptive"` inside a disposable `/tmp` copy with Wave 4B modules, `skills/goal-evaluator/`, and the `54` whole-file legacy suites deleted produced **`0` import-time collection errors**, **`630/630` integration passes**, and **`1,626` unit+e2e passes** alongside **`12` expected Wave-4B-only failures** (intentionally left **untagged** so Wave 4B fixes or updates them atomically rather than deleting live coverage):
+1. **`9` failures** in `tests/unit/test_tool_adoption_audit_unit.py::test_live_repository_baseline_all_nine_tools[*]` — `audit_tool_adoption.py` still checks `inspect_tools.py` as part of its repository-identity guard until refactored in Wave 4B.
+2. **`1` failure** in `tests/unit/test_setup_package_contracts.py::test_published_plugin_resolves_without_repository` — `local_references.rb` detects surviving plugin doc references to `shared/adaptive_native_runtime.py` until Wave 4B updates those docs.
+3. **`2` failures** in `tests/e2e/test_agy_plugin_package_cli.py` — hardcoded `34` skill count vs. `33` when `goal-evaluator/` is deleted ahead of Wave 4B's `34 -> 21` consolidation.

@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
+pytestmark = pytest.mark.legacy_v01_adaptive
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "plugins/aquarium/shared"))
 
 from adaptive_admission import installed_package, read_pair_package

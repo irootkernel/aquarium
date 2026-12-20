@@ -40,8 +40,9 @@ are preserved in [`tests/vm/README.md`](../../tests/vm/README.md#epic-031-verifi
 
 [EPIC-024](../roadmap/archive/README.md#epic-024-restore-native-agent-workflows-and-add-manual-vm-release-acceptance)
 established the preceding ordinary v2 contract. Its original role names and
-document identifiers remain in the
-[retained v2 contract](../../plugins/aquarium/references/ordinary-agent-orchestration-v2.md).
+document identifiers remain summarized inline in the
+[ordinary v3 contract](../../plugins/aquarium/references/ordinary-agent-orchestration.md#retained-contracts)
+(after retirement of the standalone v2 Markdown file; archive source: `v0.1.24:plugins/aquarium/references/ordinary-agent-orchestration-v2.md`).
 Current adaptive definitions use v3 bindings/fragments and
 `aquarium.adaptive/v3`, with exact Base/Group identities. Historical v1/v2
 definitions keep their original identities and fail current admission.
@@ -126,9 +127,10 @@ Under [ADR-0016](../architecture-decision-records/0016-cross-project-initiative-
 
 ## Retained formal v1 compatibility
 
-The [formal v1 orchestration contract](../../plugins/aquarium/references/formal-agent-orchestration-v1.md)
-and [native mapping profiles](../../plugins/aquarium/references/native-agent-mappings.md)
-(originating in [EPIC-021](../roadmap/archive/README.md#epic-021-adopt-supervised-agent-orchestration))
+The retained formal v1 obligations summarized in
+[native mapping profiles](../../plugins/aquarium/references/native-agent-mappings.md)
+(originating in [EPIC-021](../roadmap/archive/README.md#epic-021-adopt-supervised-agent-orchestration),
+standalone v1 Markdown file retired; archive source: `v0.1.24:plugins/aquarium/references/formal-agent-orchestration-v1.md`)
 apply strictly to retained formal sources, installed handlers that have not
 received an authorized update, and their admitted snapshots. They preserve
 original v1 document interfaces (`aquarium.worker-handoff/v1`,

@@ -11,6 +11,8 @@ from types import SimpleNamespace
 import pytest
 import yaml
 
+pytestmark = pytest.mark.legacy_v01_adaptive
+
 SCRIPT = Path(__file__).parents[1] / "verify_podway_compatibility.py"
 SPEC = importlib.util.spec_from_file_location("verify_podway_compatibility", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None

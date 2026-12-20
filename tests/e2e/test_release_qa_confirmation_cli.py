@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.legacy_v01_adaptive
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "plugins/aquarium/skills/release-qa/scripts/manage_release_qa.py"
 

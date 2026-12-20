@@ -370,6 +370,7 @@ def test_healthy_environment_reused_from_newer_bootstrap(offline, monkeypatch):
     assert len(calls) == 2
 
 
+@pytest.mark.legacy_v01_adaptive
 @pytest.mark.parametrize(
     "helper", ["manage_adaptive_procedure.py", "prepare_adaptive_procedure.py"]
 )

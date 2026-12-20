@@ -12,6 +12,8 @@ from unittest import mock
 
 import pytest
 
+pytestmark = pytest.mark.legacy_v01_adaptive
+
 ROOT = Path(__file__).resolve().parents[1]
 GLOBAL_SCRIPT = (
     ROOT / "plugins/aquarium/skills/dev-setup-global/scripts/inspect_global_tools.py"

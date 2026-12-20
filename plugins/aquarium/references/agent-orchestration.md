@@ -24,12 +24,14 @@ actual grants, settled Writer replacement and original Job/cleanup evidence.
 The non-Podway path adds no Procedure or commit-leaf input schema; installed
 release-role observations remain unverified.
 
-Declared formal delegation and admitted historical sessions retain the
-[formal v1 contract](formal-agent-orchestration-v1.md), [native mapping profiles](native-agent-mappings.md),
-original role instructions, digest domains and genuine Podway receipt requirements.
-Use their supported released continuation; never apply ordinary semantics to an
-immutable formal snapshot or synthesize missing v1 metadata. Current sources
-apply only through an authorized managed update and compatible successor.
+Declared formal delegation and admitted historical sessions retain their
+original contract through the [native mapping profiles](native-agent-mappings.md)
+(which summarize formal v1 acceptance and receipt obligations inline after
+retirement of the standalone v1 Markdown file), original role instructions,
+digest domains, and genuine Podway receipt requirements. Use their supported
+released continuation; never apply ordinary semantics to an immutable formal
+snapshot or synthesize missing v1 metadata. Current sources apply only through
+an authorized managed update and compatible successor.
 
 Candidate content, requirement or material check-input changes invalidate affected
 verdicts and checks. A complete existing final assessment can be reused only

@@ -54,6 +54,28 @@ Native framework pass/fail logs and optional Gaori existing-log extraction remai
 | `test-int` | Unified parallel pytest (`-p xdist -n auto --dist worksteal`) integration stage covering production-status persistence, concurrency, stored-key removal and inventory-retention scenarios, documentation, global-tool and testing inspectors, manifest normalization, commit gates, and VM profile contracts, plus the waived pre-existing `unittest.TestCase` tool-inspection suite (`tests/test_inspect_tools.py` under `AQ-WAIVER-001`). |
 | `test-e2e` | Parallel Python pytest (`-p xdist -n auto --dist worksteal`) scenarios invoking the shipped production-status, test-setup, release-QA freeze/confirmation, and local release-orchestration fixture CLIs as black boxes against isolated temporary fixtures, plus four-host plugin package staging/artifact inspection with child-process manifest, hook, and optional native CLI checks. |
 
+### Legacy v0.1.x Quarantine Marker (`@pytest.mark.legacy_v01_adaptive`)
+
+`pyproject.toml` registers `@pytest.mark.legacy_v01_adaptive` (enforced via
+`--strict-markers`) to quarantine tests coupled to v0.1.x modules scheduled for
+Wave 4B/4C retirement (`adaptive_*.py`, `inspect_tools.py`,
+`inspect_global_tools.py`, `map_native_delivery.py`, `manage_release_qa.py`, and
+`skills/goal-evaluator/`). Default `make test` still executes all tests; run the
+forward-surviving subset directly with:
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p xdist -n auto --dist worksteal -m "not legacy_v01_adaptive" tests/unit tests/e2e
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -p xdist -n auto --dist worksteal -m "not legacy_v01_adaptive" --ignore=tests/unit --ignore=tests/e2e --ignore=tests/vm tests
+```
+
+Do not tag forward-surviving suites (`test_task_commit_gate.py`,
+`test_normalize_manifest.py`, `test_inspect_docs*.py`, `test_inspect_testing*.py`,
+`test_aquarium_status*`, `test_agy_plugin_package_cli.py`,
+`test_release_orchestration_fixture_cli.py`, `test_vm_host_wrapper_unit.py`,
+`test_tool_catalog_schema_unit.py`, `test_repo_config_unit.py`) with
+`legacy_v01_adaptive`. Module-level `pytestmark` on `tests/test_inspect_tools.py`
+preserves its `unittest.TestCase` class under `AQ-WAIVER-001`.
+
 Dependency installation is outside every handler. Prepare may rewrite only `.py` files under `plugins` and `tests` (governed by `[tool.ruff] include = ["*.py"]` in `pyproject.toml`) through deterministic Ruff formatting; later stages exercise the resulting candidate.
 
 Goal Evaluator helper tests in `test-unit` cover assignment preparation and filesystem

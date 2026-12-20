@@ -5631,6 +5631,7 @@ def test_haeryong_adoption_zero_drift_surfaces(monkeypatch, manual_cases_fixture
     }
 
 
+@pytest.mark.legacy_v01_adaptive
 def test_migrated_handoff_assertions_haepari_env_and_document_update_discovery(
     monkeypatch, tmp_path
 ):

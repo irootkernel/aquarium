@@ -10,6 +10,9 @@ This file records concise shipped outcomes and the planned next stable release.
 - Add explicit-only Class 1 skill `$aquarium:initiative-commander` (34 bundled skills across four hosts) for cross-project Initiative (`INIT-*`) orchestration with nested Herdr supervision (excluding `herdr-zcode` from `commander_launch`), optional Sorage Handoff/Exchange, pre-Validation `In Review` child retention for isolated Tier-2 E2E, and non-breaking v1 `source == "user"` Master escalation.
 - Add reusable `aquarium-initiative-v3` support on Podway `v0.2.20` `DIRWS` (`~/.aquarium/initiative_podways/`) and `XREFS` (`--context-ref`), extending `adaptive_bundles.py` for non-Git workspace locking, retention, and multi-repo provenance alongside archived-predecessor Validation `start` for multi-Epic-per-repo Initiatives.
 - Add two-track proactive planning across eleven workflows with read-only `$lore-query` and `$use-gaori-status` auto-enrichment (`<= 5s` non-blocking skip) and conditional plan-time opt-in for topology-first Sorage, AGY selective `swarm` or clean-parent `workspace: "share"`, and mixed-Squad read-only `herdr-zcode` Support Operators while keeping Haeryong, `$stack-diagram`, Sanho, Dolgorae, and Project Memos explicit-only.
+- Add `ADR-0018`, root `config.template.yaml` (gitignored `/config.yaml`), read-only `tests/support/repo_config.py`, and self-contained Draft 2020-12 `plugins/aquarium/assets/schemas/tool-catalog-v1.schema.json` (3 named non-blocking soft capability slots; unit-tested with a 12-tool fixture and zero runtime coupling).
+- Bootstrap hub-owned `docs/initiatives/` (`README.md`, `INIT-001-first-impact-delegation.md` with a 4-step reversible host cutover runbook) and author durable candidate `docs/todo/TODO-UNIFIED-21-SKILL-AND-DEMOLITION-SPEC.md` (`34 -> 21` skill blueprint and row-by-row invariant audit across all 59 shipped Python files).
+- Register `@pytest.mark.legacy_v01_adaptive` in `pyproject.toml` and quarantine v0.1.x legacy/mixed suites across unit, integration, and E2E layers ahead of Wave 4B/4C retirement while preserving `AQ-WAIVER-001` 5-file coverage and forward-surviving tests.
 
 ### Changed
 
@@ -17,10 +20,20 @@ This file records concise shipped outcomes and the planned next stable release.
 - Scope Ruff formatting and lint in `pyproject.toml` (`[tool.ruff] include = ["*.py"]`) across `plugins` and `tests`, enforce zero-auto-install stage-level `mise exec --` execution via repo-owned `tests/run_prepared.py` with `.venv` pinned to `mise.toml`'s Python (`check_test_requirements.py` verifying `execnet` and `pytest-xdist`), and enable explicit `pytest-xdist` parallel execution (`-p xdist -n auto --dist worksteal` under `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`) across `test-unit`, `test-int`, and `test-e2e`.
 - Optimize shared adaptive YAML parsing (`CSafeLoader` with `SafeLoader` fallback, duplicate-key rejection, and YAML 1.2 scalar parity), cache `Draft202012Validator` instances by `(ASSETS, schema_name)`, deduplicate Git repository test fixtures via read-only templates, migrate `test_normalize_manifest.py`, `test_task_commit_gate.py`, and `test_vm_profiles.py` to native `pytest` under a unified `test-int` stage, and narrow `AQ-WAIVER-001` strictly to the five remaining pre-existing `unittest.TestCase` suites.
 - Reconcile `.gaori/tester.yaml` (`test-int` upgraded to `parser: pytest`, calibrated stage and aggregate timeouts, and `test-gaori-compat` / `test-sanho-compat` entries) and canonical testing documentation (`TESTING.md`, `tests/AGENTS.md`, `docs/architecture/verification.md`), resolving `DF-009` and `DF-010`.
+- Defer `EPIC-045` and `EPIC-046` with Wave 4C re-entry conditions; harden `herdr-review` and shared review disposition/strategy/report contracts (pre-report read-only evidence verification ledger, active alternative-solution benchmarking, and valid-first curated reporting); align `mulgae-review` and `subagent-review` report ordering.
+- Enforce parent-Epic `Planned -> In Progress` start reconciliation across Handler/Squad entrypoints with a pre-commit roadmap consistency guard in `task-commit`, closing `DF-005`.
+- Close open-ended `>=` SemVer upper bounds on `podway` (`0.2.x`, `>= 0.2.20`) and `mulgae` (`0.1.x`, `>= 0.1.28`, preserving `+build` metadata and rejecting huge-integer overflows) across inspectors, runtime guards, and docs.
+- Compact `plugins/aquarium/references/ordinary-agent-orchestration.md` in place (preserving `#producer-and-consumer-alignment` and inline v2 retained-continuation semantics) and reconcile all 12 verified consumers with inline formal v1 acceptance/receipt obligations and an archive Git-tag code span.
 
 ### Fixed
 
 - Repair `test-prepare` Ruff drift across existing (`audit_tool_adoption.py`) and previously omitted Python files (`adaptive_roles.py`, `fake_podway.py`) and bound `run_prepared.py`'s `mise` selection preflight with a 30-second timeout and owned-child termination/reaping (`DF-009`).
+- Harden `plugins/aquarium/hooks/task_commit_gate.py` (`DF-002` Phase 1) with bounded recursive subshell `-c`/`eval` denial and redirection-safe roadmap-repo post-`commit` option/pathspec denial while preserving heredocs, `-uno`/`-mnote`, and non-roadmap repos.
+- Implement signal-safe VM observation child teardown (distinguishing read-only vs. mutating calls) and bounded macOS Darwin zombie-group `killpg` `EPERM` verification in `tests/vm/host_wrapper.py`, closing `DF-003` and `DF-008`.
+
+### Removed
+
+- Retire standalone legacy Markdown files `plugins/aquarium/references/formal-agent-orchestration-v1.md` and `plugins/aquarium/references/ordinary-agent-orchestration-v2.md` (preserving inline retained-continuation obligations in `native-agent-mappings.md` and `ordinary-agent-orchestration.md`) and clean untracked orphan `plugins/aquarium/tools/aquarium-dev/__pycache__/`.
 
 ## v0.1.24 - 2026-12-14
 

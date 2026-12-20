@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.legacy_v01_adaptive
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "plugins/aquarium/skills/version/scripts/inspect_versions.py"
 spec = importlib.util.spec_from_file_location("version_inspection", SCRIPT)

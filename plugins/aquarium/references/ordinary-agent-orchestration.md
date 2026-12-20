@@ -2,262 +2,132 @@
 
 ## Contract status and authority
 
-These ordinary v3 interfaces govern the aligned candidate handlers, role
-instructions, helpers and five bundled Procedures. Installed handlers and
-immutable sessions retain their admitted released contracts until an authorized
-managed update and compatible successor. Source alignment does not establish
-installed functionality or upgrade success.
+These ordinary v3 interfaces govern aligned handlers, role instructions,
+helpers, and five bundled Procedures. Installed handlers and immutable sessions
+retain their admitted contracts until an authorized managed update and
+compatible successor. Source alignment does not establish installed results.
 
-Operational roles use supported native subagents of the current Coordinator's
-harness under the three-tier [host-runtime-adapter.md](host-runtime-adapter.md)
-hierarchy (`host-runtime-adapter.md` -> `references/hosts/<host>.md` ->
-host-autoloaded rule / local adapter):
+Roles use supported native subagents of the Coordinator's harness under the
+three-tier [host-runtime-adapter.md](host-runtime-adapter.md) hierarchy
+(`host-runtime-adapter.md` -> `hosts/<host>.md` -> autoloaded rule / adapter):
 
-- **Antigravity (`agy`):** [hosts/agy.md](hosts/agy.md) and
+- **Antigravity (`agy`):** [hosts/agy.md](hosts/agy.md),
   [aquarium-agy-runtime.md](../rules/aquarium-agy-runtime.md) — Invoke-First
-  native delegation (`research`, narrowed `define_subagent`, sole-Writer `self`,
-  and opt-in `workspace: "share"` patch-harvest) plus Master-gated selective
-  `swarm` (`epic-handler` live-catalog pinning, `epic-squad` same-model board
-  coordination, and `release-qa`), never substituting for Herdr or using
-  `plugins/aquarium/agents/` or `/teamwork`.
-- **Claude Code (`claude`):** [hosts/claude.md](hosts/claude.md) and
-  [adapter.md](../hosts/claude/adapter.md) — ordinary v3 native roles via the
-  four namespaced agents (`aquarium:evaluator`, `aquarium:operator`,
-  `aquarium:support-operator`, `aquarium:subagent-reviewer`, all `model: inherit`
-  with no default `isolation: worktree`), keeping formal v1
-  `bind_claude_delivery.py` strictly on built-in `general-purpose` without
-  synthesizing formal v1 provenance from ordinary v3 delegation.
-- **Codex (`codex`):** [hosts/codex.md](hosts/codex.md) — native Codex Executors
-  and a read-only Codex Evaluator on sequential shared-checkout Writer
-  ownership, keeping [native-agent-mappings.md](native-agent-mappings.md)
-  strictly for formal v1 scope.
-- **ZCode (`zcode`):** [hosts/zcode.md](hosts/zcode.md) — native built-in
-  `Agent` (`general-purpose` / `Explore`) with shared skills and direct-read
-  references, omitting `<plugin>/agents/` and keeping `$use-herdr-zcode`
-  strictly scoped to Herdr Squad `Support Operators`.
+  (`research`, narrowed `define_subagent`, sole-Writer `self`, opt-in
+  `workspace: "share"` patch-harvest) plus Master-gated `swarm` (`epic-handler`
+  live-catalog pinning, `epic-squad` same-model board, `release-qa`); never
+  substitute for Herdr or use `plugins/aquarium/agents/` or `/teamwork`.
+- **Claude Code (`claude`):** [hosts/claude.md](hosts/claude.md),
+  [adapter.md](../hosts/claude/adapter.md) — `aquarium:{evaluator,operator,support-operator,subagent-reviewer}`
+  (`model: inherit`, no default `isolation: worktree`); formal v1
+  `bind_claude_delivery.py` stays on built-in `general-purpose`.
+- **Codex (`codex`):** [hosts/codex.md](hosts/codex.md) — native Executors and
+  read-only Evaluator on sequential shared checkout; keep
+  [native-agent-mappings.md](native-agent-mappings.md) for formal v1 only.
+- **ZCode (`zcode`):** [hosts/zcode.md](hosts/zcode.md) — built-in `Agent`
+  without `<plugin>/agents/`; `$use-herdr-zcode` stays Herdr Squad `SO`-only.
 
-Preserve explicitly selected supported model options and otherwise use harness
-defaults without hardcoding transient model IDs. Unavailable internal model
-telemetry does not block ordinary work. Selected technical reviews keep their
-own provider and topology, including Claude through Herdr for a Codex workflow.
-
-The harness executes agents; ordinary Podway Actions record work and evidence
-without authenticating native calls. Declared formal delegation still requires
-the integration and receipts in the [formal v1 contract](formal-agent-orchestration-v1.md)
-and [mapping profiles](native-agent-mappings.md). Preserve v1 interpretation and
-digest domains; never fabricate its fields or relabel an admitted formal session.
+Preserve explicitly selected supported models or harness defaults (no hardcoded
+transient model IDs). Missing internal model telemetry does not block ordinary
+work. Technical reviews keep their own provider and topology. Ordinary Podway
+Actions record work without authenticating native calls; formal delegation keeps
+the obligations summarized in [native-agent-mappings.md](native-agent-mappings.md).
 
 ## Retained contracts
 
-The [ordinary v2 contract](ordinary-agent-orchestration-v2.md) retains
-Orchestrator/Primary, Worker and Judge, including its original schema identifiers.
-The assignment preparer and renderer select the v2 validator only for an explicit
-`aquarium.assignment/v2` input. They preserve that input and its v2 dispatch
-without translating role values. Current handlers produce v3 assignments only.
+Standalone formal v1 and ordinary v2 Markdown files are retired. Their
+retained-continuation semantics stay active inline:
 
-Current adaptive v3 bindings and fragments use `coordinator`, `executor` and
-`evaluator`. Retain adaptive v1/v2 definitions for historical identity and refusal.
-Continue an old session with its compatible original writer and release.
-Keep ordinary v3 assignment and handoff identifiers distinct from Podway
-Procedure and Group schema versions.
+- **Ordinary v2 retained continuation:** Historical `aquarium.assignment/v2`
+  inputs keep Orchestrator/Primary, Worker, and Judge roles and
+  `aquarium.{worker-handoff,judge-assessment,orchestration-checkpoint}/v2` IDs.
+  `prepare_assignment.py` / `render_dispatch.py` select
+  `ordinary_assignment_v2.py` only for explicit `aquarium.assignment/v2` and
+  emit `aquarium.prepared-dispatch/v2` without translating roles. Current
+  handlers produce v3 only; continue admitted v2 sessions with their compatible
+  original writer and release.
+- **Formal v1 retained continuation:** Admitted formal v1 sessions retain
+  original role snapshots, `aquarium.{worker-handoff,judge-assessment,orchestration-checkpoint}/v1`
+  schemas, separate task/configuration/result/Podway digest domains, and genuine
+  Podway receipts per [native-agent-mappings.md](native-agent-mappings.md). Never
+  reinterpret an admitted formal snapshot as ordinary v3.
+- **Adaptive v1/v2 definitions:** Current v3 uses `coordinator`, `executor`,
+  `evaluator`; v1/v2 definitions stay solely for identity and refusal until
+  Wave 4B retirement. Keep v3 schema versions distinct from Podway versions.
 
 ## Roles and assessment boundaries
 
 | Role | Responsibility | Boundary |
 | --- | --- | --- |
-| Coordinator | Resolve scope and authority, assign agents, reconcile results and make permitted workflow Decisions | Own approval conversations and lifecycle operations; preserve checks, selected reviews and exact grants; never attribute delegated acceptance to Master |
-| Executor | Perform assigned research, implementation or documentation with refinement and verification; return actual artifacts, results and gaps | Stay within assigned effects; only one mutating Executor operates in a shared checkout at a time |
-| Evaluator | Independently assess due obligations against original requirements, current artifacts and actual evidence | Report only; no implementation, check execution, nested dispatch, lifecycle mutation or grant of authority |
+| Coordinator | Scope, authority, assignments, reconciliation, Decisions | Owns approvals, lifecycle, checks, reviews, grants; never attributes delegated acceptance to Master |
+| Executor | Research, implementation, docs, refinement, checks | Stays within assigned effects; one mutating Executor per shared checkout |
+| Evaluator | Independently assess due obligations vs. original sources | Report only; no edits, checks, nested dispatch, lifecycle, or grants |
 
-Keep one logical Evaluator throughout an invocation when supported. Internal Epic
-validation uses that Evaluator; independent cold validation starts a fresh Evaluator.
-A recovered or replacement Evaluator establishes current applicability independently.
-Persistent identity and full executor history are not prerequisites for a fresh
-independent assessment. The Coordinator cannot label its own assessment an Evaluator result.
+Keep one logical Evaluator per invocation when supported; cold validation uses
+a fresh Evaluator. Coordinator self-checks are never Evaluator results, and
+Evaluator reports are never recursively evaluated. Boundaries:
 
-Assess the plan, coherent delivery with its refinement and verification, and
-completion after admitted technical review. The Procedures express these groups
-using supported Actions, selected evidence and Coordinator Decisions:
+- **Task:** approved plan; delivery/refinement/checks; completion with review and corrections.
+- **Epic / Goal:** member/correction outcome; integration, overall purpose, review, internal validation.
+- **Validation:** original/refreshed audit, correction groups with checks, final integrated outcome.
+- **Design:** context/discovery; draft, challenge, quality; approved application, verification, outcome.
+- **War-room:** baseline/investigation; proposal/quality; approved doc or verified no-change outcome.
+- **Release:** plan/QA readiness ([release-preparation.md](../skills/release-handler/references/release-preparation.md)), publication readiness before first mutation, and completion from original evidence ([publication-recovery.md](../skills/release-handler/references/publication-recovery.md)) under [release-orchestration.md](../skills/release-handler/references/release-orchestration.md) (`procedure: null` outside Podway).
 
-| Workflow | Meaningful assessment boundaries |
-| --- | --- |
-| Task | Approved plan; implementation or documentation delivery with refinement and required checks; final completion with admitted review and settled corrections |
-| Epic / Goal | Current member or owned correction outcome; final integration and overall purpose, including review and internal validation where due |
-| Validation | Independent original-source and refreshed audit. each correction group with checks before settlement; final integrated outcome after admitted review |
-| Design | Context and discovery; draft, challenge and quality evidence; approved application with verification and final design outcome |
-| War-room | Baseline and investigation for cause/scope Decisions; proposal and quality evidence; approved document or verified no-change delivery and final diagnosis outcome |
-| Release | Plan and QA readiness through [release preparation](../skills/release-handler/references/release-preparation.md); publication readiness before the first mutation and completion from original evidence through [publication recovery](../skills/release-handler/references/publication-recovery.md), under the [release contract](../skills/release-handler/references/release-orchestration.md) |
-
-Operational bookkeeping and report assembly do not create another Evaluator cycle.
-Evaluator reports are never recursively evaluated. The Coordinator checks completeness,
-source coverage and applicability without repeating the semantic assessment.
-
-The release target uses repository, intended version, baseline and candidate as
-work identity, with no synthetic roadmap Task. Its non-Podway invocation uses
-`procedure: null` and leaves unrelated development sessions untouched. Evaluator
-reports stay in the enclosing release handler's evidence; the existing commit-leaf
-input remains unchanged. Preparation and QA dispatch consume actual bounded
-Executor results and independent plan/QA-readiness assessments. Retarget-only
-heading changes keep their existing path without those new role requirements.
-Post-QA Executors deliver authorized metadata, gates, corrections and original
-observations. Independent publication readiness follows the repository gate/commit
-order and actual post-hook binding; completion assesses original Git/hosting
-readback and notes. Recovery settles modifying work and the original Haepari Job
-before replacement. These roles supply no additional effect grants.
-
-Reconcile assigned criteria with canonical sources, including omitted criteria
-and applicable parent constraints. Each criterion retains its source, evidence,
-provenance, gap and state: `met`, `unmet`, `unverified` or `not-applicable`.
-A phase assesses every due obligation while preserving the actual global state
-of future obligations. Whole-goal passage requires every mandatory criterion to
-be met or legitimately inapplicable. Unassessed parts of compound criteria remain
-unverified. Faithful negative audit or quality output reaches its original gap
-router without claiming repair or overall achievement.
-
-Treat review findings as hypotheses until a due requirement and reachable user
-impact support them. Preserve actual defects and missing required evidence;
-optional future hardening does not block acceptance. Request more information
-only when it can change that decision. Scope, mandatory checks, selected review,
-correction authority, actual approvals and commit boundaries remain independent.
-
-Source-only adaptive preparation may carry original source references in `work`
-and selection, coverage and exact prepared-definition data in `target`, under the
-[shared adaptive preparation contract](adaptive-procedures.md#selection-and-source-only-preparation).
-These remain ordinary assignment/plan data. Reconcile full original sources and
-compound criteria independently; a generated coverage plan supplies no second
-requirements authority or Evaluator passage. Task, Goal, Validation, Design and Diagnosis now use [mapped adaptive execution](adaptive-execution.md). Exact changed/new suitability can use the same due Task
-plan Evaluator when its target covers both scopes. Preserve full global future gaps
-and a separate passing phase result; a pre-start definition assessment does not
-claim product delivery. The shared helper returns a truthful pre-session ordinary
-assignment and imports the actual report, without new receipts or private identity
-requirements. Known Goal reuse preserves applicable definition proof. The current
-independent Anchor plan assessment remains due. In-session re-entry uses an
-existing affected planning/Evaluator route and never relabels a later call pre-start.
+Reconcile criteria (including omitted and parent constraints) as `met`, `unmet`,
+`unverified`, or `not-applicable`. Whole-goal pass needs every mandatory item
+met or inapplicable; compound criteria keep unassessed parts `unverified`.
+Review findings are hypotheses until grounded in a due requirement and impact.
+Source-only preparation follows [adaptive-procedures.md](adaptive-procedures.md#selection-and-source-only-preparation);
+mapped execution follows [adaptive-execution.md](adaptive-execution.md).
 
 ## Ordinary v3 documents
 
-These Aquarium documents are not native wire schemas. Use the exact identifiers
-below and retain source provenance. Runtime documents follow
-[evidence residency](evidence-residency.md), without a tracked execution log,
-central state file, collector, scheduler, provider allowlist or retry quota.
+Runtime records follow [evidence-residency.md](evidence-residency.md) (no
+tracked logs, central state, collector, scheduler, or retry quota). Output
+assignments carry [artifact-cleanup.md](artifact-cleanup.md) scope/owner.
+Common fields: `schema`, `work` (repo, ID, objective, sources), `target`
+(basis, base rev, scope, candidate bytes/inputs), `authority` (envelope,
+`allowed`/`excluded` lists, grants, ordinals), `procedure` (public context or
+`null`), `native` (harness, public handles, unknowns), `evidence` (inputs,
+results, omitted checks, limits), and `gaps` (due work/uncertainty, next owner).
+Material target, requirement, or check changes invalidate affected verdicts.
 
-For output-producing work, include the [artifact cleanup](artifact-cleanup.md)
-scope and owner in existing assignment instructions and success criteria.
-Executors return cleanup and retention in ordinary results, evidence and gaps;
-the Coordinator verifies them before successor-Task admission or successful
-completion. Report-only role permissions remain unchanged.
-
-Every document carries these common fields:
-
-| Field | Required meaning |
+| Schema | Additional fields |
 | --- | --- |
-| `schema` | One ordinary v3 identifier below; never relabel v1 or v2 |
-| `work` | Repository and canonical work identity, objective, original requirement sources and their revision or approved basis |
-| `target` | Current artifact basis, applicable base revision, included/excluded scope and identification of relevant candidate bytes and check inputs |
-| `authority` | Actual envelope, allowed/excluded effects, applicable approvals and grants, consumed and remaining review/correction authority |
-| `procedure` | Available public session, Procedure, node, attempt and goal context; explicit inapplicability for an authorized non-Podway path |
-| `native` | Current harness, available public agent/task handles and observed lifecycle state; explicit unknown values for unavailable records |
-| `evidence` | Readable original inputs, actual results, checks performed or omitted with reasons, provenance and access limits |
-| `gaps` | Remaining due work, missing evidence, uncertain effects or capability gaps and their next owner; empty only when none remain |
+| `aquarium.assignment/v3` | `role` (`executor`/`evaluator`), purpose, `instructions`, `deliverables`, `success_criteria`, `checkpoint` |
+| `aquarium.executor-handoff/v3` | `assignment`, delivered/missing `deliverables`, `changed_artifacts`, `results`, settlement, `next_owner` |
+| `aquarium.evaluator-assessment/v3` | `assignment`, Executor refs, `checkpoint`, `criteria`, `applicability`, review limits, `verdict` (`pass`/`rework`/`evidence-needed`), nonfinal `checkpoint_result` (`pass`/`fail`/`inconclusive`) |
+| `aquarium.orchestration-checkpoint/v3` | Native/workflow state, known results, `pending_operations`, candidate/criteria, consumed grants/ordinals, frozen scope, `next_owner` |
 
-Use Git objects or locally checked artifact content identities appropriate to
-the claim, including relevant owned dirty or untracked bytes. Planning can name
-the current basis before deliverables exist; delivery and verdicts identify the
-actual candidate they cover. Local digests prove content identity only.
-Material candidate, requirement or check-input changes invalidate affected
-assessments and checks; carry unaffected evidence only with current applicability.
-Unavailable identity/model records remain unknown without blocking startup.
-Missing evidence for a due product obligation still prevents its pass.
-
-| Schema | Producer and additional content |
-| --- | --- |
-| `aquarium.assignment/v3` | Coordinator adds `role` (`executor` or `evaluator`), purpose, `instructions`, `deliverables`, `success_criteria` and `checkpoint`; states mutation/report-only boundaries and supplies original sources and selected evidence |
-| `aquarium.executor-handoff/v3` | Executor adds originating `assignment`, delivered/missing `deliverables`, exact `changed_artifacts`, actual `results`, feedback/settlement state and `next_owner`; separates firsthand and supplied evidence |
-| `aquarium.evaluator-assessment/v3` | Evaluator adds `assignment` and applicable Executor result references, `checkpoint`, reconciled `criteria`, `applicability`, technical-review basis/limits and `verdict` (`pass`, `rework`, `evidence-needed`); nonfinal `checkpoint_result` is `pass`, `fail` or `inconclusive` for due obligations |
-| `aquarium.orchestration-checkpoint/v3` | Coordinator adds last observed native/workflow state, known assignments/results, `pending_operations`, current criteria/candidate, consumed grants/ordinals, frozen findings or correction scope and `next_owner` |
-
-The optional helper accepts nonempty `work`, `target`, `authority` and `native`
-objects, `procedure` as an object or `null`, `evidence` and `gaps` lists, and the
-assignment fields above. `authority.allowed` and `authority.excluded` are lists
-of strings. Preparation returns a copied `aquarium.assignment/v3`; rendering
-returns `aquarium.prepared-dispatch/v3` with `dispatch_text`, without formal
-native binding fields. Final Evaluator reports state their actual goal outcome;
-phase-only reports cannot supply final passage by relabeling.
-
-Ordinary dispatch may carry the assignment through supported text or structured
-input. Frozen role/dependency snapshots, effective configuration digests and a
-preparation helper are not admission requirements. A summary cannot substitute
-for required source access. Preserve failed, omitted and inconclusive checks and
-established/evidence gaps together. Executor delivery supplies no Evaluator or user
-acceptance. Provider reports keep their original rows; Evaluator provenance cannot
-replace technical-provider coverage. A negative verdict grants no new effect.
+Optional `ordinary_assignment.py` returns `aquarium.assignment/v3` or
+`aquarium.prepared-dispatch/v3` (`dispatch_text`, no formal bindings). Phase
+reports never substitute for final pass; pre-start suitability leaves Evaluator
+handles unknown (`not-dispatched`) and never copies Executor handles.
 
 ## Recovery and breaking updates
 
-Reconnect known agents through supported native operations first. Reconcile an
-unknown dispatch, result or external effect before replay. Before replacing a
-mutating Executor, transferring Writer authority, or issuing a Podway `v3`
-Design Regression (`group replan`, Base `replan_decisions`, or `goal revise`),
-establish settlement of that Executor and all relevant descendants—including on
-AGY every active `invoke_subagent` and selective `swarm` worker (patch-harvested
-before `workspace: "share"` release/`kill` with `swarm{action:"status"}` checked
-for stray helpers per [hosts/agy.md](hosts/agy.md)). If public evidence cannot establish safe
-settlement, stop that mutation and name the concrete missing capability. Full
-transcripts, private executor history and configuration digests are not ordinary
-recovery prerequisites.
-
-An Evaluator may reconnect or be replaced with a fresh independent agent supplied
-the original criteria, current artifacts, prior gaps and remaining authority.
-Restoring an old pass alone cannot establish current pass. Replacement does not
-reset grants, review ordinals or stopped-work boundaries. If native subagents
-are unavailable, report the actual capability gap and obtain a supported
-alternative without silently switching harnesses or inventing independence.
-
-The five managed v3 Bases and their Default Groups each have document
-version `"1"`. Preserve prior sources, customizations, immutable sessions and
-historical report/digest domains. Recognized prior digests establish
-provenance. For an authorized managed update or successor, reconcile pending
-effects and settle Writers and descendants before any replacement. Do not
-rewrite an existing session or its receipts.
-
-Follow the target repository's development, installation and verification policy,
-including its designated environment for candidate installation and checks.
-Verification evidence applies only to its recorded harness, candidate and
-environment; results for other harnesses remain unverified and do not gate
-ordinary admission. Keep structural and synthetic results, development
-functionality, candidate-bound release acceptance and actual Master acceptance
-separate.
+Reconnect known agents first and reconcile uncertain work before replay. Before
+replacing a mutating Executor, transferring Writer authority, or issuing Podway
+`v3` Design Regression (`group replan`, `replan_decisions`, `goal revise`),
+settle the Executor and descendants (on AGY: `invoke_subagent` and `swarm`
+workers, patch-harvested before `workspace: "share"` release/`kill` per
+[hosts/agy.md](hosts/agy.md)). Replacement Evaluators re-establish
+applicability without resetting grants, ordinals, or stopped-work bounds.
+Design and War Room Bases are version `"2"`; other Bases and all Default Groups
+are version `"1"`. Preserve prior
+sources, customizations, immutable sessions, and digest domains. Keep
+structural, synthetic, development, release, and Master acceptance separate.
 
 ## Producer and consumer alignment
 
-These owners implement the ordinary contract together. Helpers remain optional
-for ordinary dispatch.
+Helpers are optional for ordinary dispatch; prose checks do not verify roles.
 
-| Owner | Required alignment |
+| Owner | Alignment |
 | --- | --- |
-| [Task handler](../skills/task-handler/SKILL.md), [Epic handler](../skills/epic-handler/SKILL.md), [Epic validator](../skills/epic-validator/SKILL.md) | Produce assignments/checkpoints and consume actual Executor results and applicable Evaluator reports; preserve actual acceptance and commit authority |
-| [Release handler](../skills/release-handler/SKILL.md) and [release target contract](../skills/release-handler/references/release-orchestration.md) | Coordinator assignments/checkpoints, actual preparation/gate/correction/observation Executor handoffs and all four independent release assessments through existing v3 fields; retain original QA, post-hook, publication and Job/cleanup evidence, with installed results unverified |
-| [New feature](../skills/new-feature/SKILL.md), [new project](../skills/new-project/SKILL.md), [refactor](../skills/refactor/SKILL.md), [war-room](../skills/war-room/SKILL.md) | Use grouped native roles while preserving proposal, quality, exact-diff, leaf and non-Git boundaries |
-| Task phases: [plan](../skills/task-plan/SKILL.md), [implement](../skills/task-implement/SKILL.md), [refine](../skills/task-refine/SKILL.md), [verify](../skills/task-verify/SKILL.md), [document](../skills/task-document/SKILL.md), [review](../skills/task-review/SKILL.md), [close](../skills/task-close/SKILL.md) | Produce v3 handoffs or consume final assessments under a compatible ordinary handler; retain direct-invocation authority |
-| [Executor guidance](executor-guidance.md), [Goal Evaluator](../skills/goal-evaluator/SKILL.md) | Produce v3 reports without formal qualification prerequisites |
-| [Shared contract](agent-orchestration.md), [native mappings](native-agent-mappings.md) | Route ordinary v3 separately from formal/historical v1 for the current sources; preserve every existing v1 digest domain |
-| [Task](task-orchestration.md), [Epic](epic-orchestration.md), [Validation](validation-orchestration.md), [Design/diagnosis](design-diagnosis-orchestration.md), [node contracts](procedure-node-contracts.md) | Define grouped responsibilities, original evidence, semantic progression and recovery |
-| [Five bundled Procedures](../assets/podway/procedures/) | Align Action instructions, item prompts, artifact schemas, evidence selectors and Decision consumers; omit formal `delegation` from ordinary defaults |
-| [Assignment preparer](../skills/goal-evaluator/scripts/prepare_assignment.py), [dispatch renderer](../skills/goal-evaluator/scripts/render_dispatch.py) | Provide schema-selected ordinary v3 support through minimal `goal-evaluator/scripts/ordinary_assignment.py`; preserve v1 interfaces, outputs, exact bytes and digest domains |
-| [Codex binder](../skills/goal-evaluator/scripts/bind_prepared_delivery.py), [Claude binder](../skills/goal-evaluator/scripts/bind_claude_delivery.py), [mapper](../skills/goal-evaluator/scripts/map_native_delivery.py), [capture client](../skills/goal-evaluator/scripts/read_codex_thread.py) | Retain formal/historical contracts and rejection behavior; never synthesize v1 native provenance from ordinary v3 |
-| [Setup inspector](../skills/dev-setup/scripts/inspect_tools.py) | Align handler-structure, delegation and preview inspection; classify prior formal/custom sources without rewriting them |
-| Repository Procedure tests (`tests/unit/test_procedure_alignment_contracts.py`), setup tests (`tests/test_inspect_tools.py`), runtime fixtures (`tests/podway_runtime_qualification.py`) | Check executable routes, due checks, authority and source classification; preserve separate historical formal receipt coverage |
-
-Existing v1 Worker, Judge and recovery reports have no standalone parser or
-renderer: role instructions, workflow references and Procedure items own their
-production and consumption. The ordinary module supports assignment input and
-rendering only, without a generic report engine or native-call authentication.
-Repository package validation (`tests/validate.rb`) remains structural. Prose
-matching cannot verify role behavior; actual installed native progression,
-failure, rework and recovery require separate functional observations.
-
-Pre-start suitability dispatch preserves preparing-agent observations separately
-from the assigned Evaluator's `native` descriptor. Before actual dispatch, the Evaluator
-handle is explicitly unknown and its lifecycle is not-dispatched. The dispatcher
-may supply the actual available Evaluator handle; copied Executor handles never identify
-an independently assigned Evaluator. This is provenance, not native authentication.
+| [Task](../skills/task-handler/SKILL.md), [Epic](../skills/epic-handler/SKILL.md), [Validator](../skills/epic-validator/SKILL.md), [Release](../skills/release-handler/SKILL.md) handlers | Produce v3 assignments/checkpoints; consume actual handoffs/assessments; separate acceptance and commits |
+| [New feature](../skills/new-feature/SKILL.md), [new project](../skills/new-project/SKILL.md), [refactor](../skills/refactor/SKILL.md), [war-room](../skills/war-room/SKILL.md), `task-*` phases | Grouped native roles or v3 handoffs preserving exact-diff, leaf, direct, and non-Git bounds |
+| [Executor guidance](executor-guidance.md), [Goal Evaluator](../skills/goal-evaluator/SKILL.md), [agent-orchestration.md](agent-orchestration.md), [native-agent-mappings.md](native-agent-mappings.md) | Separate ordinary v3 from retained formal v1 / ordinary v2 continuation and v1 digest domains |
+| [Task](task-orchestration.md), [Epic](epic-orchestration.md), [Validation](validation-orchestration.md), [Design/diagnosis](design-diagnosis-orchestration.md), [node contracts](procedure-node-contracts.md), [five Procedures](../assets/podway/procedures/) | Grouped responsibilities, evidence selectors, Decision consumers; no formal `delegation` defaults |
+| `goal-evaluator/scripts/{prepare_assignment,render_dispatch,ordinary_assignment,ordinary_assignment_v2}.py` and formal binders (`bind_prepared_delivery.py`, `bind_claude_delivery.py`, `map_native_delivery.py`, `read_codex_thread.py`) | Route v3/v2/v1 by schema; never synthesize formal v1 provenance from v2/v3 |
+| `inspect_tools.py`, `tests/unit/test_procedure_alignment_contracts.py`, `tests/test_inspect_tools.py`, `tests/podway_runtime_qualification.py` | Executable routes, classification, and separate historical formal receipt coverage |

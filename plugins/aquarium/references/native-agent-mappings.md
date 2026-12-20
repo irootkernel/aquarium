@@ -14,11 +14,13 @@ not require native qualification or a private executor-record collector. The
 assignment preparer and renderer select the ordinary branch for
 `aquarium.assignment/v3`: preparation validates and copies supplied assignment
 content without reading a role snapshot; rendering returns
-`aquarium.prepared-dispatch/v3` with operative `dispatch_text`. The retained
-[v2 contract](ordinary-agent-orchestration-v2.md) routes `aquarium.assignment/v2`
-to `aquarium.prepared-dispatch/v2` separately. Ordinary preparation creates no
-accepted-task, configuration or result binding. Existing v1 inputs, outputs and
-digest encodings below remain unchanged; formal binders reject ordinary v2 and v3.
+`aquarium.prepared-dispatch/v3` with operative `dispatch_text`. The [ordinary v3 contract](ordinary-agent-orchestration.md#retained-contracts)
+retains ordinary v2 continuation semantics inline: explicit
+`aquarium.assignment/v2` inputs route to `aquarium.prepared-dispatch/v2` via
+`ordinary_assignment_v2.py` without translating role values, while current
+handlers produce v3 only. Ordinary preparation creates no accepted-task,
+configuration or result binding. Existing v1 inputs, outputs and digest
+encodings below remain unchanged; formal binders reject ordinary v2 and v3.
 
 These profiles describe the public surfaces and qualification obligations for
 `aquarium.codex-native/v1` and `aquarium.claude-native/v1`. Local preparation and
@@ -26,10 +28,28 @@ delivery mapping establish only their declared binding domains. Required
 delegation needs native qualification applicable to the exact operative role
 snapshot, accepted assignment, complete result and supported recovery path.
 Earlier qualification remains bound to its original inputs; changed operative
-bytes need fresh acknowledgement. Read the
-[formal v1 contract](formal-agent-orchestration-v1.md) and the installed `use-podway`
-delegation contract for acceptance obligations. Source declarations do not
-activate released managed copies or change an admitted session.
+bytes need fresh acknowledgement. The standalone formal v1 Markdown file was
+retired after ordinary v3 cutover; admitted formal v1 sessions retain these
+acceptance and receipt obligations inline alongside the installed `use-podway`
+delegation contract:
+
+- Keep `role_snapshot_digest`, `agent_configuration_digest`,
+  `accepted_task_digest`, `result_digest`, and Podway's `accepted_items_digest`
+  in distinct digest domains; never synthesize missing provenance or relabel
+  ordinary v2/v3 output as formal v1.
+- Separate native result acceptance (Primary verifies exact result bindings,
+  round accounting, and settled `idle`/`released` disposition) from Podway
+  Action completion (current package/attempt/item identities, mutation fences,
+  and genuine receipt applicability).
+- Reconcile uncertain dispatches, results, or acceptance requests against the
+  original backend/owner identity before replay; establish settlement and
+  quiescence before replacement without resetting grants, review ordinals, or
+  stopped-work boundaries.
+- Preserve immutable admitted snapshots under their compatible original release;
+  apply source updates only to separately authorized compatible successors.
+
+Source declarations do not activate released managed copies or change an
+admitted session.
 
 Pin the actual backend, host version, public schema, and integration revision in
 qualification evidence. The inspected reference versions are Codex CLI 0.162.0,

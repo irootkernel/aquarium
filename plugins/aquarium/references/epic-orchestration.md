@@ -16,8 +16,9 @@ original criteria and applicable current evidence. Independent cold
 Validation has its own Evaluator. Use the
 [ordinary role contract](ordinary-agent-orchestration.md) and
 [Handler mapping](#mapped-handler-roles-and-evidence). Settle a mutating
-Writer and descendants before replacement. Formal v1 evidence keeps its
-original [role and receipt contract](formal-agent-orchestration-v1.md).
+Writer and descendants before replacement. Formal v1 evidence keeps its original role, digest-domain, and receipt
+obligations summarized in [native-agent-mappings.md](native-agent-mappings.md)
+(retained continuation after standalone formal v1 Markdown retirement).
 
 Apply [directory-agent guidance](directory-agent-guidance.md),
 [artifact cleanup](artifact-cleanup.md), and

@@ -96,6 +96,7 @@ def test_real_inspector_distinguishes_product_inputs_without_executing_them(
             assert not (root / "docs").exists()
 
 
+@pytest.mark.legacy_v01_adaptive
 def test_toolchain_inspection_preserves_missing_pin_and_native_roles(tmp_path):
     scripts = ROOT / "plugins/aquarium/skills/dev-setup/scripts"
     spec = importlib.util.spec_from_file_location(

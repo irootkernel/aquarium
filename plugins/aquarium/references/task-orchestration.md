@@ -9,7 +9,8 @@ under its compatible original release.
 
 Use native Executors and independent report-only Evaluators. Bind evidence to
 the actual candidate, original criteria, checks, authority and public handles.
-Keep formal receipts under their original [formal contract](formal-agent-orchestration-v1.md).
+Keep formal receipts under their original formal v1 obligations summarized in
+[native-agent-mappings.md](native-agent-mappings.md) (retained continuation).
 The Coordinator owns approval, effect authorization and native progression.
 
 ## Planning and phase progression

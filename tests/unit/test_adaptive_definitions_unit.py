@@ -12,6 +12,8 @@ import yaml
 from jsonschema import Draft202012Validator
 from test_procedure_alignment_contracts import historical_package_file
 
+pytestmark = pytest.mark.legacy_v01_adaptive
+
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins/aquarium"
 spec = importlib.util.spec_from_file_location(

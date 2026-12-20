@@ -7,3 +7,6 @@ extend-exclude = [".venv", ".podway", ".gaori", ".mulgae", ".sorage"]
 addopts = ["-ra", "--strict-config", "--strict-markers", "--color=no", "--tb=short"]
 testpaths = ["tests/unit", "tests/e2e"]
 norecursedirs = [".git", ".venv", ".podway", ".gaori", ".mulgae", ".sorage"]
+markers = [
+  "legacy_v01_adaptive: tests coupled to v0.1.x adaptive_*.py, inspect_tools.py, inspect_global_tools.py, map_native_delivery.py, or manage_release_qa.py scheduled for Wave 4B/4C retirement",
+]

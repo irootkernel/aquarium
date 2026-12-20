@@ -100,7 +100,7 @@ Follow topology-first Sorage collaboration under `ADR-0017` (amending `ADR-0016`
 
 ## 8. `DIRWS` + `XREFS` Lifecycle (`aquarium-initiative-v3`) and Live-Truth `resume`
 
-On the default Podway path (requires `Podway >= v0.2.20`, Store generation 18; full contract in [podway-integration.md](../../../references/podway-integration.md)):
+On the default Podway path (requires Podway `v0.2.20+` within `0.2.x`, Store generation 18; full contract in [podway-integration.md](../../../references/podway-integration.md)):
 
 1. **Workspace path & permissions:** Create `~/.aquarium/initiative_podways/<INITIATIVE_ID>/` (disambiguated as `<home-slug>-<INITIATIVE_ID>` when multiple hubs share an ID) with `0700` directory permissions and `0600` file permissions strictly outside any `.git` repository or worktree. Initialize only after `Initiative Execution Envelope` approval via `podway --contract-generation 2 --workspace <PATH> --json init --workspace-kind directory --idempotency-key <key>`.
 2. **Bounded runtime metadata (`ADR-0003` reconciliation):** Store only bounded JSON metadata (persisted Herdr adapter/handles, Level-1 Channel UUID/`invocation_id` and logical-Epic-to-active-handle mapping, participating repo starting/current SHAs, child Podway session IDs, Epic handoff digests, Tier-1/Tier-2 summaries). Store **zero** credentials, tokens, or raw source copies, and create **zero** `.aquarium` files in any project repository.
