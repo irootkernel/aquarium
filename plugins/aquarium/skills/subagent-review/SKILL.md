@@ -98,22 +98,33 @@ wrong scope leaves the operation incomplete/failed. Preserve available reports
 and recover the same operation before considering another review. Matching
 endpoint fingerprints do not prove continuous stability.
 
-Adjudicate findings against original authority under finding disposition.
-Preserve evidence and source reports, deduplicate semantic issues and keep
-coordinator judgments separate. A supported gap is `unmet`; unresolved conflict
-or missing evidence is `unverified`. Do not use majority voting. Technical
-`APPROVE` requires a complete expected team, established target integrity and
-no actionable finding; completion also requires every applicable criterion met
-or legitimately not applicable and the owning workflow's remaining gates.
+Adjudicate findings against original authority under
+[finding-disposition.md](../../references/finding-disposition.md): build the
+pre-report read-only **Evidence Verification Ledger** (directly reading
+`path:line` or Git objects, callers, boundaries, tests, and authorities;
+requiring falsifying proof for `Invalid` and exact missing runtime/external
+evidence for `Needs confirmation`) and run 3-step active solution benchmarking
+on every `Valid` finding to record a **Recommended Optimal Solution** and
+rationale instead of copying a reviewer's suggested fix. Preserve evidence and
+source reports, deduplicate semantic issues and keep coordinator judgments
+separate. A supported gap is `unmet`; unresolved conflict or missing evidence
+is `unverified`. Do not use majority voting. Technical `APPROVE` requires a
+complete expected team, established target integrity and no actionable finding;
+completion also requires every applicable criterion met or legitimately not
+applicable and the owning workflow's remaining gates.
 
 Apply the shared reviewer-instruction-deviation policy. An incident does not
 by itself invalidate usable reports or create a product defect. Exclude
 prohibited results, preserve established coverage and identify compromised
 judgments. This operation performs no cleanup, remediation or replacement.
 
-Return purpose, target and exclusions, every expected role and native reference,
-operation status, findings and reasoned decisions, technical verdict,
-verification limits and completion criteria when applicable. Embedded handoff
-uses `review-route=subagent-review`, reviewer provenance and
-`backend-check-result=not-provided`. Forward results under the handoff contract;
-standalone review grants no remediation, staging, commit or further round.
+Present standalone user-facing reports in the [valid-first curated order](../../references/finding-disposition.md#valid-first-curated-user-report-order)
+(goal-first verdict -> prioritized `Valid` findings + Recommended Optimal
+Solutions -> `Needs confirmation` -> separated `Invalid` falsification summary
+-> role/delegation/lifecycle metadata). Return purpose, target and exclusions,
+every expected role and native reference, operation status, adjudicated
+findings, technical verdict, rejected count, verification limits and completion criteria when
+applicable. Embedded handoff uses `review-route=subagent-review`, reviewer
+provenance and `backend-check-result=not-provided`. Forward results under the
+handoff contract; standalone review grants no remediation, staging, commit or
+further round.

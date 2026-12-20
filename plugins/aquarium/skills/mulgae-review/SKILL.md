@@ -50,11 +50,24 @@ Read every accepted selected-role Markdown report admitted for the exact candida
 
 Apply the intent contract's assessment-state, partial-coverage, conflict-resolution, silence, non-applicability, duplicate-gap, and coordinator-evidence rules directly. Do not restate or weaken them locally. In particular, evidence that establishes a real gap makes the criterion `unmet`; an otherwise unresolved conflict remains `unverified`.
 
-Adjudicate every finding as a hypothesis using read-only evidence. Preserve reported severity, validity, effective priority, owner, affected paths, disposition, and missing authority. Do not fabricate a source line for missing implementation. Do not modify native findings or treat an aggregate assessment as a native Mulgae status.
+Adjudicate every finding as a hypothesis using read-only evidence under
+[finding-disposition.md](../../references/finding-disposition.md): build the
+pre-report **Evidence Verification Ledger** (directly checking `path:line` or
+Git objects, callers, boundaries, tests, and authorities; never defaulting
+lazily to `Needs confirmation` or omitting falsifying proof for `Invalid`) and
+run 3-step active solution benchmarking on every `Valid` finding to record a
+**Recommended Optimal Solution** and rationale rather than copying the
+reviewer's suggested fix. Preserve reported severity, validity, effective
+priority, owner, affected paths, disposition, and missing authority. Do not
+fabricate a source line for missing implementation. Do not modify native
+findings or treat an aggregate assessment as a native Mulgae status.
 
 ## Return the standalone report
 
-Report these sections distinctly:
+Follow the [valid-first curated user report order](../../references/finding-disposition.md#valid-first-curated-user-report-order)
+(goal-first verdict -> prioritized `Valid` findings + Recommended Optimal
+Solutions -> `Needs confirmation` with exact missing runtime/external check ->
+separated `Invalid` falsification summary -> route lifecycle/metadata), while ensuring these distinct route-specific contents are present (content checklist, not presentation order):
 
 1. Purpose, work unit, checkpoint, exact target, source identity and resolved Git operands, and included or excluded state.
 2. Native lifecycle facts: invocation, session, current root run or historical composite read, accepted reports, coverage, publication, CI, extraction quality, findings-query status, and recovery lineage.

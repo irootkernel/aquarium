@@ -120,7 +120,26 @@ preferences, speculation, and duplicates. Return technical `APPROVE` only when
 no actionable finding remains and the selected backend lifecycle is
 authoritative.
 
-The coordinator independently checks every finding against the exact target and authority without running checks or changing files. Preserve reported severity, classify validity as Valid, Invalid, or Needs confirmation, and assign an effective `Blocker`, `Critical`, `High`, `Medium`, or `Low` priority under the shared disposition contract; execution-dependent claims remain `runtime unverified`.
+Before adjudicating or reporting any finding, the coordinator constructs the
+read-only **Evidence Verification Ledger** under
+[finding-disposition.md](finding-disposition.md#evidence-verification-ledger)
+without running checks or changing files: directly inspect target source bytes
+(`path:line` or resolved Git objects), production callers, persistence and
+concurrency boundaries, existing tests, and canonical authorities. Do not
+forward unverified reviewer claims or default lazily to `Needs confirmation`
+when static read-only inspection settles truth; `Invalid` requires recording
+the contradicting premise, dead scenario, or `path:line`/authority evidence,
+and `Needs confirmation` requires naming the exact missing runtime or external
+evidence. Preserve reported severity, assign effective `Blocker`, `Critical`,
+`High`, `Medium`, or `Low` priority, and — as a Coordinator adjudication step
+scoped strictly to verified `Valid` findings' remedies (distinct from reviewer
+`change`-diff traversal limits) — run the 3-step active solution benchmarking in
+[finding-disposition.md](finding-disposition.md#benchmark-optimal-solutions-for-valid-findings)
+to record a **Recommended Optimal Solution** and rationale rather than copying
+the reviewer's `smallest remediation`. Execution-dependent claims remain
+`runtime unverified`. Present user-facing standalone reports in the
+valid-first curated order defined in
+[finding-disposition.md](finding-disposition.md#valid-first-curated-user-report-order).
 
 Return purpose, work-unit identity when applicable, checkpoint, source scope and
 resolved identity, included and excluded state, reviewer and backend, technical

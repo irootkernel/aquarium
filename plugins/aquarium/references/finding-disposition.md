@@ -5,21 +5,61 @@ Use this contract whenever Aquarium consumes findings from Mulgae Review, Herdr 
 ## Adjudicate before acting
 
 Apply [review strategies](review-strategy-contract.md): establish the applicable
-due requirement and concrete impact before assigning blocker status. Preserve
-a valid defect when rejecting an excessive remedy; seek a goal-preserving
-correction. Optional hardening and preferences do not create completion gaps.
+due requirement and concrete impact before assigning blocker status. Optional
+hardening and preferences do not create completion gaps.
 
-For every finding, preserve the provider's reported severity and independently record:
+### Evidence Verification Ledger
 
-- validity as `Valid`, `Invalid`, or `Needs confirmation`;
-- effective priority as `Blocker`, `Critical`, `High`, `Medium`, or `Low`;
-- the current requirement owner and affected repository-relative paths;
-- the disposition and the authority required for it.
+Before adjudicating or reporting any reviewer finding (`F1`, `F2`, ...; or
+`R<round>-<n>` for repeat follow-ups), the Coordinator constructs a read-only
+**Evidence Verification Ledger** by directly reading target source bytes
+(`path:line` via file reads for live targets or Git objects for committed
+targets), production callers, persistence and concurrency boundaries, existing
+tests, and canonical authorities (`AGENTS.md`, ADRs, specs).
 
-Record acceptance, partial acceptance or rejection with reasons and evidence,
-the actual correction and checks, remaining disagreement and effect on the
-original goal. Carry the response with source finding IDs into the next
-authorized Review Brief under [review intent](review-intent-contract.md).
+Do not forward unverified reviewer claims or default lazily to
+`Needs confirmation` whenever static read-only inspection settles truth within
+the route's `report-only` / `no checks` boundary:
+
+- `Invalid` requires recording the exact false premise, dead or unreachable
+  scenario, or contradicting `path:line` / authority evidence.
+- `Needs confirmation` requires naming the exact missing runtime or external
+  evidence that static inspection cannot settle.
+
+This initial-review ledger aligns with [Herdr Review Repeat](herdr-review-repeat.md#disposition-and-evidence-ledger)
+so follow-up continuations inherit one unified contract. Record per finding:
+
+| Field | Required content |
+| --- | --- |
+| Finding ID | Stable `F1`, `F2`, ... (or `R<round>-<n>` for repeat regressions), plus the producer's source ID when supplied |
+| Reported severity | Provider's original severity, preserved verbatim |
+| Target `path:line` / basis | Exact repository-relative `path:line` (or omitted-requirement location and inspected absence evidence) |
+| Inspected evidence | Directly read source, caller, boundary, test, and authority citations |
+| Validity | `Valid`, `Invalid`, or `Needs confirmation` |
+| Proof / missing check | Falsifying proof (`Invalid`), exact missing runtime/external check (`Needs confirmation`), or verified impact (`Valid`) |
+| Effective priority | `Blocker`, `Critical`, `High`, `Medium`, or `Low` |
+| Owner | Current requirement owner |
+| Disposition & remedy | Proposed or applied disposition, plus **Recommended Optimal Solution** and rationale for `Valid` findings (repeat continuations also carry worker/reviewer consensus statuses; an unresolved `Needs confirmation` item remains open as `Disputed` with its exact missing check until resolved, never silently withdrawn) |
+
+### Benchmark optimal solutions for Valid findings
+
+For every verified `Valid` finding, never blindly copy the reviewer's
+`smallest remediation`. Preserve the valid defect when rejecting an excessive
+or goal-harming remedy, and run a 3-step evaluation before recommending a fix:
+
+1. Audit the reviewer's suggested fix for goal preservation, regression or
+   side-effect risk, and surrounding architectural contracts.
+2. Actively inspect neighboring modules, shared helpers, and established
+   repository patterns to check whether a cleaner, more durable, or lower-risk
+   alternative exists.
+3. Record the **Recommended Optimal Solution** alongside a concise rationale
+   explaining why it improves upon (or confirms) the reviewer's proposal.
+
+For every finding, also record acceptance, partial acceptance or rejection with
+reasons and evidence, the actual correction and checks when applied, remaining
+disagreement, and effect on the original goal. Carry the response with source
+finding IDs into the next authorized Review Brief under
+[review intent](review-intent-contract.md).
 
 Effective priority records impact; it does not by itself require another review. A valid finding with an established effect on current correctness, acceptance criteria, security, privacy, public API behavior, schema, migration, persistence, lifecycle safety, or required evidence is at least `Medium`. Preserve that priority when its correction qualifies for local settlement below. Invalid findings require no remediation. `Needs confirmation` cannot support completion. Resolve it from existing authorized evidence or checks covered by the owning execution envelope. Otherwise report the exact missing evidence and authority. Confirmation consumes no provider-review round unless the provider review itself runs again.
 
@@ -141,5 +181,26 @@ settlement boundary.
 For a staged target, an approved remediation envelope includes modifying and exactly restaging already staged affected paths. Do not add a previously unstaged correction path, disturb unrelated index entries, or commit. A canonical deferred-feedback or TODO owner required by a Low disposition is separate post-review disposition output: add and stage that owner only when the remediation envelope already covers it, report it outside the reviewed target, and record that the review predates it; otherwise obtain authority first. Verify the resulting staged candidate and its separation from unrelated work. For `head`, `commit`, or `range`, never alter the original Git objects; create a separately authorized corrected candidate representation or stop when the workflow has no such authority. Never switch backend or source scope silently.
 
 ## Report the outcome
+
+### Valid-first curated user report order
+
+Present standalone user-facing review reports in this valid-first order (while
+preserving all route-specific sections and embedded handoff fields):
+
+1. Goal-first verdict and verification status (`met`, `partly met`,
+   `unverified`, or `blocked`), including whether whole-work-unit completion
+   was assessed.
+2. **Verified Valid Findings & Recommended Optimal Solutions**, ordered by
+   effective priority (`Blocker` -> `Low`), pairing verified root-cause
+   evidence with the benchmarked optimal solution and rationale.
+3. `Needs confirmation` items naming the exact missing runtime or external check
+   that static inspection cannot settle.
+4. **Rejected (`Invalid`) Findings Summary**, separated below valid items with
+   concise falsifying `path:line` or authority proof (never interleaved with or
+   leading ahead of valid findings).
+5. Route-specific lifecycle, provenance, handle/continuation metadata, skipped
+   checks or limitations, and embedded route-neutral handoff fields
+   (`review-operation`, `review-evidence-reference`, `backend-check-result`
+   when applicable, and `rejected count`).
 
 Return counts by reported severity, effective priority, validity, and disposition. For each valid or confirmation-needed finding, include its source ID and exact path when the producer supplies them, reported severity, effective priority, owner, disposition, verification state, whether the last provider review predates the current bytes, and any missing authority. For omitted implementation, preserve the requirement identity, expected location, and inspected absence evidence instead of fabricating a producer ID or path. A technical `APPROVE` requires no unresolved valid or confirmation-needed finding and an authoritative backend lifecycle result. Completion additionally requires the separate criterion assessment defined by the review-intent contract; neither result substitutes for the other.

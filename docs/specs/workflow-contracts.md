@@ -242,6 +242,26 @@ limit, and stays outside embedded handlers and Static Review Contract
 operations. `AGREED` records dialogue consensus. Technical `APPROVE`, workflow
 acceptance and assessment ordinals follow their own contracts.
 
+Across `herdr-review`, `mulgae-review`, and `subagent-review`, Coordinators
+apply the shared adjudication and reporting rules in
+[finding-disposition.md](../../plugins/aquarium/references/finding-disposition.md)
+before issuing a report: construct a read-only **Evidence Verification Ledger**
+(directly checking target `path:line` or resolved Git objects, production
+callers, persistence/concurrency boundaries, existing tests, and canonical
+authorities; prohibiting unverified forwarding or lazy `Needs confirmation`
+defaults; requiring falsifying proof for `Invalid` and exact missing
+runtime/external evidence for `Needs confirmation`, aligned with
+`herdr-review-repeat.md`'s ledger for `$aquarium:herdr-review-repeat` follow-ups), run 3-step
+active solution benchmarking on every verified `Valid` finding to record a
+**Recommended Optimal Solution** and rationale rather than copying the
+reviewer's `smallest remediation`, and present standalone user-facing reports
+valid-first (goal-first verdict -> prioritized `Valid` findings with optimal
+solutions -> `Needs confirmation` -> separated `Invalid` falsification summary
+-> route lifecycle, handle, and continuation metadata) while preserving all
+route-specific sections and embedded route-neutral handoff fields
+(`review-operation`, `review-evidence-reference`,
+`backend-check-result=not-provided` where applicable, and `rejected count`).
+
 ## Set Up a Repository
 
 Project development toolchain setup follows the [project toolchain contract](../../plugins/aquarium/references/project-toolchains.md). Repository diagnosis separates static `mise` declarations, native support constraints, and `PATH` observations. Global `mise` preparation, local adoption, and runtime installation retain their individual approval boundaries, and test execution requires prepared runtimes and dependencies with automatic installation disabled.

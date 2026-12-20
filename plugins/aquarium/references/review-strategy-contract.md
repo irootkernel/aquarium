@@ -39,11 +39,20 @@ universal admission requirement. Preserve real correctness, security,
 data-integrity and native-contract defects and missing required evidence.
 
 Optional future hardening and aesthetic preferences do not become blockers by
-being mentioned. Assess the defect separately from its suggested remedy. If a
-remedy unnecessarily disables required behavior, retain the valid defect and
-seek a correction that preserves the goal. A genuine conflict between required
-functionality and a binding constraint needs an explicit product decision;
-silently deleting functionality cannot establish completion.
+being mentioned. Assess the defect separately from its suggested remedy. For
+every verified `Valid` finding, run the 3-step active solution benchmarking in
+[finding-disposition.md](finding-disposition.md#benchmark-optimal-solutions-for-valid-findings)
+instead of blindly copying the reviewer's `smallest remediation`: (1) audit the
+suggested fix for goal preservation, regression or side-effect risk, and
+surrounding architectural contracts; (2) inspect neighboring modules, shared
+helpers, and established repository patterns for cleaner, more durable, or
+lower-risk alternatives; and (3) record the **Recommended Optimal Solution**
+with a concise rationale explaining why it improves upon (or confirms) the
+reviewer's proposal. If a remedy unnecessarily disables required behavior,
+retain the valid defect and seek a correction that preserves the goal. A genuine
+conflict between required functionality and a binding constraint needs an
+explicit product decision; silently deleting functionality cannot establish
+completion.
 
 Apply parent-Epic constraints without demanding unfinished future members
 prematurely. Use existing disposition and local settlement; do not add another
