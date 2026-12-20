@@ -25,3 +25,4 @@ __pycache__/
 
 .targets.yaml
 /.target.yaml
+/config.yaml

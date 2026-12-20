@@ -22,6 +22,7 @@ export RUSTUP_AUTO_INSTALL := 0
 export GIT_PAGER := cat
 export PAGER := cat
 export PYTEST_DISABLE_PLUGIN_AUTOLOAD := 1
+export AQUARIUM_IGNORE_LOCAL_CONFIG := 1
 override PYTEST_ADDOPTS :=
 export PYTEST_ADDOPTS
 

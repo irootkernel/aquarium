@@ -1,0 +1,4 @@
+# Machine-local isolation workspace configuration (copy to /config.yaml; gitignored).
+# Zero secrets, zero workflow SOT (ADR-0003, ADR-0018).
+schema: aquarium.repo-config/v1
+isolation_dir: /Volumes/RootKernel/RootKernel/_scratch/aquarium
