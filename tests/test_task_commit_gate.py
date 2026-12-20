@@ -1068,3 +1068,28 @@ def test_cd_command_substitution_does_not_skip_commit_check(
         denied["hookSpecificOutput"]["permissionDecisionReason"]
         == gate.MISSING_GATE_REASON
     )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit --no-verif -m x",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit --auth='A <a@b>' -m x",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit --pathspec=foo -m x",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit --all -m x",
+        'AQUARIUM_COMMIT_GATE=task-commit-v1 git -C "$REPO" commit --no-verify -m x',
+    ],
+)
+def test_abbreviated_forbidden_long_options_and_dynamic_dash_c_denied(
+    make_repo: Callable[[str | None], Path], command: str
+) -> None:
+    gate = load_hook_module()
+    repo = make_repo("TASK-1 | In Progress\n")
+    configure_identity(repo)
+    denied = run_hook(repo, command)
+    assert_denied(denied)
+    assert denied is not None
+    assert (
+        denied["hookSpecificOutput"]["permissionDecisionReason"]
+        == gate.FORBIDDEN_COMMIT_FLAGS_REASON
+    )

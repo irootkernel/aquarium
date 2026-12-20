@@ -13,7 +13,7 @@ hardening and preferences do not create completion gaps.
 Before adjudicating or reporting any reviewer finding (`F1`, `F2`, ...; or
 `R<round>-<n>` for repeat follow-ups), the Coordinator constructs a read-only
 **Evidence Verification Ledger** by directly reading target source bytes
-(`path:line` via file reads for live targets or Git objects for committed
+(`path:line` via file reads for live targets, index objects for `staged`, or Git objects for committed
 targets), production callers, persistence and concurrency boundaries, existing
 tests, and canonical authorities (`AGENTS.md`, ADRs, specs).
 
@@ -39,7 +39,7 @@ so follow-up continuations inherit one unified contract. Record per finding:
 | Proof / missing check | Falsifying proof (`Invalid`), exact missing runtime/external check (`Needs confirmation`), or verified impact (`Valid`) |
 | Effective priority | `Blocker`, `Critical`, `High`, `Medium`, or `Low` |
 | Owner | Current requirement owner |
-| Disposition & remedy | Proposed or applied disposition, plus **Recommended Optimal Solution** and rationale for `Valid` findings (repeat continuations also carry worker/reviewer consensus statuses; an unresolved `Needs confirmation` item remains open as `Disputed` with its exact missing check until resolved, never silently withdrawn) |
+| Disposition & remedy | Proposed or applied disposition, plus **Recommended Optimal Solution** and rationale for `Valid` findings (repeat continuations also carry worker/reviewer consensus statuses; keep an unresolved `Needs confirmation` item explicitly open with its exact missing runtime/external check rather than conflating it with `Disputed (Not Changed)` counter-evidence, and never silently withdraw it) |
 
 ### Benchmark optimal solutions for Valid findings
 

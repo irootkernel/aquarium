@@ -1008,7 +1008,10 @@ def commit_args_are_forbidden(args: list[str]) -> bool:
             return True
         if token.startswith("--"):
             option_name = token.split("=", 1)[0]
-            if option_name in COMMIT_FORBIDDEN_LONG_OPTIONS:
+            if option_name in COMMIT_FORBIDDEN_LONG_OPTIONS or any(
+                forbidden.startswith(option_name)
+                for forbidden in COMMIT_FORBIDDEN_LONG_OPTIONS
+            ):
                 return True
             if option_name in COMMIT_VALUE_LONG_OPTIONS and "=" not in token:
                 index += 2
@@ -1073,7 +1076,11 @@ def git_commit_invocation(
         if token == "-C":
             if index + 1 >= len(segment):
                 return None
-            candidate = Path(segment[index + 1])
+            raw_path = segment[index + 1]
+            if any(char in raw_path for char in "$`"):
+                index += 2
+                continue
+            candidate = Path(os.path.expanduser(raw_path))
             git_path_base = (
                 candidate if candidate.is_absolute() else git_path_base / candidate
             )
@@ -1083,7 +1090,11 @@ def git_commit_invocation(
         if token in {"--git-dir", "--work-tree"}:
             if index + 1 >= len(segment):
                 return None
-            candidate = Path(segment[index + 1])
+            raw_path = segment[index + 1]
+            if any(char in raw_path for char in "$`"):
+                index += 2
+                continue
+            candidate = Path(os.path.expanduser(raw_path))
             candidate = (
                 candidate if candidate.is_absolute() else git_path_base / candidate
             )

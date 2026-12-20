@@ -745,10 +745,7 @@ extends a deadline. The 26100 s multiplier is the resource's maximum Job
 duration under its registered ceilings: the manual path's prepare 1800 +
 manual 21600 + collect 900 + cleanup 1800, which is longer than the
 automatic path with its 7200 s run ceiling.
-Known behavior: a wrapper terminated by a signal stops observing only. A
-native `haepari wait` or `events --follow` child it started may continue
-until its own timeout or the Job's end; those children are read-only, change
-no state, and reconnect never depends on them.
+Current behavior (`EPIC-063` `TASK-306`): `host_wrapper.py` runs every `invoke()` child in its own session (`start_new_session=True`) alongside active `Observer` instances and tears down in-flight observation children (`haepari wait`, `events --follow`) with bounded process-group signals on `SIGTERM`/`SIGHUP`/`SIGINT` (exiting `2`) without cancelling native Haepari Jobs; interrupted mutating calls (`submit`, `cancel`, `manual complete`) report uncertain mutation state and reconciliation guidance. The historical TASK-088 notes below predate `TASK-306`.
 
 The live TASK-088 results were produced against the tested artifact from
 `b7c227e`, development version `0.1.21-dev.b7c227e301a9`, with harness tree

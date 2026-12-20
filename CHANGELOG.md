@@ -22,7 +22,7 @@ This file records concise shipped outcomes and the planned next stable release.
 - Reconcile `.gaori/tester.yaml` (`test-int` upgraded to `parser: pytest`, calibrated stage and aggregate timeouts, and `test-gaori-compat` / `test-sanho-compat` entries) and canonical testing documentation (`TESTING.md`, `tests/AGENTS.md`, `docs/architecture/verification.md`), resolving `DF-009` and `DF-010`.
 - Defer `EPIC-045` and `EPIC-046` with Wave 4C re-entry conditions; harden `herdr-review` and shared review disposition/strategy/report contracts (pre-report read-only evidence verification ledger, active alternative-solution benchmarking, and valid-first curated reporting); align `mulgae-review` and `subagent-review` report ordering.
 - Enforce parent-Epic `Planned -> In Progress` start reconciliation across Handler/Squad entrypoints with a pre-commit roadmap consistency guard in `task-commit`, closing `DF-005`.
-- Close open-ended `>=` SemVer upper bounds on `podway` (`0.2.x`, `>= 0.2.20`) and `mulgae` (`0.1.x`, `>= 0.1.28`, preserving `+build` metadata and rejecting huge-integer overflows) across inspectors, runtime guards, and docs.
+- Close open-ended `>=` SemVer upper bounds on `podway` (`0.2.x`, `>= 0.2.20`) and `mulgae` (`0.1.x`, `>= 0.1.28`, preserving `+build` metadata and avoiding integer-conversion overflows on huge patch numbers) across inspectors, runtime guards, and docs.
 - Compact `plugins/aquarium/references/ordinary-agent-orchestration.md` in place (preserving `#producer-and-consumer-alignment` and inline v2 retained-continuation semantics) and reconcile all 12 verified consumers with inline formal v1 acceptance/receipt obligations and an archive Git-tag code span.
 
 ### Fixed
