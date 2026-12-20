@@ -723,31 +723,33 @@ def host_fixture(tmp_path, monkeypatch, context, results, *, controls=None):
         controls = {}
     real_run = subprocess.run
 
-    def process(argv, **kwargs):
-        if argv[0] == "ssh":
-            calls.append(("ssh",))
-            if controls.pop("disconnect", False):
-                return subprocess.CompletedProcess(argv, 255, "", "ssh disconnected")
-            script = kwargs["input"]
-            preflight, command = script.split("exec /usr/bin/env -i", 1)
-            assert (
-                "tests/vm/recipes/guest_entry.sh --suite mulgae-adoption --phase verify-completion"
-                in command
-            )
-            shell = real_run(["/bin/sh", "-s"], **{**kwargs, "input": preflight})
-            if shell.returncode:
-                return shell
-            calls.append(("guest-verifier",))
-            with (
-                monkeypatch.context() as patch,
-                redirect_stdout(io.StringIO()) as output,
-            ):
-                patch.setenv("HAEPARI_PARENT_CONTEXT", PARENT)
-                code = guest_phase(patch, "verify-completion")
-            return subprocess.CompletedProcess(argv, code, output.getvalue(), "")
-        if argv[0] != str(fake):
+    def ssh_process(argv, **kwargs):
+        if argv[0] != "ssh":
             return real_run(argv, **kwargs)
-        command = tuple(argv[1:])
+        calls.append(("ssh",))
+        if controls.pop("disconnect", False):
+            return subprocess.CompletedProcess(argv, 255, "", "ssh disconnected")
+        script = kwargs["input"]
+        preflight, command = script.split("exec /usr/bin/env -i", 1)
+        assert (
+            "tests/vm/recipes/guest_entry.sh --suite mulgae-adoption --phase verify-completion"
+            in command
+        )
+        shell = real_run(["/bin/sh", "-s"], **{**kwargs, "input": preflight})
+        if shell.returncode:
+            return shell
+        calls.append(("guest-verifier",))
+        with (
+            monkeypatch.context() as patch,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            patch.setenv("HAEPARI_PARENT_CONTEXT", PARENT)
+            code = guest_phase(patch, "verify-completion")
+        return subprocess.CompletedProcess(argv, code, output.getvalue(), "")
+
+    def haepari_invoke(binary, *arguments, timeout=120, mutating=False):
+        assert binary == str(fake)
+        command = tuple(arguments)
         calls.append(command)
         current = {
             "job_id": "job-one",
@@ -785,21 +787,21 @@ def host_fixture(tmp_path, monkeypatch, context, results, *, controls=None):
                 ],
             }
         else:
+            assert mutating
             assert command[:3] == ("manual", "complete", "job-one")
             raw = Path(command[4]).read_bytes()
             assert json.loads(raw)["expected_revision"] == current["job_revision"]
             controls.setdefault("sent", []).append(raw)
             if controls.pop("uncertain", False):
-                raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+                raise host.Refusal(
+                    "Haepari caller deadline expired; reconnect with the original "
+                    "run directory, spec and key"
+                )
             data = current
-        return subprocess.CompletedProcess(
-            argv,
-            0,
-            json.dumps({"schema": host.ENVELOPE_SCHEMA, "ok": True, "data": data}),
-            "",
-        )
+        return 0, {"schema": host.ENVELOPE_SCHEMA, "ok": True, "data": data}
 
-    monkeypatch.setattr(subprocess, "run", process)
+    monkeypatch.setattr(subprocess, "run", ssh_process)
+    monkeypatch.setattr(host, "invoke", haepari_invoke)
     return run, calls, spec
 
 
@@ -1079,9 +1081,11 @@ def test_real_host_collection_preserves_nonpass_and_blocks_promotions(
         "artifacts": listed,
     }
 
-    def export(argv, **kwargs):
-        assert argv[1:4] == ["export", "job-one", "--to"]
-        destination = Path(argv[4])
+    def export(binary, *arguments, timeout=120, mutating=False):
+        assert binary == "fake"
+        assert not mutating
+        assert arguments[:3] == ("export", "job-one", "--to")
+        destination = Path(arguments[3])
         for row in listed:
             target = destination / "artifacts" / row["path"]
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -1112,14 +1116,9 @@ def test_real_host_collection_preserves_nonpass_and_blocks_promotions(
         manifest = json.loads((destination / "manifest.json").read_text())
         manifest["result"] = terminal
         host.save(destination / "manifest.json", manifest)
-        return subprocess.CompletedProcess(
-            argv,
-            0,
-            json.dumps({"schema": host.ENVELOPE_SCHEMA, "ok": True, "data": {}}),
-            "",
-        )
+        return 0, {"schema": host.ENVELOPE_SCHEMA, "ok": True, "data": {}}
 
-    monkeypatch.setattr(subprocess, "run", export)
+    monkeypatch.setattr(host, "invoke", export)
     actual, code = host.settle_suite_result(
         "fake", run, record, entry, reported, host.VERDICT_EXITS[reported], terminal
     )

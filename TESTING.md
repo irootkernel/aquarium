@@ -314,6 +314,22 @@ within ceiling `86400`; observer budgets use `AQUARIUM_VM_WAIT_TIMEOUT` and
 not itself select an exit code. If a native PASS lacks verified exported
 consumer cleanup, the wrapper reports ACCEPTANCE-BLOCKED with exit `3`;
 native FAIL, CANCELLED and INCOMPLETE retain their respective exit codes.
+`invoke()` runs every CLI child in its own session (`start_new_session=True`)
+alongside active `Observer` instances in a thread-safe registry. Timeouts and
+main-thread `SIGTERM`, `SIGHUP`, and `SIGINT` handlers perform bounded
+process-group teardown (`SIGTERM`, grace, `SIGKILL` while the unreaped leader
+pins the group, and `waitpid` reap) without cancelling native Haepari Jobs,
+returning exit `2`: read-only observation interrupts report stopped observation
+children and reconnect guidance, while interrupted mutating `submit`, `cancel`,
+or `manual complete` calls report uncertain mutation state and reconciliation
+guidance. On macOS Darwin `killpg` `EPERM`, `_signal_group()` polls owned
+unreaped leader exit across a bounded `0.25s` settle window (`10ms` steps) and
+accepts `EPERM` only after exit is confirmed; live permission refusals and lost
+ownership remain `UNKNOWN / OBSERVER_TEARDOWN_INCOMPLETE` (exit `2`). Offline
+unit tests verify these paths with real Darwin subprocesses (and simulated
+live permission refusals); the live
+`manual-hold` signal/disconnect demonstration remains `unverified` until
+separately executed.
 It emits JSON-line
 stdout reports and retains observations in `RUN_DIR/run.json`. GNU `make` maps a
 failed recipe to `2`, so capture the wrapper process exit separately. Workload

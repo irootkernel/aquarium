@@ -258,9 +258,27 @@ The pilot also observed conservative wrapper `UNKNOWN` after
 that uncertain observation and reconcile the original native Job and owned
 observer state. Reconnect with the original run directory to obtain its actual
 terminal disposition and verified export; neither a new Job nor an assumed
-successful teardown resolves the gap. The cause remains unproven. Separately,
-private physical-restoration proof cannot replace missing required output in a
-native export; delivered consumer cleanup remains unverified in that case.
+successful teardown resolves the gap. In `tests/vm/host_wrapper.py`, every
+`invoke()` child runs in its own session (`start_new_session=True`) and is
+tracked alongside active `Observer` instances in a thread-safe registry. Caller
+timeouts and main-thread `SIGTERM`, `SIGHUP`, and `SIGINT` handlers unwind
+deterministically with bounded process-group teardown (`SIGTERM`, grace,
+`SIGKILL` while the unreaped leader pins the process group, and `waitpid` reap)
+without cancelling native Haepari Jobs, returning exit `2`. Interruption during
+a read-only observation reports that in-flight observation children were
+stopped and instructs reconnection with the original run directory; interruption
+during a mutating `submit`, `cancel`, or `manual complete` call reports an
+uncertain mutation outcome and instructs reconciling the original request key
+and Job state before retrying. On macOS Darwin `killpg` `EPERM`, the wrapper
+polls owned unreaped leader exit over a bounded `0.25s` settle window (`10ms`
+steps) and accepts `EPERM` only when exit is positively confirmed; live
+permission refusals and lost ownership still fail closed as
+`UNKNOWN / OBSERVER_TEARDOWN_INCOMPLETE`. The historical pilot's cause remains
+recorded as unproven at that observation, and the live `manual-hold`
+signal/disconnect demonstration remains `unverified` until separately executed.
+Separately, private physical-restoration proof cannot replace missing required
+output in a native export; delivered consumer cleanup remains unverified in that
+case.
 
 This runbook authorizes no host candidate installation, controller replacement,
 VM power operation, or publication.

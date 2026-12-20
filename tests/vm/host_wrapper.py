@@ -11,6 +11,7 @@ candidate on the host.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -45,6 +46,14 @@ EXIT_VERDICTS = {value: key for key, value in VERDICT_EXITS.items()}
 EXIT2_CLASSIFICATIONS = {"RESULT_UNAVAILABLE", "CONFLICT", "INVALID_REQUEST"}
 PROBE_KINDS = {"identical-replay", "changed-survivor-replay", "admit-despite-gap"}
 KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_EPERM_SETTLE_SECONDS = 0.25
+_EPERM_SETTLE_INTERVAL = 0.01
+_DEFAULT_STOP_GRACE = 10.0
+_DEFAULT_REAP_BOUND = 10.0
+_DEFAULT_JOIN_BOUND = 5.0
+_SIGNAL_STOP_GRACE = 2.0
+_SIGNAL_REAP_BOUND = 2.0
+_SIGNAL_JOIN_BOUND = 2.0
 # The registered resource-v2 ceilings make 26100 s the longest possible Job
 # (prepare 1800 + manual 21600 + collect 900 + cleanup 1800); the tagged queue
 # rule requires queue_seconds >= (jobs ahead + 1) * that maximum.
@@ -83,31 +92,438 @@ def report(kind: str, **payload: Any) -> None:
     print(json.dumps({"kind": kind, **payload}, ensure_ascii=False), flush=True)
 
 
-def invoke(binary: str, *args: str, timeout: int = 120) -> tuple[int, dict[str, Any]]:
+class _WrapperSignalInterrupt(BaseException):
+    """Raised by the main-thread signal handler so finally blocks unwind."""
+
+    def __init__(self, signum: int) -> None:
+        super().__init__(f"wrapper interrupted by signal {signum}")
+        self.signum = signum
+        self.mutating_interrupted = False
+        self.problems: list[str] = []
+
+
+def _is_mutating_command(args: tuple[str, ...]) -> bool:
+    if not args:
+        return False
+    if args[0] in {"submit", "cancel"}:
+        return True
+    return args[:2] == ("manual", "complete")
+
+
+def _leader_exited_unreaped(pid: int) -> bool:
+    """True once the leader exited; it stays a zombie, pinning the pgid.
+
+    Raises ChildProcessError when the child is no longer ours to
+    observe; that is a reported problem, never confirmed exit.
+    """
+    result = os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    return result is not None and result.si_pid == pid
+
+
+def _confirm_eperm_zombie_exit(
+    pid: int,
+    leader_exited_fn: Any,
+    *,
+    settle_seconds: float = _EPERM_SETTLE_SECONDS,
+    poll_interval: float = _EPERM_SETTLE_INTERVAL,
+) -> bool:
+    """Confirm whether Darwin killpg EPERM is a zombie-only group response.
+
+    Polls leader_exited_fn(pid) over a bounded settle window without reaping.
+    Returns True only when the owned child's exit is positively observed.
+    ChildProcessError returns False immediately.
+    """
+    deadline = time.monotonic() + settle_seconds
+    while True:
+        try:
+            if leader_exited_fn(pid):
+                return True
+        except ChildProcessError:
+            return False
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        time.sleep(min(poll_interval, remaining))
+
+
+def _signal_group(
+    pid: int,
+    sig: int,
+    problems: list[str],
+    *,
+    label: str = "observer",
+    leader_exited_fn: Any = None,
+) -> None:
+    """Signal an owned process group while its unreaped leader pins the pgid.
+
+    macOS answers EPERM (not ESRCH) when the only member left is the
+    zombie leader; that is "nothing live to signal" only once the leader's
+    exit is confirmed within the bounded settle window, otherwise a
+    reported problem.
+    """
+    exited_fn = leader_exited_fn or _leader_exited_unreaped
     try:
-        result = subprocess.run(
-            [binary, *args],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
+        os.killpg(pid, sig)
+    except ProcessLookupError:
+        pass
+    except PermissionError as error:
+        if not _confirm_eperm_zombie_exit(pid, exited_fn):
+            problems.append(f"signal {sig} to the {label} group refused: {error}")
+    except OSError as error:
+        problems.append(f"signal {sig} to the {label} group failed: {error}")
+
+
+def _stop_process_group(
+    process: subprocess.Popen[Any],
+    *,
+    grace: float = _DEFAULT_STOP_GRACE,
+    reap_bound: float = _DEFAULT_REAP_BOUND,
+    label: str = "observer",
+    signal_group_fn: Any = None,
+    leader_exited_fn: Any = None,
+    problems: list[str] | None = None,
+) -> tuple[int | None, list[str]]:
+    """Run bounded SIGTERM -> grace -> SIGKILL -> WNOHANG reap on a group."""
+    issues = problems if problems is not None else []
+    if process.returncode is not None:
+        return process.returncode, issues
+    pid = process.pid
+    exited_fn = leader_exited_fn or _leader_exited_unreaped
+    sig_fn = signal_group_fn or (
+        lambda target_pid, sig, out: _signal_group(
+            target_pid, sig, out, label=label, leader_exited_fn=exited_fn
         )
-    except subprocess.TimeoutExpired:
-        raise Refusal(
-            "Haepari caller deadline expired; reconnect with the original run "
-            "directory, spec and key"
-        ) from None
-    if result.returncode < 0:
+    )
+    owned = True
+    sig_fn(pid, signal.SIGTERM, issues)
+    deadline = time.monotonic() + grace
+    try:
+        while True:
+            if exited_fn(pid):
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            time.sleep(min(0.05, remaining))
+    except ChildProcessError:
+        owned = False
+        issues.append(f"{label} leader is no longer an owned child")
+    returncode: int | None = None
+    if owned:
+        # Always escalate while the unreaped leader pins the pgid.
+        sig_fn(pid, signal.SIGKILL, issues)
+        deadline = time.monotonic() + reap_bound
+        reaped = False
+        try:
+            while True:
+                waited, status = os.waitpid(pid, os.WNOHANG)
+                if waited == pid:
+                    returncode = os.waitstatus_to_exitcode(status)
+                    process.returncode = returncode
+                    reaped = True
+                    break
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                time.sleep(min(0.05, remaining))
+        except ChildProcessError:
+            issues.append(f"{label} leader status unavailable during reap")
+        if not reaped and not any("status unavailable" in p for p in issues):
+            issues.append(f"{label} leader not reaped within bounds")
+    return returncode, issues
+
+
+def _close_process_pipes(process: subprocess.Popen[Any]) -> list[str]:
+    issues: list[str] = []
+    for name in ("stdout", "stderr"):
+        stream = getattr(process, name, None)
+        if stream is not None:
+            try:
+                stream.close()
+            except OSError as error:
+                issues.append(f"{name} pipe close failed: {error}")
+    return issues
+
+
+class _ActiveChild:
+    def __init__(
+        self,
+        entry_id: int,
+        *,
+        kind: str,
+        mutating: bool,
+        process: subprocess.Popen[Any] | None = None,
+        observer: Any = None,
+    ) -> None:
+        self.entry_id = entry_id
+        self.kind = kind
+        self.mutating = mutating
+        self.process = process
+        self.observer = observer
+        self.lock = threading.Lock()
+        self.torn_down = False
+
+
+class _ActiveChildRegistry:
+    """Thread-safe tracker for in-flight invoke() children and Observers."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._next_id = 0
+        self._entries: dict[int, _ActiveChild] = {}
+        self._mutating_interrupted = False
+        self._teardown_problems: list[str] = []
+        self._defer_depth = 0
+        self._pending_signum: int | None = None
+        self._unwinding = False
+
+    def reset_interrupt_state(self) -> None:
+        with self._lock:
+            self._mutating_interrupted = False
+            self._teardown_problems.clear()
+            self._defer_depth = 0
+            self._pending_signum = None
+            self._unwinding = False
+
+    def handle_signal(self, signum: int) -> bool:
+        """Return True if the caller should raise _WrapperSignalInterrupt now.
+
+        Runs exclusively on the main thread inside a Python signal handler;
+        never acquires self._lock to avoid self-deadlock when the signal
+        interrupts the main thread while it holds self._lock.
+        """
+        if self._unwinding:
+            return False
+        if self._defer_depth > 0:
+            if self._pending_signum is None:
+                self._pending_signum = signum
+            return False
+        self._pending_signum = None
+        self._unwinding = True
+        return True
+
+    @contextlib.contextmanager
+    def defer_signals(self):
+        """Defer raising _WrapperSignalInterrupt until leaving a critical block."""
+        if threading.current_thread() is not threading.main_thread():
+            yield
+            return
+        self._defer_depth += 1
+        try:
+            yield
+        finally:
+            self._defer_depth -= 1
+            if (
+                self._defer_depth == 0
+                and self._pending_signum is not None
+                and not self._unwinding
+            ):
+                pending = self._pending_signum
+                self._pending_signum = None
+                self._unwinding = True
+                raise _WrapperSignalInterrupt(pending)
+
+    def mark_mutating_interrupted(self) -> None:
+        with self._lock:
+            self._mutating_interrupted = True
+
+    def record_teardown_problems(self, issues: list[str]) -> None:
+        if not issues:
+            return
+        with self._lock:
+            for issue in issues:
+                if issue not in self._teardown_problems:
+                    self._teardown_problems.append(issue)
+
+    def was_mutating_interrupted(self) -> bool:
+        with self._lock:
+            return self._mutating_interrupted
+
+    def register_process(
+        self, process: subprocess.Popen[Any], *, mutating: bool
+    ) -> _ActiveChild:
+        with self._lock:
+            self._next_id += 1
+            entry = _ActiveChild(
+                self._next_id,
+                kind="mutating" if mutating else "read_only",
+                mutating=mutating,
+                process=process,
+            )
+            self._entries[entry.entry_id] = entry
+            return entry
+
+    def register_observer(self, observer: Any) -> _ActiveChild:
+        with self._lock:
+            self._next_id += 1
+            entry = _ActiveChild(
+                self._next_id,
+                kind="read_only",
+                mutating=False,
+                observer=observer,
+            )
+            self._entries[entry.entry_id] = entry
+            return entry
+
+    def unregister(self, entry: _ActiveChild | None) -> None:
+        if entry is None:
+            return
+        is_reaped = entry.process is not None and entry.process.returncode is not None
+        if not entry.torn_down and not is_reaped:
+            return
+        with self._lock:
+            self._entries.pop(entry.entry_id, None)
+
+    def stop_all(
+        self,
+        *,
+        grace: float = _SIGNAL_STOP_GRACE,
+        reap_bound: float = _SIGNAL_REAP_BOUND,
+        join_bound: float = _SIGNAL_JOIN_BOUND,
+    ) -> dict[str, Any]:
+        with self._lock:
+            entries = list(self._entries.values())
+            self._entries.clear()
+            mutating_interrupted = self._mutating_interrupted
+            problems = list(self._teardown_problems)
+        stopped = 0
+        for entry in entries:
+            if entry.mutating:
+                mutating_interrupted = True
+                with self._lock:
+                    self._mutating_interrupted = True
+            if entry.observer is not None:
+                problem = entry.observer.stop(
+                    grace=grace,
+                    reap_bound=reap_bound,
+                    join_bound=join_bound,
+                )
+                stopped += 1
+                if problem is not None and problem not in problems:
+                    problems.append(problem)
+            elif entry.process is not None:
+                with entry.lock:
+                    if not entry.torn_down:
+                        _, issues = _stop_process_group(
+                            entry.process,
+                            grace=grace,
+                            reap_bound=reap_bound,
+                            label="invocation",
+                        )
+                        issues.extend(_close_process_pipes(entry.process))
+                        entry.torn_down = True
+                        stopped += 1
+                        for issue in issues:
+                            if issue not in problems:
+                                problems.append(issue)
+        self.record_teardown_problems(problems)
+        return {
+            "stopped": stopped,
+            "mutating_interrupted": mutating_interrupted,
+            "problems": problems,
+        }
+
+
+_ACTIVE_CHILDREN = _ActiveChildRegistry()
+
+
+def _teardown_invoke_process(
+    process: subprocess.Popen[Any],
+    entry: _ActiveChild | None,
+    *,
+    grace: float = _SIGNAL_STOP_GRACE,
+    reap_bound: float = _SIGNAL_REAP_BOUND,
+) -> list[str]:
+    if entry is not None:
+        with entry.lock:
+            if entry.torn_down:
+                return []
+            _, issues = _stop_process_group(
+                process,
+                grace=grace,
+                reap_bound=reap_bound,
+                label="invocation",
+            )
+            issues.extend(_close_process_pipes(process))
+            entry.torn_down = True
+            return issues
+    _, issues = _stop_process_group(
+        process,
+        grace=grace,
+        reap_bound=reap_bound,
+        label="invocation",
+    )
+    issues.extend(_close_process_pipes(process))
+    return issues
+
+
+def invoke(
+    binary: str,
+    *args: str,
+    timeout: int = 120,
+    mutating: bool = False,
+) -> tuple[int, dict[str, Any]]:
+    is_mutating = bool(mutating or _is_mutating_command(args))
+    process: subprocess.Popen[str] | None = None
+    entry: _ActiveChild | None = None
+    try:
+        with _ACTIVE_CHILDREN.defer_signals():
+            process = subprocess.Popen(
+                [binary, *args],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                start_new_session=True,
+            )
+            entry = _ACTIVE_CHILDREN.register_process(process, mutating=is_mutating)
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            issues: list[str] = []
+            try:
+                with _ACTIVE_CHILDREN.defer_signals():
+                    issues = _teardown_invoke_process(process, entry)
+                    _ACTIVE_CHILDREN.record_teardown_problems(issues)
+            except _WrapperSignalInterrupt as sig_error:
+                if is_mutating:
+                    sig_error.mutating_interrupted = True
+                    _ACTIVE_CHILDREN.mark_mutating_interrupted()
+                sig_error.problems.extend(issues)
+                raise
+            if issues:
+                raise Refusal(
+                    "Haepari caller deadline expired; teardown incomplete "
+                    f"({'; '.join(issues)}); reconnect with the original run "
+                    "directory, spec and key"
+                ) from None
+            raise Refusal(
+                "Haepari caller deadline expired; reconnect with the original run "
+                "directory, spec and key"
+            ) from None
+        except BaseException as error:
+            issues = _teardown_invoke_process(process, entry)
+            _ACTIVE_CHILDREN.record_teardown_problems(issues)
+            if isinstance(error, _WrapperSignalInterrupt):
+                if is_mutating:
+                    error.mutating_interrupted = True
+                    _ACTIVE_CHILDREN.mark_mutating_interrupted()
+                error.problems.extend(issues)
+            raise
+    finally:
+        _ACTIVE_CHILDREN.unregister(entry)
+    returncode = process.returncode
+    if returncode is None or returncode < 0:
         raise Refusal(
             "Haepari CLI was interrupted; reconnect with the original run "
             "directory, spec and key"
         )
     try:
-        envelope = json.loads(result.stdout)
+        envelope = json.loads(stdout)
     except json.JSONDecodeError:
         raise Refusal(
             "Haepari response unavailable; select a compatible CLI/controller and "
-            f"reconnect with the original run directory: {result.stderr[:400]}"
+            f"reconnect with the original run directory: {stderr[:400]}"
         ) from None
     if (
         not isinstance(envelope, dict)
@@ -123,7 +539,7 @@ def invoke(binary: str, *args: str, timeout: int = 120) -> tuple[int, dict[str, 
         raise Refusal(
             "malformed Haepari payload; retain the original run directory and key"
         )
-    return result.returncode, envelope
+    return returncode, envelope
 
 
 def require_run_dir(raw: str) -> Path:
@@ -373,6 +789,7 @@ def submit_suite(
         "--request-key",
         entry["request_key"],
         "--json",
+        mutating=True,
     )
     if waited != 0 or not envelope["ok"]:
         issue = envelope.get("error", {})
@@ -443,16 +860,20 @@ class Observer:
         self.read_fd: int | None = None
         self.reader: threading.Thread | None = None
         self.returncode: int | None = None
+        self._stop_lock = threading.Lock()
+        self._registry_handle: _ActiveChild | None = None
         read_fd, write_fd = os.pipe()
         try:
             os.set_blocking(read_fd, False)
-            self.process = subprocess.Popen(
-                arguments,
-                stdout=write_fd,
-                stderr=subprocess.DEVNULL,
-                stdin=subprocess.DEVNULL,
-                start_new_session=True,
-            )
+            with _ACTIVE_CHILDREN.defer_signals():
+                self.process = subprocess.Popen(
+                    arguments,
+                    stdout=write_fd,
+                    stderr=subprocess.DEVNULL,
+                    stdin=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                self._registry_handle = _ACTIVE_CHILDREN.register_observer(self)
         except BaseException:
             os.close(read_fd)
             os.close(write_fd)
@@ -499,36 +920,30 @@ class Observer:
         Raises ChildProcessError when the child is no longer ours to
         observe; that is a reported problem, never confirmed exit.
         """
-        result = os.waitid(os.P_PID, pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
-        return result is not None and result.si_pid == pid
+        return _leader_exited_unreaped(pid)
 
     def _signal_group(self, pid: int, sig: int, problems: list[str]) -> None:
         """Signal the owned group while its unreaped leader pins the id.
 
         macOS answers EPERM (not ESRCH) when the only member left is the
         zombie leader; that is "nothing live to signal" once the leader's
-        exit is confirmed, otherwise a reported problem.
+        exit is confirmed within the bounded settle window, otherwise a
+        reported problem.
         """
-        try:
-            os.killpg(pid, sig)
-        except ProcessLookupError:
-            pass
-        except PermissionError as error:
-            try:
-                exited = self._leader_exited_unreaped(pid)
-            except ChildProcessError:
-                exited = False
-            if not exited:
-                problems.append(f"signal {sig} to the observer group refused: {error}")
-        except OSError as error:
-            problems.append(f"signal {sig} to the observer group failed: {error}")
+        _signal_group(
+            pid,
+            sig,
+            problems,
+            label="observer",
+            leader_exited_fn=self._leader_exited_unreaped,
+        )
 
     def stop(
         self,
         *,
-        grace: float = 10.0,
-        reap_bound: float = 10.0,
-        join_bound: float = 5.0,
+        grace: float = _DEFAULT_STOP_GRACE,
+        reap_bound: float = _DEFAULT_REAP_BOUND,
+        join_bound: float = _DEFAULT_JOIN_BOUND,
     ) -> str | None:
         """Run the one teardown sequence; return None on verified teardown.
 
@@ -537,53 +952,45 @@ class Observer:
         WNOHANG reap loop, bounded reader join, then close the read fd only
         once the reader has exited. Any problem is returned verbatim.
         """
-        problems: list[str] = []
-        self.stop_event.set()
-        process = self.process
-        if process is not None and self.returncode is None:
-            pid = process.pid
-            owned = True
-            self._signal_group(pid, signal.SIGTERM, problems)
-            deadline = time.monotonic() + grace
+        with self._stop_lock:
+            problems: list[str] = []
+            completed = False
+            self.stop_event.set()
             try:
-                while time.monotonic() < deadline and not self._leader_exited_unreaped(
-                    pid
+                process = self.process
+                if process is not None and self.returncode is None:
+                    returncode, _ = _stop_process_group(
+                        process,
+                        grace=grace,
+                        reap_bound=reap_bound,
+                        label="observer",
+                        signal_group_fn=self._signal_group,
+                        leader_exited_fn=self._leader_exited_unreaped,
+                        problems=problems,
+                    )
+                    if returncode is not None:
+                        self.returncode = returncode
+                if self.reader is not None:
+                    self.reader.join(timeout=join_bound)
+                    if self.reader.is_alive():
+                        problems.append("reader thread did not terminate")
+                if self.read_fd is not None and (
+                    self.reader is None or not self.reader.is_alive()
                 ):
-                    time.sleep(0.05)
-            except ChildProcessError:
-                owned = False
-                problems.append("observer leader is no longer an owned child")
-            if owned:
-                # Always escalate while the unreaped leader pins the pgid.
-                self._signal_group(pid, signal.SIGKILL, problems)
-                deadline = time.monotonic() + reap_bound
-                reaped = False
-                try:
-                    while time.monotonic() < deadline:
-                        waited, status = os.waitpid(pid, os.WNOHANG)
-                        if waited == pid:
-                            self.returncode = os.waitstatus_to_exitcode(status)
-                            process.returncode = self.returncode
-                            reaped = True
-                            break
-                        time.sleep(0.05)
-                except ChildProcessError:
-                    problems.append("observer leader status unavailable during reap")
-                if not reaped and not any("status unavailable" in p for p in problems):
-                    problems.append("observer leader not reaped within bounds")
-        if self.reader is not None:
-            self.reader.join(timeout=join_bound)
-            if self.reader.is_alive():
-                problems.append("reader thread did not terminate")
-        if self.read_fd is not None and (
-            self.reader is None or not self.reader.is_alive()
-        ):
-            try:
-                os.close(self.read_fd)
-            except OSError as error:
-                problems.append(f"read end close failed: {error}")
-            self.read_fd = None
-        return "; ".join(problems) or None
+                    try:
+                        os.close(self.read_fd)
+                    except OSError as error:
+                        problems.append(f"read end close failed: {error}")
+                    self.read_fd = None
+                completed = True
+            finally:
+                if completed:
+                    handle = self._registry_handle
+                    self._registry_handle = None
+                    if handle is not None:
+                        handle.torn_down = True
+                        _ACTIVE_CHILDREN.unregister(handle)
+            return "; ".join(problems) or None
 
 
 def follow_to_awaiting(
@@ -665,8 +1072,16 @@ def follow_to_awaiting(
                 else None
             )
             # One stop sequence for readiness, budget, error, end, EOF and
-            # read-error alike.
-            problem = observer.stop()
+            # read-error alike; abnormal unwind (e.g. signal) uses bounded
+            # signal-teardown limits.
+            if reason is None:
+                problem = observer.stop(
+                    grace=_SIGNAL_STOP_GRACE,
+                    reap_bound=_SIGNAL_REAP_BOUND,
+                    join_bound=_SIGNAL_JOIN_BOUND,
+                )
+            else:
+                problem = observer.stop()
             if reason is not None:
                 report("observer-stopped-locally", job_id=job_id, reason=reason)
             if problem is not None:
@@ -1851,6 +2266,7 @@ def cancel_run(binary: str, run: Path, record: dict[str, Any], args: Any) -> int
                 "--request-key",
                 saved["request_key"],
                 "--json",
+                mutating=True,
             )
             if envelope["ok"]:
                 saved.update(
@@ -1929,6 +2345,7 @@ def run_probe(binary: str, run: Path, record: dict[str, Any], args: Any) -> int:
             "--request-key",
             entry["request_key"],
             "--json",
+            mutating=True,
         )
         replayed = envelope.get("data", {}).get("job_id") if envelope["ok"] else None
         observation = {
@@ -1953,6 +2370,7 @@ def run_probe(binary: str, run: Path, record: dict[str, Any], args: Any) -> int:
             "--request-key",
             entry["request_key"],
             "--json",
+            mutating=True,
         )
         code = envelope.get("error", {}).get("code")
         observation = {
@@ -2403,6 +2821,7 @@ def submit_mulgae_completion(binary, run, record, args):
         "--expected-revision",
         str(revision),
         "--json",
+        mutating=True,
     )
     if waited or not response.get("ok"):
         raise Refusal("native completion not acknowledged; inspect the original Job")
@@ -2442,7 +2861,7 @@ def submit_completion_command():
         return submit_mulgae_completion(binary, run, record, args)
 
 
-def main() -> int:
+def _run_main() -> int:
     if sys.argv[1:2] == ["submit-complete"]:
         return submit_completion_command()
     args = parse_arguments()
@@ -2674,10 +3093,125 @@ def parse_arguments() -> Any:
     return arguments
 
 
+def _safe_report(kind: str, **payload: Any) -> None:
+    try:
+        report(kind, **payload)
+    except OSError:
+        with contextlib.suppress(OSError):
+            devnull_fd = os.open(os.devnull, os.O_WRONLY)
+            sys.stdout = os.fdopen(devnull_fd, "w", encoding="utf-8")
+
+
+def _report_signal_interruption(
+    signum: int,
+    stop_result: dict[str, Any],
+    *,
+    mutating_hint: bool,
+    extra_problems: list[str] | None = None,
+) -> int:
+    problems: list[str] = []
+    for source in (stop_result.get("problems") or [], extra_problems or []):
+        for issue in source:
+            if issue not in problems:
+                problems.append(issue)
+    if problems:
+        _safe_report("signal-teardown-incomplete", signum=signum, problems=problems)
+    mutating = bool(mutating_hint or stop_result.get("mutating_interrupted"))
+    if mutating:
+        if problems:
+            message = (
+                f"wrapper interrupted by signal {signum} during a mutating "
+                f"Haepari request; child teardown incomplete ({'; '.join(problems)}); "
+                "mutation outcome is uncertain; inspect owned child state and "
+                "reconcile original request key and Job state before retrying"
+            )
+        else:
+            message = (
+                f"wrapper interrupted by signal {signum} during a mutating "
+                "Haepari request; mutation outcome is uncertain; reconcile "
+                "original request key and Job state before retrying"
+            )
+    elif problems:
+        message = (
+            f"wrapper interrupted by signal {signum}; child teardown incomplete "
+            f"({'; '.join(problems)}); inspect owned child state and reconnect "
+            "with the original run directory"
+        )
+    else:
+        message = (
+            f"wrapper interrupted by signal {signum}; in-flight "
+            "observation children stopped; reconnect with the original "
+            "run directory"
+        )
+    _safe_report("refusal", source="wrapper", message=message)
+    return 2
+
+
+def main() -> int:
+    _ACTIVE_CHILDREN.reset_interrupt_state()
+    handled_signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+    previous_handlers: dict[int, Any] = {}
+    is_main_thread = threading.current_thread() is threading.main_thread()
+
+    def _handle_signal(signum: int, _frame: Any) -> None:
+        if _ACTIVE_CHILDREN.handle_signal(signum):
+            raise _WrapperSignalInterrupt(signum)
+
+    if is_main_thread:
+        for sig in handled_signals:
+            prev = signal.getsignal(sig)
+            if prev == signal.SIG_IGN:
+                continue
+            previous_handlers[sig] = prev
+            signal.signal(sig, _handle_signal)
+    interrupted: _WrapperSignalInterrupt | None = None
+    try:
+        return _run_main()
+    except _WrapperSignalInterrupt as error:
+        interrupted = error
+        stop_result = _ACTIVE_CHILDREN.stop_all(
+            grace=_SIGNAL_STOP_GRACE,
+            reap_bound=_SIGNAL_REAP_BOUND,
+            join_bound=_SIGNAL_JOIN_BOUND,
+        )
+        return _report_signal_interruption(
+            interrupted.signum,
+            stop_result,
+            mutating_hint=interrupted.mutating_interrupted,
+            extra_problems=interrupted.problems,
+        )
+    finally:
+        if interrupted is None:
+            _ACTIVE_CHILDREN.stop_all(
+                grace=_SIGNAL_STOP_GRACE,
+                reap_bound=_SIGNAL_REAP_BOUND,
+                join_bound=_SIGNAL_JOIN_BOUND,
+            )
+        if is_main_thread:
+            for sig, handler in previous_handlers.items():
+                signal.signal(sig, handler)
+
+
 if __name__ == "__main__":
     try:
         sys.exit(main())
+    except _WrapperSignalInterrupt as error:
+        stop_result = _ACTIVE_CHILDREN.stop_all(
+            grace=_SIGNAL_STOP_GRACE,
+            reap_bound=_SIGNAL_REAP_BOUND,
+            join_bound=_SIGNAL_JOIN_BOUND,
+        )
+        sys.exit(
+            _report_signal_interruption(
+                error.signum,
+                stop_result,
+                mutating_hint=error.mutating_interrupted,
+                extra_problems=error.problems,
+            )
+        )
     except (Refusal, OSError, ValueError, KeyError, TypeError) as error:
         native = getattr(error, "native", False)
-        report("refusal", source="native" if native else "wrapper", message=str(error))
+        _safe_report(
+            "refusal", source="native" if native else "wrapper", message=str(error)
+        )
         sys.exit(getattr(error, "exit_code", 2))

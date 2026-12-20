@@ -7,9 +7,7 @@ This index owns **TO-BE** small actionable findings intentionally postponed from
 | ID | Summary | Owner |
 | --- | --- | --- |
 | [DF-002](#df-002-replace-the-forgeable-commit-gate-authorization-marker) | Replace the forgeable commit-gate authorization marker | `task-commit` and hook contract |
-| [DF-003](#df-003-tear-down-in-flight-native-observation-children-on-wrapper-signals) | Tear down in-flight native observation children on wrapper signals | `tests/vm/host_wrapper.py` |
 | [DF-006](#df-006-review-squad-composition-boundaries-before-external-role-extension) | Review Squad composition boundaries before major extension | `adaptive_squad.py` composition/commit |
-| [DF-008](#df-008-investigate-terminal-observer-teardown-eperm-on-macos) | Investigate terminal observer teardown EPERM on macOS | `tests/vm/host_wrapper.py` |
 | [DF-011](#df-011-register-and-verify-aquarium-on-agy-partner-marketplace) | Register and verify Aquarium on AGY Partner Marketplace | AGY distribution / `README.md` |
 
 ## DF-002: Replace the forgeable commit-gate authorization marker
@@ -19,13 +17,6 @@ This index owns **TO-BE** small actionable findings intentionally postponed from
 - Reason for deferral: Phase-1 hardening addresses shell-wrapping and partial/hook-bypass flag drift without introducing external protocol dependencies; replacing the caller-controlled marker requires Wave 4B's receipt verifier under [ADR-0018](../architecture-decision-records/0018-first-impact-rearchitecture-and-root-kernel-workspace-hygiene.md).
 - Re-entry condition: resolve in Wave 4B by verifying `tide.receipt/v1` `tree_oid` in `receipt_gate.py` under `ADR-0018` so roadmap-repo commits require authenticated workflow receipt evidence rather than a caller-controlled environment marker.
 
-## DF-003: Tear down in-flight native observation children on wrapper signals
-
-- Actionable issue: the host wrapper's signal teardown stops its own observer but leaves in-flight native `haepari wait` and `events --follow` children running until their own timeout or the Job's end.
-- Owner: the VM host wrapper (`tests/vm/host_wrapper.py`).
-- Reason for deferral: the children are read-only and self-ending, change no state, and do not affect results or reconnect.
-- Re-entry condition: resolve before the wrapper is used unattended in automation that sends signals, by extending the observer's bounded teardown to those children.
-
 ## DF-006: Review Squad composition boundaries before external-role extension
 
 - Actionable issue: the composition and commit-handoff consumers in [adaptive_squad.py](../../plugins/aquarium/shared/adaptive_squad.py) combine evidence applicability, finding classification, acceptance and commit eligibility. Extending these consumers can make their contract boundaries harder to audit.
@@ -33,13 +24,6 @@ This index owns **TO-BE** small actionable findings intentionally postponed from
 - Source: EPIC-027 whole-Epic review 1, F-7 (code review CODE-2).
 - Reason for deferral: this is an independent maintainability improvement, with no additional current behavior defect established. The current unresolved-finding defect was repaired separately; broad decomposition is unnecessary for that correction.
 - Re-entry condition: before the next major extension to `adaptive_squad.py` composition or commit-eligibility logic, evaluate small extractions by concern and verify preserved contracts with the existing affected suite. The finding imposes no line-count limit, mandatory large refactor or new framework.
-
-## DF-008: Investigate terminal observer teardown EPERM on macOS
-
-- Actionable issue: the host wrapper can report `UNKNOWN / OBSERVER_TEARDOWN_INCOMPLETE` after the native event stream ends because signaling its observer group returns `EPERM`. A later terminal query of the same Job can establish `PASS`, verified cleanup and successful export. The wrapper's earlier unknown observation must remain distinct from that native result.
-- Owner: the VM host wrapper's observer lifecycle (`tests/vm/host_wrapper.py`).
-- Reason for deferral: this is separate from the Mulgae consumer correction. Same-Job terminal reconnection recovered the authoritative result and export without another workload, consumer mutation or VM reservation.
-- Re-entry condition: at the next observer-lifecycle maintenance, establish the cause with owned-child exit and reap evidence and verify the macOS terminal-exit boundary. Do not suppress permission errors, infer termination without proof, signal an unrelated process group or weaken the fail-closed unknown result.
 
 ## DF-011: Register and verify Aquarium on AGY Partner Marketplace
 

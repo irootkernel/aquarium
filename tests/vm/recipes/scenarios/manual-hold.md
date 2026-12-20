@@ -23,11 +23,13 @@ This suite also carries the reconnect proof (moved from the J-RA
 transaction by the S5 scope amendment). While the Job holds in
 `awaiting_manual`:
 
-1. Terminate the host wrapper process with a signal (SIGTERM or SIGKILL)
-   while it waits; the killed wrapper dies on the signal (Python reports
-   signal termination, e.g. exit −15/−9), which is distinct from the
-   wrapper's normal observation-budget exit: PENDING exit 5 with the Job
-   never cancelled. The Job itself is never cancelled by either.
+1. Terminate the host wrapper process with a signal (`SIGTERM`, `SIGHUP`,
+   `SIGINT`, or `SIGKILL`) while it waits; `SIGTERM`/`SIGHUP`/`SIGINT` unwind
+   cleanly after bounded child teardown and exit `2` with the reconnect
+   message (without cancelling the Job), while `SIGKILL` kills the wrapper
+   immediately (Python reports `-9`). Both are distinct from the wrapper's
+   normal observation-budget exit: PENDING exit `5` with the Job never
+   cancelled. The Job itself is never cancelled by any of them.
 2. Re-run `make test-vm-host` with the **same** `RUN_DIR`, `RESOURCE`,
    `SUITE` and `MODE`. The wrapper reconnects to the **same Job ID** from
    the saved run record — no replacement Job, no new request key.

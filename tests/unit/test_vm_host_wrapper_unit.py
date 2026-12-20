@@ -4344,6 +4344,698 @@ class HostWrapperTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("managed guest context", result.stdout)
 
+    def _wait_for_pid_file(self, path: Path, timeout: float = 15.0) -> int:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if path.is_file():
+                text = path.read_text(encoding="utf-8").strip()
+                if text.isdigit():
+                    return int(text)
+            time.sleep(0.05)
+        self.fail(f"pid file {path} was not created within {timeout}s")
+
+    def _assert_pid_dead(self, pid: int, timeout: float = 10.0) -> None:
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return
+            except PermissionError:
+                # Re-check briefly in case the OS is reaping a zombie.
+                time.sleep(0.05)
+                continue
+            time.sleep(0.05)
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+        self.fail(f"child process {pid} survived teardown")
+
+    def _write_blocking_fake_cli(
+        self,
+        state: Path,
+        *,
+        block_op: str,
+        pid_file: Path,
+        descendant_pid_file: Path | None = None,
+        ignore_sigterm: bool = False,
+        emit_events_heartbeat: bool = False,
+    ) -> Path:
+        script = state / "blocking-fake-haepari"
+        ignore_code = (
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n" if ignore_sigterm else ""
+        )
+        spawn_desc = (
+            f"""
+    desc = subprocess.Popen(
+        [sys.executable, "-c",
+         "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    open({str(descendant_pid_file)!r}, "w").write(str(desc.pid))
+"""
+            if descendant_pid_file is not None
+            else ""
+        )
+        heartbeat_code = (
+            """
+    print(json.dumps({
+        "schema": "haepari.observer/v1",
+        "type": "page",
+        "job_id": "job-synthetic-1",
+        "events": {
+            "events": [],
+            "current_cursor": 1,
+            "next_cursor": 1,
+            "snapshot": {"job_id": "job-synthetic-1", "job_revision": 1, "job_state": "running"},
+            "more": False,
+        },
+        "cursor": 1,
+    }), flush=True)
+"""
+            if emit_events_heartbeat
+            else ""
+        )
+        body = f"""#!/usr/bin/env python3
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+
+arguments = sys.argv[1:]
+state = os.environ["FAKE_HAEPARI_STATE"]
+with open(os.path.join(state, "log.jsonl"), "a") as stream:
+    stream.write(json.dumps({{"argv": arguments}}) + "\\n")
+
+is_events_follow = arguments[:1] == ["events"] and "--follow" in arguments
+matches = (
+    is_events_follow if {block_op!r} == "events-follow" else arguments[:1] == [{block_op!r}]
+)
+if matches:
+    {ignore_code}
+    {spawn_desc}
+    open({str(pid_file)!r}, "w").write(str(os.getpid()))
+    {heartbeat_code}
+    while True:
+        time.sleep(0.2)
+
+os.execv({str(self.fake)!r}, [{str(self.fake)!r}, *arguments])
+"""
+        script.write_text(body, encoding="utf-8")
+        script.chmod(0o755)
+        return script
+
+    def test_df003_signal_tears_down_wait_and_observer_without_cancel(self):
+        for sig in (signal.SIGTERM, signal.SIGHUP):
+            with self.subTest(signal=sig.name):
+                # 1) Read-only `haepari wait` interruption.
+                run_dir, state = self.scenario(f"df003-wait-{sig.name}")
+                self.doctor_ok(state)
+                self.submit_ok(state)
+                wait_pid_file = state / "wait.pid"
+                wait_desc_file = state / "wait-desc.pid"
+                fake_cli = self._write_blocking_fake_cli(
+                    state,
+                    block_op="wait",
+                    pid_file=wait_pid_file,
+                    descendant_pid_file=wait_desc_file,
+                    ignore_sigterm=True,
+                )
+                env = self._environment_for(run_dir, state)
+                env["HAEPARI"] = str(fake_cli)
+                proc = subprocess.Popen(
+                    [sys.executable, "-B", str(WRAPPER_PATH)],
+                    env=env,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                try:
+                    child_pid = self._wait_for_pid_file(wait_pid_file)
+                    desc_pid = self._wait_for_pid_file(wait_desc_file)
+                    proc.send_signal(sig)
+                    stdout, stderr = proc.communicate(timeout=20)
+                finally:
+                    if proc.poll() is None:
+                        proc.kill()
+                        proc.wait(timeout=5)
+                self.assertEqual(
+                    proc.returncode, 2, f"stdout={stdout}\nstderr={stderr}"
+                )
+                self.assertIn(
+                    f"wrapper interrupted by signal {sig.value}; in-flight "
+                    "observation children stopped; reconnect with the original "
+                    "run directory",
+                    stdout,
+                )
+                self._assert_pid_dead(child_pid)
+                self._assert_pid_dead(desc_pid)
+                cancels = [
+                    e for e in self.log_entries(state) if e["argv"][:1] == ["cancel"]
+                ]
+                self.assertEqual(cancels, [])
+
+                # 2) Read-only `haepari events --follow` Observer interruption.
+                obs_run, obs_state = self.scenario(f"df003-obs-{sig.name}")
+                self.doctor_ok(obs_state)
+                self.submit_ok(obs_state)
+                self.respond(
+                    obs_state,
+                    5,
+                    error_envelope("WAIT_TIMEOUT", "none"),
+                    match="wait",
+                )
+                obs_pid_file = obs_state / "obs.pid"
+                obs_desc_file = obs_state / "obs-desc.pid"
+                obs_cli = self._write_blocking_fake_cli(
+                    obs_state,
+                    block_op="events-follow",
+                    pid_file=obs_pid_file,
+                    descendant_pid_file=obs_desc_file,
+                    ignore_sigterm=True,
+                    emit_events_heartbeat=True,
+                )
+                obs_env = self._environment_for(obs_run, obs_state)
+                obs_env["HAEPARI"] = str(obs_cli)
+                obs_env["AQUARIUM_VM_MODE"] = "manual"
+                obs_env["AQUARIUM_VM_SUITE"] = "manual-hold"
+                obs_proc = subprocess.Popen(
+                    [sys.executable, "-B", str(WRAPPER_PATH)],
+                    env=obs_env,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+                try:
+                    obs_child_pid = self._wait_for_pid_file(obs_pid_file)
+                    obs_desc_pid = self._wait_for_pid_file(obs_desc_file)
+                    obs_started = time.monotonic()
+                    obs_proc.send_signal(sig)
+                    obs_out, obs_err = obs_proc.communicate(timeout=20)
+                    obs_elapsed = time.monotonic() - obs_started
+                finally:
+                    if obs_proc.poll() is None:
+                        obs_proc.kill()
+                        obs_proc.wait(timeout=5)
+                self.assertEqual(
+                    obs_proc.returncode, 2, f"stdout={obs_out}\nstderr={obs_err}"
+                )
+                # Signal unwind uses _SIGNAL_STOP_GRACE (2s), not default 10s.
+                self.assertLess(
+                    obs_elapsed, 6.0, f"observer teardown took {obs_elapsed:.2f}s"
+                )
+                self.assertIn(
+                    "in-flight observation children stopped; reconnect with the "
+                    "original run directory",
+                    obs_out,
+                )
+                self.assertNotIn("Traceback", obs_err)
+                self._assert_pid_dead(obs_child_pid)
+                self._assert_pid_dead(obs_desc_pid)
+                obs_cancels = [
+                    e
+                    for e in self.log_entries(obs_state)
+                    if e["argv"][:1] == ["cancel"]
+                ]
+                self.assertEqual(obs_cancels, [])
+
+    def test_df003_signal_during_mutating_invoke_reports_uncertainty(self):
+        run_dir, state = self.scenario("df003-mutating-submit")
+        self.doctor_ok(state)
+        submit_pid_file = state / "submit.pid"
+        submit_desc_file = state / "submit-desc.pid"
+        fake_cli = self._write_blocking_fake_cli(
+            state,
+            block_op="submit",
+            pid_file=submit_pid_file,
+            descendant_pid_file=submit_desc_file,
+            ignore_sigterm=True,
+        )
+        env = self._environment_for(run_dir, state)
+        env["HAEPARI"] = str(fake_cli)
+        proc = subprocess.Popen(
+            [sys.executable, "-B", str(WRAPPER_PATH)],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            child_pid = self._wait_for_pid_file(submit_pid_file)
+            desc_pid = self._wait_for_pid_file(submit_desc_file)
+            proc.send_signal(signal.SIGTERM)
+            stdout, stderr = proc.communicate(timeout=20)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait(timeout=5)
+        self.assertEqual(proc.returncode, 2, f"stdout={stdout}\nstderr={stderr}")
+        self.assertIn("mutating Haepari request", stdout)
+        self.assertIn("mutation outcome is uncertain", stdout)
+        self.assertIn(
+            "reconcile original request key and Job state before retrying", stdout
+        )
+        self.assertNotIn("in-flight observation children stopped", stdout)
+        self.assertNotIn("Traceback", stderr)
+        self._assert_pid_dead(child_pid)
+        self._assert_pid_dead(desc_pid)
+        saved = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+        self.assertTrue(saved["jobs"][0]["submission_started"])
+        self.assertIsNone(saved["jobs"][0].get("job_id"))
+
+        # Verify classification helper for all three mutating operations.
+        module = self._load_host_wrapper_module("hw_df003_mutating_classify")
+        self.assertTrue(module._is_mutating_command(("submit", "--spec", "x")))
+        self.assertTrue(module._is_mutating_command(("cancel", "job-1")))
+        self.assertTrue(module._is_mutating_command(("manual", "complete", "job-1")))
+        self.assertFalse(module._is_mutating_command(("wait", "job-1")))
+        self.assertFalse(module._is_mutating_command(("inspect", "job-1")))
+        self.assertFalse(module._is_mutating_command(("events", "job-1")))
+        self.assertFalse(module._is_mutating_command(("export", "job-1")))
+
+    def test_df003_invoke_timeout_reaps_timed_out_descendant(self):
+        module = self._load_host_wrapper_module("hw_df003_timeout")
+        state = self.work / "df003-timeout-state"
+        state.mkdir(exist_ok=True)
+        pid_file = state / "timeout-leader.pid"
+        desc_file = state / "timeout-desc.pid"
+        script = state / "hang.py"
+        script.write_text(
+            "import os, signal, subprocess, sys, time\n"
+            "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
+            "desc = subprocess.Popen([sys.executable, '-c', "
+            "'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)'], "
+            "stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+            f"open({str(desc_file)!r}, 'w').write(str(desc.pid))\n"
+            f"open({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
+            "time.sleep(60)\n",
+            encoding="utf-8",
+        )
+        started = time.monotonic()
+        with self.assertRaises(module.Refusal) as ctx:
+            module.invoke(sys.executable, str(script), timeout=1)
+        elapsed = time.monotonic() - started
+        self.assertIn("Haepari caller deadline expired", str(ctx.exception))
+        self.assertLess(elapsed, 15.0)
+        leader_pid = self._wait_for_pid_file(pid_file)
+        desc_pid = self._wait_for_pid_file(desc_file)
+        self._assert_pid_dead(leader_pid)
+        self._assert_pid_dead(desc_pid)
+
+    def test_df003_main_restores_signal_handlers_and_skips_worker_thread(self):
+        import threading as _threading
+
+        module = self._load_host_wrapper_module("hw_df003_handlers")
+        before = {
+            sig: signal.getsignal(sig)
+            for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+        }
+        with (
+            mock.patch.object(module, "_run_main", return_value=0),
+            mock.patch.dict(os.environ, {}, clear=False),
+        ):
+            self.assertEqual(module.main(), 0)
+        after = {
+            sig: signal.getsignal(sig)
+            for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
+        }
+        self.assertEqual(before, after)
+
+        result_box = []
+        error_box = []
+
+        def worker():
+            try:
+                with mock.patch.object(module, "_run_main", return_value=0):
+                    result_box.append(module.main())
+            except ValueError as exc:  # pragma: no cover
+                error_box.append(exc)
+
+        thread = _threading.Thread(target=worker)
+        thread.start()
+        thread.join(timeout=5)
+        self.assertEqual(error_box, [])
+        self.assertEqual(result_box, [0])
+
+        # F7: Inherited SIG_IGN must never be overwritten (nohup compatibility).
+        previous_hup = signal.getsignal(signal.SIGHUP)
+        observed_hup = {}
+        try:
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+
+            def check_hup():
+                observed_hup["handler"] = signal.getsignal(signal.SIGHUP)
+                return 0
+
+            with mock.patch.object(module, "_run_main", side_effect=check_hup):
+                self.assertEqual(module.main(), 0)
+            self.assertEqual(observed_hup["handler"], signal.SIG_IGN)
+            self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
+        finally:
+            signal.signal(signal.SIGHUP, previous_hup)
+
+    def test_df003_defer_unregister_problems_and_broken_stdout(self):
+        import contextlib
+        import io
+
+        module = self._load_host_wrapper_module("hw_df003_hardening")
+        registry = module._ActiveChildRegistry()
+        # F2: Signal arriving inside defer_signals() raises on exit.
+        raised_inside = {"value": False}
+        with (
+            self.assertRaises(module._WrapperSignalInterrupt) as ctx,
+            registry.defer_signals(),
+        ):
+            raised_inside["value"] = registry.handle_signal(signal.SIGTERM)
+        self.assertFalse(raised_inside["value"])
+        self.assertEqual(ctx.exception.signum, signal.SIGTERM)
+
+        # F2: unregister() keeps unreaped, un-torn-down entries registered.
+        class FakeProc:
+            returncode = None
+
+        entry = registry.register_process(FakeProc(), mutating=False)
+        registry.unregister(entry)
+        self.assertIn(entry.entry_id, registry._entries)
+        entry.torn_down = True
+        registry.unregister(entry)
+        self.assertNotIn(entry.entry_id, registry._entries)
+
+        # F3: Teardown problems prevent false "stopped" claim in both read-only
+        # and mutating signal reports and in timeout Refusal messages.
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = module._report_signal_interruption(
+                signal.SIGTERM,
+                {"mutating_interrupted": False, "problems": ["reap timed out"]},
+                mutating_hint=False,
+            )
+        self.assertEqual(code, 2)
+        out = buf.getvalue()
+        self.assertIn("signal-teardown-incomplete", out)
+        self.assertIn("child teardown incomplete (reap timed out)", out)
+        self.assertNotIn("in-flight observation children stopped", out)
+
+        buf_mut = io.StringIO()
+        with contextlib.redirect_stdout(buf_mut):
+            code_mut = module._report_signal_interruption(
+                signal.SIGTERM,
+                {"mutating_interrupted": True, "problems": []},
+                mutating_hint=False,
+                extra_problems=["pipe close failed"],
+            )
+        self.assertEqual(code_mut, 2)
+        out_mut = buf_mut.getvalue()
+        self.assertIn("signal-teardown-incomplete", out_mut)
+        self.assertIn("child teardown incomplete (pipe close failed)", out_mut)
+        self.assertIn("mutation outcome is uncertain", out_mut)
+
+        # F3: Timeout path includes teardown problems honestly.
+        real_teardown = module._teardown_invoke_process
+        timeout_script = self.work / "df003-timeout-problem.py"
+        timeout_script.write_text("import time; time.sleep(60)\n", encoding="utf-8")
+
+        def teardown_with_problem(process, handle, **kwargs):
+            real_teardown(process, handle, **kwargs)
+            return ["forced teardown problem"]
+
+        with (
+            mock.patch.object(
+                module, "_teardown_invoke_process", side_effect=teardown_with_problem
+            ),
+            self.assertRaises(module.Refusal) as tctx,
+        ):
+            module.invoke(sys.executable, str(timeout_script), timeout=1)
+        self.assertIn(
+            "teardown incomplete (forced teardown problem)", str(tctx.exception)
+        )
+
+        # F6: Broken/closed stdout during signal report still exits 2 cleanly.
+        real_stdout = sys.stdout
+        try:
+            with (
+                mock.patch.object(
+                    module, "report", side_effect=BrokenPipeError(32, "Broken pipe")
+                ),
+            ):
+                broken_code = module._report_signal_interruption(
+                    signal.SIGHUP,
+                    {"mutating_interrupted": False, "problems": []},
+                    mutating_hint=False,
+                )
+            self.assertEqual(broken_code, 2)
+        finally:
+            if sys.stdout is not real_stdout:
+                with contextlib.suppress(OSError):
+                    sys.stdout.close()
+                sys.stdout = real_stdout
+
+    def test_df008_darwin_terminal_end_zero_eperm_false_positives(self):
+        module = self._load_host_wrapper_module("hw_df008_terminal_end")
+        end_record = json.dumps(
+            {
+                "schema": "haepari.observer/v1",
+                "type": "end",
+                "job_id": "job-synthetic-1",
+                "reason": "finished",
+                "cursor": 9,
+            }
+        )
+        script = self.work / "df008-emit-end.py"
+        script.write_text(
+            f"print({end_record!r}, flush=True)\n",
+            encoding="utf-8",
+        )
+        for iteration in range(25):
+            with self.subTest(iteration=iteration):
+                observer = module.Observer([sys.executable, str(script)])
+                line = observer.records.get(timeout=5)
+                self.assertIsNotNone(line)
+                record = json.loads(line)
+                self.assertEqual(record["type"], "end")
+                # Wait for the child to exit into the unreaped zombie state
+                # so stop() exercises Darwin's zombie-group killpg EPERM path
+                # rather than SIGTERMing the Python interpreter during shutdown.
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    if module._leader_exited_unreaped(observer.process.pid):
+                        break
+                    time.sleep(0.005)
+                else:
+                    self.fail("terminal-end child did not exit within 5s")
+                problem = observer.stop(grace=2.0, reap_bound=2.0, join_bound=2.0)
+                self.assertIsNone(problem, f"unexpected teardown problem: {problem}")
+                self.assertEqual(observer.returncode, 0)
+
+    def test_df008_leader_exits_first_sigkill_sweeps_same_pgid_descendant(self):
+        module = self._load_host_wrapper_module("hw_df008_leader_first")
+        desc_file = self.work / "df008-pgid-desc.pid"
+        if desc_file.exists():
+            desc_file.unlink()
+        leader_script = self.work / "df008-leader-exit.py"
+        leader_script.write_text(
+            "import signal, subprocess, sys, time\n"
+            "desc = subprocess.Popen(\n"
+            "    [sys.executable, '-c', "
+            "'import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(60)'],\n"
+            "    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,\n"
+            ")\n"
+            f"open({str(desc_file)!r}, 'w').write(str(desc.pid))\n"
+            'print(\'{"schema":"haepari.observer/v1","type":"end","job_id":"j","cursor":1}\', flush=True)\n',
+            encoding="utf-8",
+        )
+        observer = module.Observer([sys.executable, str(leader_script)])
+        desc_pid = self._wait_for_pid_file(desc_file)
+        # Wait until the leader itself exits while still unreaped, pinning PGID.
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            if module._leader_exited_unreaped(observer.process.pid):
+                break
+            time.sleep(0.01)
+        else:
+            self.fail("leader never entered exited-unreaped zombie state")
+        problem = observer.stop(grace=1.0, reap_bound=2.0, join_bound=2.0)
+        self.assertIsNone(problem, f"unexpected teardown problem: {problem}")
+        self.assertEqual(observer.returncode, 0)
+        self._assert_pid_dead(desc_pid)
+
+    def test_df008_settle_window_and_live_eperm_then_reconnect_pass(self):
+        module = self._load_host_wrapper_module("hw_df008_eperm")
+
+        # 1) Delayed zombie exit within the 0.25s settle window is accepted.
+        calls = {"count": 0}
+
+        def delayed_exit(_pid):
+            calls["count"] += 1
+            return calls["count"] >= 3
+
+        self.assertTrue(
+            module._confirm_eperm_zombie_exit(
+                12345, delayed_exit, settle_seconds=0.25, poll_interval=0.01
+            )
+        )
+        self.assertGreaterEqual(calls["count"], 3)
+
+        # 2) ChildProcessError fails immediately (never inferred as exited).
+        def lost_child(_pid):
+            raise ChildProcessError("gone")
+
+        self.assertFalse(
+            module._confirm_eperm_zombie_exit(
+                12345, lost_child, settle_seconds=0.25, poll_interval=0.01
+            )
+        )
+
+        # 3) Live/unconfirmed PermissionError produces OBSERVER_TEARDOWN_INCOMPLETE (exit 2),
+        # and a distinct subsequent same-RUN_DIR reconnect recovers PASS + export.
+        run_dir, state = self.scenario("df008-eperm-reconnect")
+        self.doctor_ok(state)
+        self.submit_ok(state)
+        self.respond(
+            state,
+            5,
+            error_envelope("WAIT_TIMEOUT", "none"),
+            match="wait",
+        )
+        self.respond(
+            state,
+            0,
+            {"__stream__": "events-awaiting"},
+            match="events",
+        )
+        env = self._environment_for(run_dir, state)
+        env["AQUARIUM_VM_MODE"] = "manual"
+        env["AQUARIUM_VM_SUITE"] = "manual-hold"
+        env["AQUARIUM_VM_WAIT_ROUNDS"] = "1"
+        env["AQUARIUM_VM_WAIT_TIMEOUT"] = "10"
+        real_killpg = module.os.killpg
+        real_waitid = module.os.waitid
+        real_stop = module.Observer.stop
+        spawned_observers = []
+        real_observer = module.Observer
+
+        def capturing_observer(arguments):
+            observer = real_observer(arguments)
+            spawned_observers.append(observer)
+            return observer
+
+        def short_grace_stop(self_obs, *, grace=10.0, reap_bound=10.0, join_bound=5.0):
+            return real_stop(
+                self_obs,
+                grace=min(grace, 0.2),
+                reap_bound=min(reap_bound, 2.0),
+                join_bound=min(join_bound, 2.0),
+            )
+
+        import contextlib
+        import io
+
+        def cleanup_spawned_observers():
+            for obs in spawned_observers:
+                proc = obs.process
+                if (
+                    proc is not None
+                    and obs.returncode is None
+                    and proc.returncode is None
+                ):
+                    with contextlib.suppress(OSError):
+                        real_killpg(proc.pid, signal.SIGKILL)
+                    with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+                        proc.wait(timeout=5)
+                        obs.returncode = proc.returncode
+                if obs.reader is not None:
+                    obs.reader.join(timeout=2)
+                if obs.read_fd is not None:
+                    with contextlib.suppress(OSError):
+                        os.close(obs.read_fd)
+                    obs.read_fd = None
+
+        self.addCleanup(cleanup_spawned_observers)
+
+        def eperm_on_killpg(pid, sig):
+            raise PermissionError(1, "Operation not permitted")
+
+        def still_live_waitid(idtype, idval, options):
+            return None
+
+        buf = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, env, clear=False),
+            mock.patch.object(real_observer, "stop", short_grace_stop),
+            mock.patch.object(module, "Observer", capturing_observer),
+            mock.patch.object(module.os, "killpg", side_effect=eperm_on_killpg),
+            mock.patch.object(module.os, "waitid", side_effect=still_live_waitid),
+            contextlib.redirect_stdout(buf),
+        ):
+            exit_code = module.main()
+        first_out = buf.getvalue()
+        self.assertEqual(exit_code, 2, first_out)
+        self.assertIn("OBSERVER_TEARDOWN_INCOMPLETE", first_out)
+        self.assertIn("refused", first_out)
+        # Ensure original functions are restored before reconnect.
+        self.assertIs(module.os.killpg, real_killpg)
+        self.assertIs(module.os.waitid, real_waitid)
+
+        # Clean leftover responses and reconnect on the same RUN_DIR.
+        for response in sorted(state.glob("response-*")):
+            response.unlink()
+        self.doctor_ok(state)
+        self.respond(
+            state,
+            0,
+            envelope("wait", {"final_verdict": "PASS"}),
+            match="wait",
+        )
+        settled = self.invoke_wrapper(
+            run_dir,
+            state,
+            AQUARIUM_VM_MODE="manual",
+            AQUARIUM_VM_SUITE="manual-hold",
+            AQUARIUM_VM_WAIT_ROUNDS="1",
+        )
+        self.assertEqual(settled.returncode, 0, settled.stdout)
+        self.assertIn('"status": "PASS"', settled.stdout)
+        self.assertIn('"kind": "export"', settled.stdout)
+        # Real delayed-exit case through _signal_group() directly: first EPERM
+        # arrives while the owned child is still alive, then the child exits
+        # ~0.05s later inside the 0.25s settle window with zero problems.
+        delayed_script = self.work / "df008-delayed-exit.py"
+        delayed_script.write_text("import time; time.sleep(0.05)\n", encoding="utf-8")
+        delayed_proc = subprocess.Popen(
+            [sys.executable, str(delayed_script)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        try:
+            problems = []
+            with mock.patch.object(
+                module.os,
+                "killpg",
+                side_effect=PermissionError(1, "Operation not permitted"),
+            ):
+                module._signal_group(
+                    delayed_proc.pid,
+                    signal.SIGTERM,
+                    problems,
+                    label="observer",
+                )
+            self.assertEqual(problems, [])
+            delayed_proc.wait(timeout=5)
+        finally:
+            if delayed_proc.poll() is None:
+                delayed_proc.kill()
+                delayed_proc.wait(timeout=5)
+
+        submits = [e for e in self.log_entries(state) if e["argv"][:1] == ["submit"]]
+        self.assertEqual(len(submits), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
