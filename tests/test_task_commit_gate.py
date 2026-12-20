@@ -728,3 +728,343 @@ def test_malformed_payloads_exit_cleanly_across_hosts(
     assert result.returncode == 0
     assert result.stdout == ""
     assert result.stderr == ""
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "sh -c 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 sh -c 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 sh -c 'AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 /bin/sh -ec 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 bash -lc 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 bash --norc --noprofile -c 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 bash -o pipefail -c 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 bash -euo pipefail -c 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 bash +o errexit -c 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 zsh -c 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 dash -c 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 ksh -c 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 command sh -c 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 exec bash -c 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 eval 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 eval -- 'git commit -m work'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 eval git commit -m work",
+        "true && AQUARIUM_COMMIT_GATE=task-commit-v1 eval 'git commit -m work'",
+    ],
+)
+def test_subshell_and_eval_commits_are_denied_even_when_gated(
+    make_repo: Callable[[str | None], Path], command: str
+) -> None:
+    gate = load_hook_module()
+    repo = make_repo("TASK-1 | In Progress\n")
+    configure_identity(repo)
+    result = run_hook(repo, command)
+    assert_denied(result)
+    assert result is not None
+    assert (
+        result["hookSpecificOutput"]["permissionDecisionReason"]
+        == gate.SUBSHELL_WRAPPED_REASON
+    )
+
+
+def test_env_chdir_subshell_commit_is_denied_even_when_gated(
+    make_repo: Callable[[str | None], Path],
+) -> None:
+    gate = load_hook_module()
+    repo = make_repo("TASK-1 | In Progress\n")
+    configure_identity(repo)
+    outside = repo.parent
+    for command in (
+        f"env -C {repo} sh -c 'git commit -m work'",
+        f"env -C {repo} AQUARIUM_COMMIT_GATE=task-commit-v1 sh -c 'git commit -m work'",
+        f"AQUARIUM_COMMIT_GATE=task-commit-v1 env -C {repo} bash -lc 'git commit -m work'",
+        f"env -S 'sh -c \"git -C {repo} commit -m work\"'",
+    ):
+        result = run_hook(outside, command)
+        assert_denied(result)
+        assert result is not None
+        assert (
+            result["hookSpecificOutput"]["permissionDecisionReason"]
+            == gate.SUBSHELL_WRAPPED_REASON
+        )
+
+
+def test_subshell_and_eval_without_commit_are_allowed(
+    make_repo: Callable[[str | None], Path],
+) -> None:
+    repo = make_repo("TASK-1 | In Progress\n")
+    configure_identity(repo)
+    for command in (
+        "sh -c 'echo ok'",
+        "bash -lc 'git status'",
+        "zsh -c 'echo git commit'",
+        "eval 'echo ok'",
+        "false && eval 'git commit -m skipped'",
+        "bash -l -e",
+    ):
+        assert run_hook(repo, command) is None
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        "-n -m x",
+        "-nm x",
+        "-anm x",
+        "--no-verify -m x",
+        "-m x --no-verify",
+        "-a -m x",
+        "-am x",
+        "--all -m x",
+        "-i -m x",
+        "--include foo.txt -m x",
+        "-o -m x",
+        "--only foo.txt -m x",
+        "--interactive -m x",
+        "-p -m x",
+        "--patch -m x",
+        "--author 'Other <other@example.invalid>' -m x",
+        "--author='Other <other@example.invalid>' -m x",
+        "--pathspec-from-file list.txt -m x",
+        "--pathspec-from-file=list.txt -m x",
+        "-m x foo.txt",
+        "-m x -",
+        "-m x -- foo.txt",
+        "-u foo.txt -m x",
+        "-S foo.txt -m x",
+        "--untracked-files foo.txt -m x",
+        "--gpg-sign foo.txt -m x",
+        "-u -n -m x",
+        "--gpg-sign --no-verify -m x",
+        "-m x 2>&1 --no-verify",
+        "-m x >/dev/null --author='Other <o@x>'",
+        "-m x foo2>out.txt",
+    ],
+)
+def test_forbidden_commit_flags_and_pathspecs_are_denied_when_gated(
+    make_repo: Callable[[str | None], Path], flags: str
+) -> None:
+    gate = load_hook_module()
+    repo = make_repo("TASK-1 | In Progress\n")
+    configure_identity(repo)
+    result = run_hook(repo, f"AQUARIUM_COMMIT_GATE=task-commit-v1 git commit {flags}")
+    assert_denied(result)
+    assert result is not None
+    assert (
+        result["hookSpecificOutput"]["permissionDecisionReason"]
+        == gate.FORBIDDEN_COMMIT_FLAGS_REASON
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git commit -m x 2>&1 --no-verify",
+        "(true); git commit --no-verify -m x",
+        "(true); AQUARIUM_COMMIT_GATE=task-commit-v1 git commit --no-verify -m x",
+        "(true)&& AQUARIUM_COMMIT_GATE=task-commit-v1 git commit --no-verify -m x",
+        "(true)\nAQUARIUM_COMMIT_GATE=task-commit-v1 git commit --no-verify -m x",
+        "(cd /tmp && make) && git commit -m x",
+        '(cd "$DIR" && make) && git commit -m x',
+        "BODY=$(cat <<'EOF'\ntext\nEOF\n)\ngit commit --no-verify -m \"$(cat <<'EOF'\nsubject\nEOF\n)\"",
+        'grep -q ok <<< "$out"\ngit commit -m x',
+        "bash -c $'git commit -m x'",
+        'bash -c "if true; then git commit -m x; fi"',
+    ],
+)
+def test_redirection_and_mixed_paren_separators_still_deny(
+    make_repo: Callable[[str | None], Path], command: str
+) -> None:
+    repo = make_repo("TASK-1 | In Progress\n")
+    configure_identity(repo)
+    assert_denied(run_hook(repo, command))
+
+
+def test_subshell_cd_isolation_and_git_env_forwarding(
+    make_repo: Callable[[str | None], Path],
+) -> None:
+    gate = load_hook_module()
+    roadmap = make_repo("TASK-1 | In Progress\n")
+    configure_identity(roadmap)
+    other = make_repo(None)
+    assert run_hook(other, f"(cd {roadmap} && git status) && git commit -m x") is None
+    assert_denied(
+        run_hook(other, f"GIT_DIR={roadmap / '.git'} sh -c 'git commit -m x'")
+    )
+    assert_denied(
+        run_hook(
+            other,
+            f"GIT_WORK_TREE={roadmap} bash -c 'git commit -m x'",
+        )
+    )
+    assert (
+        gate.denial_reason(
+            {
+                "tool_input": {
+                    "command": 'bash -c "if true; then git commit -m x; fi"'
+                },
+                "cwd": str(roadmap),
+            }
+        )
+        == gate.SUBSHELL_WRAPPED_REASON
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "(AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m x)",
+        "(AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m x); git status",
+        "(AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m x)&& git status",
+        "(AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m x)\ngit status",
+        'AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m "$(cat <<\'EOF\'\nFix "foo bar" (see x)\nEOF)"',
+        'AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m "$(cat <<\'EOF\'\nFix "foo bar" (see x)\nEOF\n)"',
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m \"$(cat <<'EOF'\nFix (unmatched\nEOF\n)\"",
+        'AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m "$(cat <<\'EOF\'\nDon\'t drop "foo bar"\nEOF)"',
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit --fixup=$(git rev-parse HEAD~1)",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -F $(git rev-parse --git-dir)/MSG",
+        "GIT_COMMITTER_DATE=$(date) AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m x",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m x # note",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m $'Don\\'t split'",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -uno -m x",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -uall -m x",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -mnote",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -qmnote",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -qm note",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -Fnote",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -tmsg",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -t template.txt",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -Skeyid -m x",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -F - <<'EOF'\nsubject\nbody\nEOF\n",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit --amend --allow-empty --no-edit --cleanup=strip --trailer=Key:val -q -v -m x",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m '--no-verify'",
+        'AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m ");"',
+        'AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m "2>&1"',
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m x 2>&1",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m x >/dev/null",
+        "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit -m x --",
+    ],
+)
+def test_canonical_and_safe_gated_commits_are_allowed(
+    make_repo: Callable[[str | None], Path], command: str
+) -> None:
+    gate = load_hook_module()
+    repo = make_repo("TASK-1 | In Progress\n")
+    configure_identity(repo)
+    assert run_hook(repo, command) is None
+    ungated = command.replace("AQUARIUM_COMMIT_GATE=task-commit-v1 ", "", 1)
+    assert ungated != command
+    denied = run_hook(repo, ungated)
+    assert_denied(denied)
+    assert denied is not None
+    assert (
+        denied["hookSpecificOutput"]["permissionDecisionReason"]
+        == gate.MISSING_GATE_REASON
+    )
+
+
+def test_max_shell_depth_fails_closed_for_git_commit(
+    make_repo: Callable[[str | None], Path],
+) -> None:
+    gate = load_hook_module()
+    repo = make_repo("TASK-1 | In Progress\n")
+    configure_identity(repo)
+
+    assert (
+        gate._command_denial_reason(
+            "git commit -m work", repo, depth=gate.MAX_SHELL_DEPTH + 1
+        )
+        == gate.DEPTH_EXCEEDED_REASON
+    )
+    assert (
+        gate._command_denial_reason("echo ok", repo, depth=gate.MAX_SHELL_DEPTH + 1)
+        is None
+    )
+
+    at_limit = run_hook(repo, "eval " * gate.MAX_SHELL_DEPTH + "git commit -m ok")
+    assert_denied(at_limit)
+    assert at_limit is not None
+    assert (
+        at_limit["hookSpecificOutput"]["permissionDecisionReason"]
+        == gate.SUBSHELL_WRAPPED_REASON
+    )
+
+    over_limit = run_hook(
+        repo, "eval " * (gate.MAX_SHELL_DEPTH + 1) + "git commit -m ok"
+    )
+    assert_denied(over_limit)
+    assert over_limit is not None
+    assert (
+        over_limit["hookSpecificOutput"]["permissionDecisionReason"]
+        == gate.DEPTH_EXCEEDED_REASON
+    )
+
+    assert run_hook(repo, "eval " * (gate.MAX_SHELL_DEPTH + 1) + "echo ok") is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "sh -c 'git commit -m work'",
+        "bash -lc 'git commit --no-verify -m work'",
+        "eval 'git commit -a -m work'",
+        "git commit -n -m work",
+        "git commit --author='Other <o@x>' -m work foo.txt",
+        "git commit -m x -- foo.txt",
+    ],
+)
+def test_non_roadmap_repo_remains_allowed_for_subshell_and_flags(
+    make_repo: Callable[[str | None], Path], command: str
+) -> None:
+    repo = make_repo(None)
+    assert run_hook(repo, command) is None
+
+
+def test_agy_payload_emits_subshell_and_forbidden_flag_denials(
+    make_repo: Callable[[str | None], Path],
+) -> None:
+    gate = load_hook_module()
+    repo = make_repo("TASK-1 | In Progress\n")
+    configure_identity(repo)
+
+    for command, expected_reason in (
+        (
+            "AQUARIUM_COMMIT_GATE=task-commit-v1 sh -c 'git commit -m work'",
+            gate.SUBSHELL_WRAPPED_REASON,
+        ),
+        (
+            "AQUARIUM_COMMIT_GATE=task-commit-v1 git commit --no-verify -m work",
+            gate.FORBIDDEN_COMMIT_FLAGS_REASON,
+        ),
+    ):
+        payload = {
+            "toolCall": {
+                "name": "run_command",
+                "args": {"CommandLine": command, "Cwd": str(repo)},
+            }
+        }
+        result = run_raw_hook(json.dumps(payload))
+        assert result.returncode == 0
+        assert result.stderr == ""
+        assert json.loads(result.stdout) == {
+            "decision": "deny",
+            "reason": expected_reason,
+        }
+
+
+def test_cd_command_substitution_does_not_skip_commit_check(
+    make_repo: Callable[[str | None], Path],
+) -> None:
+    gate = load_hook_module()
+    repo = make_repo("TASK-1 | In Progress\n")
+    configure_identity(repo)
+    denied = run_hook(
+        repo, 'cd "$(git rev-parse --show-toplevel)" && git commit --no-verify -m x'
+    )
+    assert_denied(denied)
+    assert denied is not None
+    assert (
+        denied["hookSpecificOutput"]["permissionDecisionReason"]
+        == gate.MISSING_GATE_REASON
+    )

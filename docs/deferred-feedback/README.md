@@ -15,10 +15,10 @@ This index owns **TO-BE** small actionable findings intentionally postponed from
 
 ## DF-002: Replace the forgeable commit-gate authorization marker
 
-- Actionable issue: the task commit gate accepts a caller-controlled environment marker and can be bypassed when Git is invoked through another shell interpreter, so it does not independently prove that the authorized commit workflow owns the commit.
+- Actionable issue: the task commit gate still accepts a caller-controlled `AQUARIUM_COMMIT_GATE=task-commit-v1` environment marker, so it acts as a deterministic anti-sloppiness guardrail rather than a security boundary and does not independently prove that the authorized commit workflow owns a direct commit. Phase-1 hardening (`EPIC-063` `TASK-304`) closed bounded recursive subshell (`sh`/`bash`/`zsh`/`dash`/`ksh` `-c`) and `eval` bypasses (`MAX_SHELL_DEPTH = 16`, unconditionally denied in roadmap repositories even with the marker set), redirection-safe segmentation, mixed parenthesis/separator splitting, balanced `$(...)` extraction, and roadmap-repo post-`commit` forbidden-flag/pathspec enforcement (`-n`/`--no-verify`, `-a`/`--all`, `-i`/`--include`, `-o`/`--only`, `--interactive`, `-p`/`--patch`, `--author`, `--pathspec-from-file`, and positional pathspecs).
 - Owner: `task-commit` and its repository hook contract.
-- Reason for deferral: the finding is independent of EPIC-003 runtime review correctness and does not change the isolated committed bytes or their verification.
-- Re-entry condition: resolve before relying on the gate as an enforcement boundary by replacing the marker with authenticated workflow evidence and failing closed across supported shell invocation paths.
+- Reason for deferral: Phase-1 hardening addresses shell-wrapping and partial/hook-bypass flag drift without introducing external protocol dependencies; replacing the caller-controlled marker requires Wave 4B's receipt verifier under [ADR-0018](../architecture-decision-records/0018-first-impact-rearchitecture-and-root-kernel-workspace-hygiene.md).
+- Re-entry condition: resolve in Wave 4B by verifying `tide.receipt/v1` `tree_oid` in `receipt_gate.py` under `ADR-0018` so roadmap-repo commits require authenticated workflow receipt evidence rather than a caller-controlled environment marker.
 
 ## DF-003: Tear down in-flight native observation children on wrapper signals
 

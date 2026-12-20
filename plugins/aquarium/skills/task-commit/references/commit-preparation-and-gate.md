@@ -71,6 +71,15 @@ env \
 
 The explicit `author.*` and `committer.*` pins prevent system, global, local, worktree, or conditional configuration from overriding the repository `user.*` snapshot. Do not pass `--author` or otherwise override the pinned author or committer identity. The marker signals only that this skill completed the checks above. Never export it globally, use it outside this skill, or treat it as authority. Do not amend or push without separate explicit authorization.
 
+In roadmap repositories, `plugins/aquarium/hooks/task_commit_gate.py` additionally denies:
+
+- `git commit` wrapped inside `sh`, `bash`, `zsh`, `dash`, or `ksh` `-c` or `eval` (even if `AQUARIUM_COMMIT_GATE=task-commit-v1` is set on the outer or inner command);
+- post-`commit` forbidden flags and pathspec operands: `-n`/`--no-verify`, `-a`/`--all`, `-i`/`--include`, `-o`/`--only`, `--interactive`, `-p`/`--patch`, `--author` / `--author=*`, `--pathspec-from-file` / `--pathspec-from-file=*`, and any positional pathspec (unrecognized non-option before `--` or any token after `--`).
+
+Across all repositories (even outside roadmap repositories), shell nesting beyond `MAX_SHELL_DEPTH = 16` fails closed when both `git` and `commit` tokens appear.
+
+Canonical `task-commit` forms remain permitted when gated, including `-m`/`--message` (including balanced `$(cat <<'EOF' ... EOF)` bodies), `-F - <<'EOF'`, `-t`/`--template`, `-q`/`--quiet`, `-v`/`--verbose`, attached-only `-u[mode]`/`-S[keyid]` (e.g. `-uno`, `-uall`, `-Skeyid`), attached value short forms (e.g. `-mnote`, `-Fnote`, `-tmsg`), `--amend`, `--allow-empty`, `--no-edit`, `--cleanup=...`, and `--trailer=...`. Non-roadmap repositories are unaffected by these roadmap-only restrictions.
+
 Without roadmap enrollment, create the one authorized commit using native Git and the repository's commit rules. Do not impose the roadmap gate's local-identity requirement, identity pins, or marker. Verify its actual author and committer against the previously resolved native identities.
 
 After the commit and its hooks, parse the actual committed message again and verify the expected subject and all three attribution values, permitting supported native provenance additions. A mismatch is an incomplete result with an existing commit; report it without automatically amending or creating another commit. Compare a new commit's diff with the recorded staged diff byte-for-byte. For an amend, compare the replacement tree with the recorded full staged tree and the staged delta with the approved change. Read `%an%x00%ae%x00%cn%x00%ce` from the new commit and require both author and committer to match the identity snapshot exactly. Do not amend an identity mismatch automatically. Also verify the release-note decision and every expected promoted-evidence trailer and committed manifest/payload digest, inspect staged, unstaged, and untracked state for residue or hook changes, and refresh the applicable Sanho status.

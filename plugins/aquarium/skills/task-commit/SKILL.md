@@ -63,6 +63,6 @@ env \
       commit ...
 ```
 
-Never export `AQUARIUM_COMMIT_GATE`, pass `--author`, or amend/push without separate explicit authorization. Without roadmap enrollment, use native Git and repository commit rules without imposing the roadmap gate's local-identity pins or marker.
+Never export `AQUARIUM_COMMIT_GATE`, pass `--author`, or amend/push without separate explicit authorization. Excessive shell nesting depth (`MAX_SHELL_DEPTH = 16`) containing `git` and `commit` tokens fails closed regardless of roadmap enrollment. In roadmap repositories, the hook also rejects `sh`/`bash`/`zsh`/`dash`/`ksh` `-c` and `eval` wrappers even when the marker is set, and post-`commit` forbidden flags or pathspecs: `-n`/`--no-verify`, `-a`/`--all`, `-i`/`--include`, `-o`/`--only`, `--interactive`, `-p`/`--patch`, `--author`, `--pathspec-from-file`, and positional pathspecs (including after `--`). Without roadmap enrollment, use native Git and repository commit rules without imposing the roadmap gate's local-identity pins or marker.
 
 After committing, re-parse the committed message and trailers, compare the committed diff byte-for-byte with the recorded staged diff (or full staged tree for an amend), verify `%an%x00%ae%x00%cn%x00%ce` matches the identity snapshot exactly (never auto-amending on mismatch), verify release-note and promoted-evidence digests, inspect worktree residue, refresh Sanho status, and return verified post-hook evidence and continuation hints to the caller under [commit-preparation-and-gate.md](references/commit-preparation-and-gate.md).
