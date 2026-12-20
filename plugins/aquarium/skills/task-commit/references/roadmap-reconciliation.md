@@ -25,6 +25,15 @@ When the commit is outside managed workflow work:
 - For a selected task already in a roadmap-defined terminal state, preserve that state. For a selected non-terminal task, show the exact current status and require the user to select one roadmap-defined terminal state, explicitly authorize a checkpoint commit that preserves the exact current status, or cancel. Offer only terminal states the roadmap actually defines, including `Completed`, `Blocked`, or `Deferred` when present. Never choose a terminal state for the user. When the roadmap defines none, offer only the explicit checkpoint and cancel paths.
 - Treat checkpoint authorization as one-commit authority only. Report that the task remains active, do not represent the checkpoint as closeout, and reconcile lifecycle state again on every later commit request.
 
+## Parent-Epic Pre-Commit Consistency Check
+
+Before creating any commit with a staged roadmap diff (managed handler handoff or direct commit), verify parent-Epic start consistency using the target repository's canonical roadmap vocabulary (in Aquarium-standard roadmaps, `Planned` and `In Progress`):
+
+- Reject any staged roadmap diff where a member Task of a numbered `EPIC-NNN` (`!= EPIC-000`) moves to `In Progress`, `In Review`, or `Completed` while its parent `EPIC-NNN` `## Epic Summary` row (when present) or `## EPIC-NNN` section `**Status:**` field remains `Planned` (or the target roadmap's equivalent not-started state).
+- Never require or apply this check to `EPIC-000`, and never modify already-terminal (`Completed` or `Cancelled`) member Task rows to satisfy it.
+- On a managed handler handoff (`epic-handler` or `epic-squad`), return the inconsistent candidate to the handler to apply the [Parent-Epic Start Reconciliation Rule](../../epic-handler/references/planning-and-approval.md#parent-epic-start-reconciliation-rule) in the same staged diff.
+- On a direct commit or a standalone `task-handler`/`task-close` handoff, stop before committing and prompt the user to transition parent `EPIC-NNN` (both `## Epic Summary` when present and the `## EPIC-NNN` section `**Status:**`) to `In Progress` in that same staged diff (or cancel). Do not commit the inconsistent roadmap or invent an unapproved standalone lifecycle commit.
+
 ## Handler Commit Handoff Contract
 
 A handler commit handoff must include:

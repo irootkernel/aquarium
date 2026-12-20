@@ -46,7 +46,7 @@ Before drafting the plan, running `P01`–`POPT`, or asking for execution-envelo
 
 - pre-approval discovery, dossier routing, prerequisite checks, dependency DAG, and task ordering (steps 1–7);
 - native planning and approval (`P01`–`POPT` activity table, `inspect --graph` for `adaptive/reusable/epic-handler-goal-v3.yaml` and `adaptive/reusable/epic-handler-validation-v3.yaml`, `PCONTINUE`, `PSTOP`, `POPT`, and `PBEGIN_TASK`); and
-- single-approval execution envelope disclosures, distinct member/correction/closeout commit grants, exclusions, Podway session/opt-out boundaries, `plan-only`/`plan-handoff` holds, and renewed-approval triggers.
+- single-approval execution envelope disclosures (including any first-member parent-Epic start reconciliation), distinct member/correction/closeout commit grants, exclusions, Podway session/opt-out boundaries, `plan-only`/`plan-handoff` holds, and renewed-approval triggers.
 
 ## Run the Packaged Handler
 
@@ -55,4 +55,4 @@ Read [packaged-handler-execution.md](references/packaged-handler-execution.md) c
 - Gaori check dispatch, Review Brief construction, route dispatch (`mulgae`, `herdr`, `subagent-review`, `waived`), Herdr selector and pane disposition, and ordinal continuity/recovery (`resume-current`, `new-review-current-route`, `switch-route`, `waive`, `stop`);
 - packaged Goal and Validation v3 admission, Anchor plan gate, mapped role duties (`TO`, `SO`, `TE`, continuity `EE`, `CO`), `validation_predecessor` verification, and `epic-master-acceptance` closeout;
 - four-host native delegation via [host-runtime-adapter.md](../../references/host-runtime-adapter.md), single-host AGY-native selective `swarm` provenance/quota boundaries, operational guardrails, check-reuse rules, and optional `supervision_hints`; and
-- commit handoff resolution and user-facing progress/boundary reporting.
+- commit handoff resolution (including the [Parent-Epic Start Reconciliation Rule](references/planning-and-approval.md#parent-epic-start-reconciliation-rule): atomically transitioning numbered `EPIC-NNN` from `Planned` to `In Progress` in the first authorized member-Task commit while preserving terminal Task rows, `EPIC-000`, and zero mutation in `plan-only`/`plan-handoff`/Plan Mode) and user-facing progress/boundary reporting.

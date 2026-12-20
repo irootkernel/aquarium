@@ -8,7 +8,6 @@ This index owns **TO-BE** small actionable findings intentionally postponed from
 | --- | --- | --- |
 | [DF-002](#df-002-replace-the-forgeable-commit-gate-authorization-marker) | Replace the forgeable commit-gate authorization marker | `task-commit` and hook contract |
 | [DF-003](#df-003-tear-down-in-flight-native-observation-children-on-wrapper-signals) | Tear down in-flight native observation children on wrapper signals | `tests/vm/host_wrapper.py` |
-| [DF-005](#df-005-reconcile-the-parent-epic-lifecycle-at-handler-work-start) | Reconcile the parent Epic lifecycle at Handler work start | `epic-handler` lifecycle guidance |
 | [DF-006](#df-006-review-squad-composition-boundaries-before-external-role-extension) | Review Squad composition boundaries before major extension | `adaptive_squad.py` composition/commit |
 | [DF-008](#df-008-investigate-terminal-observer-teardown-eperm-on-macos) | Investigate terminal observer teardown EPERM on macOS | `tests/vm/host_wrapper.py` |
 | [DF-011](#df-011-register-and-verify-aquarium-on-agy-partner-marketplace) | Register and verify Aquarium on AGY Partner Marketplace | AGY distribution / `README.md` |
@@ -26,14 +25,6 @@ This index owns **TO-BE** small actionable findings intentionally postponed from
 - Owner: the VM host wrapper (`tests/vm/host_wrapper.py`).
 - Reason for deferral: the children are read-only and self-ending, change no state, and do not affect results or reconnect.
 - Re-entry condition: resolve before the wrapper is used unattended in automation that sends signals, by extending the observer's bounded teardown to those children.
-
-## DF-005: Reconcile the parent Epic lifecycle at Handler work start
-
-- Actionable issue: a Handler fixture completed both member Tasks while its parent Epic remained in the target roadmap's not-started state. The parent record update was omitted, and both the reviewed base and candidate Handler instructions lack an explicit Epic-start reconciliation step.
-- Owner: [Epic Handler](../../plugins/aquarium/skills/epic-handler/SKILL.md) lifecycle guidance, using each target repository's canonical roadmap vocabulary.
-- Source: EPIC-027 whole-Epic review 1, F-4 (requirements review REQ-4 and verification review VER-3); original failed fixture and later record-only correction remain separate results.
-- Reason for deferral: this is an independent preventive clarification of preexisting Handler guidance. EPIC-027 changes its role wording; no new display-role regression was established. The fixture correction repaired only its parent record.
-- Re-entry condition: before the next applicable Handler lifecycle maintenance or use, define and verify parent-Epic reconciliation when actual work starts, preserving the target repository's allowed lifecycle transitions and terminal member records.
 
 ## DF-006: Review Squad composition boundaries before external-role extension
 

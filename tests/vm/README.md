@@ -1320,8 +1320,10 @@ while both member Tasks were Completed. The observed cause was the omitted
 parent record update. The reviewed base and candidate Handler instructions both
 lack an explicit Epic-start reconciliation step; this is a preexisting guidance
 gap, with no new role-mapping regression established. The followup repaired the
-fixture record only. [DF-005](../../docs/deferred-feedback/README.md#df-005-reconcile-the-parent-epic-lifecycle-at-handler-work-start)
-owns the independent preventive clarification.
+fixture record only. The independent preventive clarification (formerly tracked
+as `DF-005`) was resolved by `EPIC-063` `TASK-305`, which added the Parent-Epic
+Start Reconciliation Rule to Handler and Squad execution guidance and a
+pre-commit roadmap consistency check to `task-commit`.
 
 The failed cold fixture took broad manual rework from record-outcome at revision
 47 to prepare-validation-pass at revision 48, although revision 47 advertised a

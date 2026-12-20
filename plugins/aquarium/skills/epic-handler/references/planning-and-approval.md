@@ -59,7 +59,7 @@ Disclose the following effects separately within that one approval:
 
 - bounded implementation and checks;
 - selected review routes and source transmission;
-- delegated acceptance of exact member-Task and owned correction candidates, including lifecycle, record, and release-note decisions, and internal whole-Epic validation results;
+- delegated acceptance of exact member-Task and owned correction candidates, including lifecycle (with any first-member parent-Epic start reconciliation), record, and release-note decisions, and internal whole-Epic validation results;
 - eligible evidence promotion;
 - scoped staging and exact restaging;
 - one normal completion commit per planned member Task;
@@ -75,3 +75,14 @@ By default the envelope must cover creating or resuming each prepared managed se
 Accept an opt-out only before the first managed-session mutation. Afterward classify every stop or opt-out request through the shared `Handle In-Progress Stop Requests` flow; never assume pause, cancel, reset, or an in-place switch to non-Podway execution. Never mutate a conflicting session automatically.
 
 Before approval, the scoped native read-only EE request (and, in `execute` mode outside Plan Mode only after Master's explicit `P01` pre-planning confirmation, one-time `DOSSIER_PREP` / opted-out `P01.5` with its own exact-diff acceptance and separate `$aquarium:task-commit` grant; zero `DOSSIER_PREP` approval carries over to `P06`) are the only authorized pre-envelope actions in this planning flow, subject to the actual permissions above. In `plan-only`, `plan-handoff`, or host Plan Mode, leave goals, Podway sessions, file edits, staging, commits, and other external changes untouched. Leave Delivery goals, implementation edits, staging, commits, and other external changes until `P06` approval. After approval, `plan-handoff` may perform only its disclosed handoff mutations and must stop before work. Request renewed envelope approval only when the execution SOT source set, requirements, task membership or order, repository scope, product behavior, destructive impact, external actions, or safe diff isolation materially departs from the envelope. Renew the dossier waiver when the revised source set still has no dossier. Within the current envelope, accept Task and correction candidates under the user's delegation and continue through commits and internal Epic validation without a user-review pause. Progress reports do not request acceptance. Reserve the routine user outcome decision for the final Epic closeout.
+
+### Parent-Epic Start Reconciliation Rule
+
+When approved `execute` delivery begins on the first non-terminal member Task—or when staging the first member-Task completion or checkpoint commit while parent `EPIC-NNN` remains in the target roadmap's not-started state (such as `Planned`)—reconcile parent `EPIC-NNN` to the target repository's active execution state (`In Progress` in Aquarium-standard roadmaps), updating **both** `## Epic Summary` (when present) and the `## EPIC-NNN` section `**Status:**` field atomically.
+
+Preserve all four invariants:
+
+- never mutate already-terminal (`Completed` or `Cancelled`) member Task rows;
+- never alter `EPIC-000` (the reserved standing independent-task group);
+- preserve zero mutation in `plan-only`, `plan-handoff`, and host Plan Mode; and
+- stage parent-Epic start reconciliation inside the first authorized member-Task commit (disclosed in the Execution Envelope) rather than creating an unapproved standalone commit.

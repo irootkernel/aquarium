@@ -553,6 +553,18 @@ that successor. This is not a reason to recall an unaffected whole panel.
 
 The roadmap state describes the actual work;
 a session transition cannot silently reopen or re-complete a Task.
+Apply the [Parent-Epic Start Reconciliation Rule](../skills/epic-handler/references/planning-and-approval.md#parent-epic-start-reconciliation-rule)
+symmetrically in Squad `execute` delivery: when work begins on the first
+non-terminal member Task—or when staging the first member-Task completion or
+checkpoint commit while parent `EPIC-NNN` (`!= EPIC-000`) remains in the target
+roadmap's not-started state (`Planned` in Aquarium-standard roadmaps)—reconcile
+**both** `## Epic Summary` (when present) and the `## EPIC-NNN` section
+`**Status:**` atomically to the active execution state (`In Progress`), without
+mutating already-terminal (`Completed`/`Cancelled`) member Task rows or
+`EPIC-000`, keeping zero mutation in `plan-only`, `plan-handoff`, and host
+Plan Mode, and staging the update inside the first authorized member-Task
+commit (disclosed in the Execution Envelope) rather than creating an unapproved
+standalone commit.
 
 Before helper retirement collect actual results, findings, configuration and
 public handles, settle descendants/background writes and identify remaining
@@ -599,7 +611,8 @@ state. The chosen `grant` must equal one unconsumed scoped entry and match
 `target.squad.work_unit_kind`: member, pre-validation correction, validation
 correction or final Epic closeout. Acceptance binds its source and authority to
 the exact current target, Coordinator product review,
-and lifecycle, record and release-note decisions. Member and correction grants
+and lifecycle (including any first-member parent-Epic `Planned -> In Progress`
+start reconciliation), record and release-note decisions. Member and correction grants
 cannot substitute for each other or for conditional closeout. Final Epic closeout
 requires actual user acceptance and its matching conditional grant.
 
