@@ -59,23 +59,23 @@ while its version, scope, and relevant state remain applicable. If the skill or
 a required capability is missing, use the prerequisite and fallback contracts
 below; do not reconstruct a Mulgae lifecycle from memory or Aquarium examples.
 
-Aquarium supports this minimum release and later stable releases that preserve
+Aquarium supports this minimum release and later stable `0.1.x` releases that preserve
 or advance its machine contracts:
 
 | Mulgae release | Command envelope | Doctor | Review preflight | Provider heartbeat | Configuration |
 | --- | --- | --- | --- | --- | --- |
-| Stable `>=v0.1.28` | `mulgae-command-result.v26` or later | `mulgae-doctor-result.v9` or later | `mulgae-review-preflight.v13` or later | `mulgae-provider-heartbeat-result.v6` or later | Native supported configuration, Config v5 at the minimum |
+| Stable `>=v0.1.28` within `0.1.x` | `mulgae-command-result.v26` or later | `mulgae-doctor-result.v9` or later | `mulgae-review-preflight.v13` or later | `mulgae-provider-heartbeat-result.v6` or later | Native supported configuration, Config v5 at the minimum |
 
 Reject prereleases and releases below the minimum. SemVer build metadata does
-not make an otherwise stable release ineligible. Do not impose an upper release
-bound: a later stable CLI remains eligible when its command, Doctor, and
+not make an otherwise stable release ineligible. Bound eligibility to `0.1.x`
+(reject `0.2.0+` and `1.0.0+`): a later stable `0.1.x` CLI remains eligible when its command, Doctor, and
 preflight schemas meet these floors. The heartbeat floor applies to separately
 authorized live heartbeat requests. Accept additive fields, reason codes,
 and canonical provider family identifiers while preserving the required typed
 fields on every reported provider row. Provider membership and order remain
 native Doctor authority. A breaking removal of a required field or another
 incompatible shape remains an unsupported contract, not a reason to reject a
-release number by itself.
+release number by itself within `0.1.x`.
 Doctor v9 still exposes the field named
 `config_v3`; consume that native field name without treating it as the project
 configuration version.

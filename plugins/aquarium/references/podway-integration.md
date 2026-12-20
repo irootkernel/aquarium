@@ -148,10 +148,10 @@ An explicit request for a Podway-backed workflow or Podway diagnosis authorizes 
 
 For Task, Goal, Validation, Design and Diagnosis, use [adaptive execution](adaptive-execution.md) and its exact selected-source readiness after read-only fit planning. Runtime/workspace compatibility and the selected source/route are required; unrelated library completeness and unselected provider availability are not startup prerequisites. Preserve full library diagnostics and adopted source obligations.
 
-For new sessions require stable Podway `>=v0.2.20` on native Apple Silicon
+For new sessions require stable Podway `>=v0.2.20` within `0.2.x` on native Apple Silicon
 macOS, compatible Store 18 state, and the exact qualified v3 Base/Group and
-binding for the selected family, entrypoint and route. There is no upper
-version bound. Observe Gen2 and verify the workspace and current session.
+binding for the selected family, entrypoint and route. Reject `0.3.0+` and `1.0.0+`.
+Observe Gen2 and verify the workspace and current session.
 `SESSION_NOT_FOUND` reports absence of a current session. Initialization
 requires separate authority.
 
@@ -314,7 +314,7 @@ it is terminal.
 When an executing `$aquarium:epic-handler` or `$aquarium:epic-squad` outside host Plan Mode runs one-time in-flow `DOSSIER_PREP` under [epic-execution-sot.md](epic-execution-sot.md#execute-mode-in-flow-auto-dossier):
 
 - **Pre-planning confirmation & zero-mutation boundaries:** Never start or mutate a Podway session before Master's concise `P01` pre-planning confirmation (which serves as `DOSSIER_PREP`'s bounded Design execution envelope, disclosing the temporary `aquarium-design-v3` Podway lifecycle mutations, caller-owned post-completion `archive`, and pre-write composite-SOT waiver fallback). In `plan-only`, `plan-handoff`, host Plan Mode, or explicit pre-session Podway opt-out (`P01.5`), perform **zero** Podway reads or writes.
-- **Unchanged managed `aquarium-design-v3` with optional `XREFS`:** Run `DOSSIER_PREP` once before `P03` (never repeated per Task `T02..Tn`) on unchanged `aquarium-design-v3` omitting `target.design.caller`, passing optional repeatable `start --context-ref <REF>` on Podway `>= v0.2.20` Store 18 when launched under an Initiative or correlation context.
+- **Unchanged managed `aquarium-design-v3` with optional `XREFS`:** Run `DOSSIER_PREP` once before `P03` (never repeated per Task `T02..Tn`) on unchanged `aquarium-design-v3` omitting `target.design.caller`, passing optional repeatable `start --context-ref <REF>` on Podway `>= v0.2.20` within `0.2.x` Store 18 when launched under an Initiative or correlation context.
 - **Single-worktree caller-owned post-completion disposition & `archive`:** Because Podway permits at most one active session per worktree, `DOSSIER_PREP` settles strictly before `T01`. Standardize on **caller-owned post-completion `archive` immediately after `aquarium-design-v3` reaches `completed` and terminal disposition is verified** (never inside Podway's `closeout` node itself): `handed_off` with exact commit SHA on the committed path, or `not_required` with an explicit abort rationale strictly when zero repository mutations remain (semantic-gap abort or pre-write decline at `approve-diff`). If an implementation instead retains a disposed `handed_off` terminal `aquarium-design-v3` session for `T01` plain `start` auto-archive, `P01`/`P02`/`P02D`/`P03` re-entry proceeds on the verified `completed` + `handed_off` disposition (not waiting for `archive`), and actual archival occurs at `T01` `start` under `P06`'s disclosed successor-archive envelope. If documents have already been applied to the working tree and commit authority is later withheld or applied content is rejected, do **not** claim `not_required` or auto-revert files: preserve the applied files and keep the session running or undisposed until Master explicitly resolves disposition.
 
 ## Handle In-Progress Stop Requests

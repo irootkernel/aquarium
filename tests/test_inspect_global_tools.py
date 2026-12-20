@@ -2998,7 +2998,7 @@ def test_global_podway_rejects_unusable_identity(
     elif case == "extra_field":
         identity["private_metadata"] = "private-value"
     elif case == "version_mismatch":
-        identity["version"] = "v0.3.0"
+        identity["version"] = "v0.2.21"
     tool = {
         "installed": True,
         "version_supported": True,
@@ -3023,7 +3023,7 @@ def test_global_podway_rejects_unusable_identity(
         assert result["identity"] is None
         assert result["probes"]["identity"]["ok"] is False
     else:
-        assert result["identity"]["version"] == "v0.3.0"
+        assert result["identity"]["version"] == "v0.2.21"
 
 
 @pytest.mark.parametrize("name", [None, "other-product"])
@@ -3676,7 +3676,14 @@ def test_podway_paired_skill_verifies_the_complete_canonical_tree(
 @pytest.mark.parametrize("host", ["agy", "claude", "codex", "zcode"])
 @pytest.mark.parametrize(
     "version,expected_supported",
-    [("v0.2.19", False), ("v0.2.20", True), ("v0.2.21", True)],
+    [
+        ("v0.2.19", False),
+        ("v0.2.20", True),
+        ("v0.2.21", True),
+        ("v0.2.99", True),
+        ("v0.3.0", False),
+        ("v1.0.0", False),
+    ],
 )
 def test_global_podway_floor_enforced_across_four_hosts(
     tmp_path: Path, monkeypatch, host: str, version: str, expected_supported: bool
@@ -3738,6 +3745,54 @@ else:
             podway["paired_skills"][skill_name]["source_commit"]
             == "d323777460080b2a31f52cf3cbf589067d5f7b78"
         )
+
+
+@pytest.mark.parametrize(
+    "version,expected_supported",
+    [
+        ("v0.1.27", False),
+        ("v0.1.28", True),
+        ("v0.1.28+pathfix", True),
+        ("v0.1.29", True),
+        ("v0.2.0", False),
+        ("v1.0.0", False),
+    ],
+)
+def test_global_mulgae_bounds_enforced(
+    tmp_path: Path, monkeypatch, version: str, expected_supported: bool
+) -> None:
+    inspector = inspect_global_tools.load_inspector()
+    home = tmp_path / "home"
+    bin_dir = tmp_path / "bin"
+    home.mkdir()
+    bin_dir.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    monkeypatch.setattr(inspect_global_tools, "load_inspector", lambda: inspector)
+    monkeypatch.setattr(inspector.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(inspector.platform, "machine", lambda: "arm64")
+
+    fake_mulgae = bin_dir / "mulgae"
+    fake_mulgae.write_text(
+        f"""#!{sys.executable}
+import json, sys
+if sys.argv[1:] == ["version", "--json"]:
+    print(json.dumps({{"name": "mulgae", "version": {version!r}}}))
+else:
+    sys.exit(2)
+""",
+        encoding="utf-8",
+    )
+    fake_mulgae.chmod(0o755)
+    result = inspect_global_tools.inspect_global(
+        str(tmp_path), 5.0, components=("mulgae",), host="agy"
+    )
+    mulgae = result["tools"]["mulgae"]
+    assert mulgae["cli"]["version"] == version
+    assert mulgae["cli"]["version_supported"] is expected_supported
+    assert mulgae["cli"]["status"] == (
+        "installed" if expected_supported else "degraded"
+    )
 
 
 def test_global_script_runs_under_isolated_mode(tmp_path):

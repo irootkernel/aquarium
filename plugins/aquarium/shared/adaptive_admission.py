@@ -574,6 +574,7 @@ class NativeClient:
         if (
             not version
             or tuple(map(int, version.groups())) < (0, 2, 20)
+            or tuple(map(int, version.groups())) >= (0, 3, 0)
             or identity.get("product") != "podway"
             or identity.get("target") != "aarch64-apple-darwin"
             or identity.get("contract_manifest_schema") != "podway.contract-manifest/v2"
@@ -586,7 +587,7 @@ class NativeClient:
             )
         ):
             raise BundleError(
-                "unsupported-runtime", "Podway v0.2.20+ identity required"
+                "unsupported-runtime", "Podway v0.2.20+ (0.2.x) identity required"
             )
         return identity
 

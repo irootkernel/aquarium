@@ -784,7 +784,16 @@ def codex_version_from_output(output: str) -> str | None:
 
 
 def supported_podway_version(version: str | None) -> bool:
-    return supported_stable_version(version, PODWAY_MINIMUM_VERSION)
+    if not version:
+        return False
+    major, minor, patch = PODWAY_MINIMUM_VERSION
+    match = re.fullmatch(
+        rf"v?{major}\.{minor}\.({CANONICAL_NUMERIC_COMPONENT})",
+        version,
+    )
+    return bool(
+        match and canonical_numeric_components_at_least((match.group(1),), (patch,))
+    )
 
 
 def podway_handler_structure(value: Any) -> Any:
@@ -1116,18 +1125,14 @@ def canonical_numeric_components_at_least(
 def supported_mulgae_version(version: str | None) -> bool:
     if not version:
         return False
+    major, minor, patch = MULGAE_MINIMUM_VERSION
     match = re.fullmatch(
-        rf"v?({CANONICAL_NUMERIC_COMPONENT})\."
-        rf"({CANONICAL_NUMERIC_COMPONENT})\."
-        rf"({CANONICAL_NUMERIC_COMPONENT})"
+        rf"v?{major}\.{minor}\.({CANONICAL_NUMERIC_COMPONENT})"
         r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
         version,
     )
     return bool(
-        match
-        and canonical_numeric_components_at_least(
-            match.groups(), MULGAE_MINIMUM_VERSION
-        )
+        match and canonical_numeric_components_at_least((match.group(1),), (patch,))
     )
 
 

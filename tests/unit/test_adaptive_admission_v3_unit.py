@@ -571,7 +571,10 @@ def test_observation_and_verbose_have_distinct_wire_projections(tmp_path, monkey
         )
 
 
-@pytest.mark.parametrize("version", ["v0.2.17", "v0.2.18", "v0.2.19", "v0.2.20-rc.1"])
+@pytest.mark.parametrize(
+    "version",
+    ["v0.2.17", "v0.2.18", "v0.2.19", "v0.2.20-rc.1", "v0.3.0", "v1.0.0"],
+)
 def test_active_runtime_refuses_below_floor_before_worktree_probes(
     tmp_path, monkeypatch, version
 ):

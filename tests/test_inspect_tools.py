@@ -4355,7 +4355,7 @@ else:
         self.assertEqual(podway["status"], "degraded")
 
     def test_invalid_podway_identity_is_degraded(self) -> None:
-        self.install_fake_tools(podway_version="v0.3.0", podway_identity_ok=False)
+        self.install_fake_tools(podway_version="v0.2.21", podway_identity_ok=False)
         self.install_managed_podway_procedures()
         completed = self.inspect(include_podway=True)
         podway = json.loads(completed.stdout)["tools"]["podway"]
@@ -4577,7 +4577,7 @@ else:
                 self.assertFalse(normalized["ok"])
                 self.assertIsNone(result)
 
-    def test_podway_minimum_has_no_upper_bound(self) -> None:
+    def test_podway_version_support_bounded_to_0_2_x(self) -> None:
         for name in ("use-podway", "create-podway-procedure"):
             (self.home / ".agents/skills" / name).mkdir(parents=True)
         for version, supported in (
@@ -4612,10 +4612,10 @@ else:
             ("0.2.20", True),
             ("v0.2.20", True),
             ("v0.2.17-rc.1", False),
-            ("v1.0.0", True),
+            ("v1.0.0", False),
             ("v0.2.12-rc.1", False),
             ("0.2.99", True),
-            ("v0.3.0", True),
+            ("v0.3.0", False),
         ):
             with self.subTest(version=version):
                 for executable in self.bin_directory.iterdir():
@@ -4946,7 +4946,7 @@ else:
                 self.assertEqual(skill["status"], "degraded")
                 self.assertEqual(skill["duplicate"], case == "duplicate")
 
-    def test_mulgae_version_support_has_a_stable_minimum_without_an_upper_bound(
+    def test_mulgae_version_support_bounded_to_0_1_x(
         self,
     ) -> None:
         cases = (
@@ -4980,12 +4980,14 @@ else:
             ("v0.1.27+build.1", False, "degraded"),
             ("v0.1.28", True, "installed"),
             ("0.1.28", True, "installed"),
-            ("v0.1.28+build.1", True, "installed"),
+            ("v0.1.28+pathfix", True, "installed"),
+            ("0.1.28+build.1", True, "installed"),
             ("v0.1.28+darwin-arm64", True, "installed"),
             ("v0.1.28-rc.1", False, "degraded"),
+            ("0.1.29", True, "installed"),
             ("0.1.99", True, "installed"),
-            ("v0.2.0", True, "installed"),
-            ("v1.0.0", True, "installed"),
+            ("v0.2.0", False, "degraded"),
+            ("v1.0.0", False, "degraded"),
             ("v0.1.23-rc.1", False, "degraded"),
             ("v0.1.26-rc.1", False, "degraded"),
             ("v0.1.27-rc.1", False, "degraded"),
@@ -5025,10 +5027,15 @@ else:
     def test_mulgae_numeric_contracts_have_no_integer_conversion_limit(self) -> None:
         huge_component = "9" * 4301
         version = f"v{huge_component}.0.0"
+        patch_version = f"v0.1.{huge_component}"
+        podway_patch_version = f"v0.2.{huge_component}"
         command_schema = f"mulgae-command-result.v{huge_component}"
         doctor_schema = f"mulgae-doctor-result.v{huge_component}"
 
-        self.assertTrue(inspect_tools.supported_mulgae_version(version))
+        self.assertTrue(inspect_tools.supported_mulgae_version(patch_version))
+        self.assertFalse(inspect_tools.supported_mulgae_version(version))
+        self.assertTrue(inspect_tools.supported_podway_version(podway_patch_version))
+        self.assertFalse(inspect_tools.supported_podway_version(version))
         self.assertTrue(
             inspect_tools.numbered_schema_at_least(
                 command_schema, "mulgae-command-result.v", 26
@@ -5044,7 +5051,7 @@ else:
         )
 
         self.install_fake_tools(
-            mulgae_version=version,
+            mulgae_version=patch_version,
             mulgae_output_schema=command_schema,
             mulgae_doctor_schema=doctor_schema,
         )
@@ -5631,7 +5638,7 @@ else:
                     },
                 )
 
-    def test_mulgae_contract_uses_minimum_schemas_without_an_upper_bound(self) -> None:
+    def test_mulgae_contract_uses_minimum_schemas_within_0_1_x(self) -> None:
         cases = (
             ("v0.1.27", 26, "9", "unsupported_native_version", "degraded"),
             ("v0.1.28", 25, "9", "unsupported_output_schema", "degraded"),
@@ -5640,7 +5647,10 @@ else:
             ("v0.1.28", 26, "9.0", None, "degraded"),
             ("v0.1.28", 26, "9", None, "configured"),
             ("v0.1.28+build.1", 26, "9", None, "configured"),
-            ("v0.2.0", 27, "10", None, "configured"),
+            ("v0.1.28+pathfix", 26, "9", None, "configured"),
+            ("v0.1.29", 27, "10", None, "configured"),
+            ("v0.2.0", 27, "10", "unsupported_native_version", "degraded"),
+            ("v1.0.0", 27, "10", "unsupported_native_version", "degraded"),
         )
         for (
             version,
@@ -5715,7 +5725,7 @@ else:
 
     def test_mulgae_future_provider_family_is_preserved(self) -> None:
         self.install_fake_tools(
-            mulgae_version="v0.2.0",
+            mulgae_version="v0.1.29",
             mulgae_output_schema="mulgae-command-result.v27",
             mulgae_doctor_schema="mulgae-doctor-result.v10",
             mulgae_provider_families=("zcode", "grok", "future_provider"),

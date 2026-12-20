@@ -117,7 +117,7 @@ Without altering Aquarium's `34` bundled skills (`15` Class 1, `13` Class 2, `6`
 The current implementation keeps Dolgorae optional for explicitly delegated native operations and runs Aquarium Subagent Review with three host-native base reviewers plus conditional UI expertise and no Dolgorae operation.
 It routes Herdr Review directly to the user-selected reviewer in the current worktree and provides standalone Mulgae, Independent and Herdr Review.
 It accepts host-scoped Ouroboros inspection across `--host agy|claude|codex|zcode` (`uvx --from 'ouroboros-ai[mcp]'`, Claude cross-scope MCP dedup, upstream AGY/ZCode single-config transparency alongside isolated Codex homes), avoids redundant host artifact refresh, generalizes release QA confirmation matrices, and permits QA of a clean local main candidate ahead of remote main.
-Stable Podway v0.2.20 or newer on Apple Silicon uses Store 18 (`XREFS` session
+Stable Podway v0.2.20 or newer within `0.2.x` on Apple Silicon uses Store 18 (`XREFS` session
 correlation refs and `DIRWS` opt-in standalone non-Git directory workspaces
 under `podway.workspace/v4` with global `--workspace`), scoped Gen2, and exact
 Procedure v3 Base plus Execution Group v1 bindings for active work. Both fixed

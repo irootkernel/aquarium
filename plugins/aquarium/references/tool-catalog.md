@@ -246,7 +246,7 @@ upstream. A Core readiness gap blocks only the selected Core operation.
 
 Official source: `https://github.com/irootkernel/mulgae`
 
-Supported releases: stable `v0.1.28` or newer, native Apple Silicon macOS only. Resolve the newest non-draft, non-prerelease release at or above that minimum. SemVer build metadata does not make an otherwise stable release ineligible. Use the same exact tag for the CLI and its optional `use-mulgae` skill. Do not impose an upper version bound or reject a later stable `v0.1.x`, `v0.2+`, or major release solely because its version is newer. Installation requires Go `1.27.1` or newer.
+Supported releases: stable `>=v0.1.28` within `0.1.x`, native Apple Silicon macOS only. Resolve the newest non-draft, non-prerelease release within `0.1.x` at or above that minimum. SemVer build metadata does not make an otherwise stable release ineligible. Use the same exact tag for the CLI and its optional `use-mulgae` skill. Reject `0.2.0+` and `1.0.0+`; do not reject a later stable `0.1.x` release solely because its version is newer. Installation requires Go `1.27.1` or newer.
 
 Install an approved tag:
 
@@ -258,7 +258,7 @@ The binary does not install the agent skill. Repository setup diagnosis uses onl
 
 | Mulgae | Command envelope | Doctor | Configuration | Provider inventory |
 | --- | --- | --- | --- | --- |
-| Stable `>=v0.1.28` | `mulgae-command-result.v26` or later | `mulgae-doctor-result.v9` or later | Native supported configuration, Config v5 at the minimum | ZCode and Grok at v0.1.28. Later canonical families are accepted as reported by the native Doctor contract. |
+| Stable `>=v0.1.28` within `0.1.x` | `mulgae-command-result.v26` or later | `mulgae-doctor-result.v9` or later | Native supported configuration, Config v5 at the minimum | ZCode and Grok at v0.1.28. Later canonical families are accepted as reported by the native Doctor contract. |
 
 Reject prereleases, versions below the minimum, and responses below a machine-contract floor. Accept later numbered schemas, additive fields, bounded reason codes, and canonical provider family identifiers while continuing to require the baseline typed fields on every reported provider row. Provider membership and order remain native Doctor authority so a later stable release may add, reorder, or retire families without an Aquarium-only version block. If the minimum Doctor contract is absent, report the capability as unsupported; never fabricate failed dimensions or reconstruct them from `.mulgae/config.yaml` or `.mulgae/local.yaml`.
 
@@ -730,7 +730,7 @@ Require the materialized payload to contain only regular non-symlink files, the 
 
 Official source: `https://github.com/irootkernel/podway`
 
-Support stable releases `>=v0.2.20` without an upper bound on native Apple
+Support stable releases `>=v0.2.20` within `0.2.x` on native Apple
 Silicon macOS. Select the official stable CLI release, then verify machine
 contract compatibility separately. The v0.2.20 artifact uses Store 18 (`XREFS`
 generation 17 plus `DIRWS` generation 18) and `podway.contract-manifest/v2`

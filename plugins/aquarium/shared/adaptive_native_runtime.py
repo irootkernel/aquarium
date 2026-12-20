@@ -1374,8 +1374,8 @@ class NativeRuntimeClient:
             value if isinstance(value, str) else "",
         )
         require(
-            version and tuple(map(int, version.groups())) >= (0, 2, 20),
-            "Podway v0.2.20+ identity required",
+            version and (0, 2, 20) <= tuple(map(int, version.groups())) < (0, 3, 0),
+            "Podway v0.2.20+ (0.2.x) identity required",
             "unsupported-runtime",
         )
         view = self.client.read(

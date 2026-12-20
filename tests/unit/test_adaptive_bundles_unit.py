@@ -1466,7 +1466,8 @@ def native_identity_payload():
 
 
 @pytest.mark.parametrize(
-    "version", ["v0.2.14", "v0.2.17", "v0.2.18", "v0.2.19", "v0.2.20-rc.1"]
+    "version",
+    ["v0.2.14", "v0.2.17", "v0.2.18", "v0.2.19", "v0.2.20-rc.1", "v0.3.0", "v1.0.0"],
 )
 def test_generation2_client_refuses_unsupported_writer(
     repository, monkeypatch, version

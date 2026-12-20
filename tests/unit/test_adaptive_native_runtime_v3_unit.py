@@ -426,7 +426,10 @@ def test_newer_manifest_contract_is_verified_before_native_dispatch(tmp_path, ch
         assert not (tmp_path / ".podway/runtime").exists()
 
 
-@pytest.mark.parametrize("version", ["v0.2.18", "v0.2.19", "v0.2.20-beta.1"])
+@pytest.mark.parametrize(
+    "version",
+    ["v0.2.18", "v0.2.19", "v0.2.20-beta.1", "v0.3.0", "v1.0.0"],
+)
 def test_direct_execute_refuses_version_before_workspace_probe(tmp_path, version):
     from unittest.mock import Mock
 

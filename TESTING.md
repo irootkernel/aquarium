@@ -1386,8 +1386,8 @@ War-room qualification also exercises evidence-backed no-work through draft, qua
 
 ## Podway v0.2.20 adoption
 
-The supported stable floor is v0.2.20 on Apple Silicon macOS without an
-upper version bound. `tests/verify_podway_compatibility.py`, `tests/podway_runtime_qualification.py`,
+The supported stable range is v0.2.20 within `0.2.x` on Apple Silicon macOS
+(rejecting `0.3.0+` and `1.0.0+`). `tests/verify_podway_compatibility.py`, `tests/podway_runtime_qualification.py`,
 and `tests/vm/host_bundle.py` qualify the official v0.2.20 artifact at
 `d323777460080b2a31f52cf3cbf589067d5f7b78` and manifest
 `sha256:313a71b0c85195731a364ec61b7ebc2477d6a6568a439cc8391633e979d22804`,
