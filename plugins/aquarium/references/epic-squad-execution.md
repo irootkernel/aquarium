@@ -310,6 +310,20 @@ pending obligations. The returned `new_evaluator_verdict` stays null. Its curren
 verified composition, never a fictional fresh TE/EE pass. Plan readiness remains
 separate from Goal achievement.
 
+Apply the [Single-Ledger Role Pipeline](finding-disposition.md#evidence-verification-ledger)
+without changing Podway `v3` schemas or bindings: `CO` constructs one initial
+read-only `Evidence Verification Ledger` at `task-record`/`epic-record`
+(recording reviewer suggestions verbatim and skipping the 3-step benchmark);
+report-only `TE` at Goal `task-assess` and `EE` at Validation `epic-assess`
+(prose role-assignment conventions over the unslotted `evaluator` placements in
+`epic-squad-goal-v3.binding.json` and `epic-squad-validation-v3.binding.json`)
+confirm/reclassify that single Ledger without rebuilding a second one; assigned
+`TO` runs the 3-step optimal solution benchmark once for verified `Valid` items
+and executes authorized `Needs confirmation` checks; and `CO` resolves
+disagreements non-recursively, sets final effective priority and `Low`
+dispositions, and carries `Previous finding responses` (with source finding IDs
+and canonical statuses) into every `ordinal 2+` Review Brief.
+
 ### Validation phase scope
 
 Use `target.procedure_plan.validation_scope` when an issued requirement part

@@ -60,8 +60,9 @@ Disclose the following effects separately within that one approval:
 - bounded implementation and checks;
 - selected review routes and source transmission;
 - delegated acceptance of exact member-Task and owned correction candidates, including lifecycle (with any first-member parent-Epic start reconciliation), record, and release-note decisions, and internal whole-Epic validation results;
+- post-review canonical `Low`-disposition future-work writes under [finding-disposition.md](../../../references/finding-disposition.md#remediate-by-effective-priority) (`low-deferred-feedback` in `docs/deferred-feedback/README.md` and `low-todo-candidate` in `docs/todo/`, when those canonical owners already exist; distinct from excluded unplanned non-canonical files and preserving [mulgae-review-contract.md](../../../references/mulgae-review-contract.md)'s local-settlement CI rule);
 - eligible evidence promotion;
-- scoped staging and exact restaging;
+- scoped staging and exact restaging (including covered canonical `Low`-disposition owner paths);
 - one normal completion commit per planned member Task;
 - one commit per verified owned correction group within the existing remediation budget, including reopened Tasks, pre-validation corrections, and Epic seams; and
 - final closeout preparation with one closeout commit after the user's final Epic acceptance.

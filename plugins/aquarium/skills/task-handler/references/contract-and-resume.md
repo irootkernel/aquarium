@@ -42,12 +42,13 @@ Repository and system instructions override this workflow. Invocation plus plan 
 
 - the selected task-scoped review route,
 - shared-policy finding remediation within the approved task,
+- post-review canonical `Low`-disposition future-work writes under [finding-disposition.md](../../../references/finding-disposition.md#remediate-by-effective-priority) (`low-deferred-feedback` in `docs/deferred-feedback/README.md` and `low-todo-candidate` in `docs/todo/`, when those canonical owners already exist; distinct from excluded unplanned non-canonical files and preserving [mulgae-review-contract.md](../../../references/mulgae-review-contract.md)'s local-settlement CI rule that Mulgae requires passing native admission and CI),
 - affected checks,
 - declared disposable-output cleanup,
-- task-owned staging and exact restaging of already staged affected paths, and
+- task-owned staging and exact restaging of already staged affected paths (plus canonical `Low`-disposition owner paths covered above), and
 - an approved lifecycle edit.
 
-It excludes an automatic route change or waiver, commit, amend, push, PR changes, destructive commands outside that cleanup scope, undisclosed source transmission, unplanned files, and unrelated staging. Hand an authorized commit to `$aquarium:task-commit`.
+It excludes an automatic route change or waiver, commit, amend, push, PR changes, destructive commands outside that cleanup scope, undisclosed source transmission, unplanned non-canonical files, and unrelated staging. Hand an authorized commit to `$aquarium:task-commit`.
 
 Do not start or mutate Podway before plan approval. The plan discloses the selected review route, target scope, route-specific reviewer or waiver authority, session start or resume, the separate fenced `begin`, evidence, decisions, route recovery, rework, goal assessment, completion, and supported disposition. The selected route remains effective until an explicit bounded change. The plan also names any downstream consumer and approved `repository-required` or `external-handoff` promotion; otherwise task promotion is unavailable. `plan-only` stops without mutation. The shipped v3 pair holds Markdown `plan-handoff` before any start or file creation.
 

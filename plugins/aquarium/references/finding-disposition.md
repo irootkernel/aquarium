@@ -11,20 +11,93 @@ hardening and preferences do not create completion gaps.
 ### Evidence Verification Ledger
 
 Before adjudicating or reporting any reviewer finding (`F1`, `F2`, ...; or
-`R<round>-<n>` for repeat follow-ups), the Coordinator constructs a read-only
+`R<round>-<n>` for repeat follow-ups), construct one read-only
 **Evidence Verification Ledger** by directly reading target source bytes
-(`path:line` via file reads for live targets, index objects for `staged`, or Git objects for committed
-targets), production callers, persistence and concurrency boundaries, existing
-tests, and canonical authorities (`AGENTS.md`, ADRs, specs).
+(`path:line` via file reads for live targets, index objects for `staged`, or
+Git objects for committed targets), production callers, persistence and
+concurrency boundaries, existing tests, and canonical authorities
+(`AGENTS.md`, ADRs, specs).
+
+Apply the **Single-Ledger Role Pipeline** so neither Ledger construction nor
+remedy benchmarking is duplicated across roles:
+
+- **Standalone reviews (`herdr-review`, `herdr-review-repeat`,
+  `subagent-review`, `mulgae-review`, direct `task-review`) and future Wave 4B
+  `$aquarium:agent-work`:** The invoking agent directly constructs the single
+  read-only `Evidence Verification Ledger` and runs the 3-step optimal solution
+  benchmark below once for every verified `Valid` finding (remaining strictly
+  report-only on static standalone runs).
+- **Embedded multi-role workflows (`epic-handler`, `epic-squad`,
+  `epic-validator`, current `task-handler`):**
+  1. **Single initial Ledger built by `CO` (skipping the 3-step benchmark):**
+     `CO` — the accountable owner of `review`, `task-record`, `epic-record`,
+     and `final-review` — builds one initial read-only `Evidence Verification
+     Ledger`, recording the reviewer's suggested remedy verbatim and
+     **skipping** the 3-step solution benchmark during initial Ledger
+     construction.
+  2. **Independent Evaluator confirmation (auditing the single Ledger, not
+     rebuilding it):** The phase's independent report-only non-authoring
+     Evaluator confirms or reclassifies that single Ledger against due
+     requirements (`aquarium.evaluator-assessment/v3`, zero test/build
+     execution, without rebuilding a second Ledger). In `epic-handler` and
+     `epic-squad`, as an explicit prose role-assignment convention over the
+     unslotted `evaluator` placements (`epic-handler-goal-v3.binding.json`,
+     `epic-squad-goal-v3.binding.json`,
+     `epic-handler-validation-v3.binding.json`,
+     `epic-squad-validation-v3.binding.json`), `TE` (`Task Evaluator`) performs
+     Goal `task-assess` (`EE` stays out of routine Task-review rounds and
+     re-engages on Task corrections only for changed cross-Task contracts,
+     dependencies, downstream premises, Epic scope, or `EE`'s own finding per
+     [epic-squad-collaboration.md](epic-squad-collaboration.md#corrections-deferral-and-evidence-applicability)),
+     while `EE` (`Epic Evaluator`) performs Validation `epic-assess`
+     (`epic-validator`'s cold `Evaluator` performs `assess-final-review`, and
+     `task-handler`'s Task `Evaluator` performs `assess-review`).
+  3. **Single 3-step benchmark, `Needs confirmation` checks, and bounded repair
+     (`TO`/`EX`):** Per
+     [workflow-roles.md](workflow-roles.md#technical-support-and-failure-intake),
+     the assigned `TO` or `EX` owns technical diagnosis, runs the **3-step
+     active alternative-solution benchmark once** for verified `Valid` items,
+     executes authorized checks to resolve `Needs confirmation` items (or
+     factual `SO` / non-author `TO`/`EX` support at evaluator-owned Actions),
+     and implements bounded repairs. If diagnosis uncovers new falsifying
+     `path:line` or check evidence, `TO`/`EX` returns attributed facts to `CO`
+     (and the phase Evaluator when independent judgment is affected) rather
+     than self-waiving.
+  4. **Product inspection, non-recursive tie-breaking, priority/disposition,
+     and Decisions (`CO`):** `CO` retains personal inspection of architecture,
+     correctness, maintainability, compatibility, and affected user journeys
+     (without redundantly re-reading unchanged helper code), resolves
+     disagreements between `TE`/`EE` and `TO`/reviewer from attributed evidence
+     (never recursively evaluating an Evaluator report via a second tie-breaker
+     Evaluator per
+     [ordinary-agent-orchestration.md](ordinary-agent-orchestration.md#roles-and-assessment-boundaries)),
+     sets final **effective priority**, `Low` dispositions (`low-*`), and
+     `Non-goals` cutoffs, records Podway Decisions, and approves
+     `Previous finding responses`.
 
 Do not forward unverified reviewer claims or default lazily to
 `Needs confirmation` whenever static read-only inspection settles truth within
 the route's `report-only` / `no checks` boundary:
 
-- `Invalid` requires recording the exact false premise, dead or unreachable
-  scenario, or contradicting `path:line` / authority evidence.
+- `Invalid` requires recording positive checkable citation proof in one of
+  three forms:
+  (a) a falsifying target `path:line` or caller-set/boundary guard `path:line`
+      proving the scenario is dead, unreachable, or already enforced;
+  (b) an explicit Review Brief `non-goal` or exclusion clause; or
+  (c) the exact requirement or contract clause cited by the finding, quoted to
+      show it does not require the claimed property (or marks it optional or
+      future).
+- Genuine small independent future observations that do not affect current
+  correctness or acceptance route to `Valid` with `Effective priority: Low` ->
+  `low-deferred-feedback` (or `low-todo-candidate` for structural/epic-sized
+  future work), rather than `Invalid`.
 - `Needs confirmation` requires naming the exact missing runtime or external
   evidence that static inspection cannot settle.
+
+**No-Appeasement Rule:** For an `Invalid` finding, record the checkable
+disposition citation and change no code. For a valid `Low` finding routed to
+`low-deferred-feedback` or `low-todo-candidate`, record the canonical
+future-work entry and change no product code.
 
 This initial-review ledger aligns with [Herdr Review Repeat](herdr-review-repeat.md#disposition-and-evidence-ledger)
 so follow-up continuations inherit one unified contract. Record per finding:
@@ -36,16 +109,19 @@ so follow-up continuations inherit one unified contract. Record per finding:
 | Target `path:line` / basis | Exact repository-relative `path:line` (or omitted-requirement location and inspected absence evidence) |
 | Inspected evidence | Directly read source, caller, boundary, test, and authority citations |
 | Validity | `Valid`, `Invalid`, or `Needs confirmation` |
-| Proof / missing check | Falsifying proof (`Invalid`), exact missing runtime/external check (`Needs confirmation`), or verified impact (`Valid`) |
+| Proof / missing check | Positive checkable citation proof (`Invalid`: falsifying/caller-guard `path:line`, explicit Brief `non-goal`/exclusion, or quoted non-mandating clause), exact missing runtime/external check (`Needs confirmation`), or verified impact (`Valid`) |
 | Effective priority | `Blocker`, `Critical`, `High`, `Medium`, or `Low` |
 | Owner | Current requirement owner |
-| Disposition & remedy | Proposed or applied disposition, plus **Recommended Optimal Solution** and rationale for `Valid` findings (repeat continuations also carry worker/reviewer consensus statuses; keep an unresolved `Needs confirmation` item explicitly open with its exact missing runtime/external check rather than conflating it with `Disputed (Not Changed)` counter-evidence, and never silently withdraw it) |
+| Disposition & remedy | Proposed or applied disposition, plus **Recommended Optimal Solution** and rationale for `Valid` findings (verbatim reviewer suggestion in `CO`'s initial embedded Ledger until `TO`/`EX` runs the 3-step benchmark once; repeat continuations also carry worker/reviewer consensus statuses; keep an unresolved `Needs confirmation` item explicitly open with its exact missing runtime/external check rather than conflating it with `Disputed (Not Changed)` counter-evidence, and never silently withdraw it) |
 
 ### Benchmark optimal solutions for Valid findings
 
 For every verified `Valid` finding, never blindly copy the reviewer's
 `smallest remediation`. Preserve the valid defect when rejecting an excessive
-or goal-harming remedy, and run a 3-step evaluation before recommending a fix:
+or goal-harming remedy, and run the 3-step evaluation **once** per the
+Single-Ledger Role Pipeline above (directly by the invoking agent on standalone
+reviews and future Wave 4B `$aquarium:agent-work`; by assigned `TO`/`EX` after
+`CO`'s initial Ledger and Evaluator confirmation on embedded multi-role runs):
 
 1. Audit the reviewer's suggested fix for goal preservation, regression or
    side-effect risk, and surrounding architectural contracts.
@@ -57,8 +133,9 @@ or goal-harming remedy, and run a 3-step evaluation before recommending a fix:
 
 For every finding, also record acceptance, partial acceptance or rejection with
 reasons and evidence, the actual correction and checks when applied, remaining
-disagreement, and effect on the original goal. Carry the response with source
-finding IDs into the next authorized Review Brief under
+disagreement, and effect on the original goal. Carry `Previous finding
+responses` (with source finding IDs and canonical statuses) into every
+`ordinal 2+` Review Brief (`work-unit` and `remediation-confirmation`) under
 [review intent](review-intent-contract.md).
 
 Effective priority records impact; it does not by itself require another review. A valid finding with an established effect on current correctness, acceptance criteria, security, privacy, public API behavior, schema, migration, persistence, lifecycle safety, or required evidence is at least `Medium`. Preserve that priority when its correction qualifies for local settlement below. Invalid findings require no remediation. `Needs confirmation` cannot support completion. Resolve it from existing authorized evidence or checks covered by the owning execution envelope. Otherwise report the exact missing evidence and authority. Confirmation consumes no provider-review round unless the provider review itself runs again.
@@ -189,7 +266,9 @@ preserving all route-specific sections and embedded handoff fields):
 
 1. Goal-first verdict and verification status (`met`, `partly met`,
    `unverified`, or `blocked`), including whether whole-work-unit completion
-   was assessed.
+   was assessed, surfacing directly next to the top-line verdict the **count of
+   reviewer-reported `Medium+` findings rejected (`Invalid`) or downgraded to
+   `Low`**.
 2. **Verified Valid Findings & Recommended Optimal Solutions**, ordered by
    effective priority (`Blocker` -> `Low`), pairing verified root-cause
    evidence with the benchmarked optimal solution and rationale.

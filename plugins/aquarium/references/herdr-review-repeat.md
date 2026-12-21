@@ -158,8 +158,24 @@ records one status per finding:
 | --- | --- |
 | `Accepted & Changed` (`Accepted (Planned)` in `discussion-only`) | Exact `path:line` or staged diff summary (or concrete proposed edit in `discussion-only`), goal/authority alignment, and focused verification command + exit result (or explicit `runtime unverified` with reason). |
 | `Partially Accepted (Goal-Preserving Alternative)` | Valid underlying defect retained, why the reviewer's suggested remedy harms the original goal or contract, and the applied/proposed goal-preserving alternative plus check evidence. |
-| `Disputed (Not Changed)` | Original goal and repository authority (`path:line`, contract, caller/test evidence), exact false premise or unreachable scenario in the finding, and why preserving the current code protects correctness or the goal. |
-| `Needs Master Decision` | Explicit requirement conflict, unstated product trade-off, scope expansion, pre-existing unstaged hunk conflict, or unauthorized side effect. |
+| `Disputed (Not Changed)` | Original goal and repository authority (`path:line`, contract, caller/test evidence), exact false premise, caller-guarded redundancy, declared Brief `non-goal`, or quoted non-mandating clause (positive citation proof; maps to `Invalid` in static ledgers), and why preserving the current code protects correctness or the goal. |
+| `Needs Master Decision` | Explicit requirement conflict, unstated product trade-off, genuine scope expansion, authority outside repository contracts, pre-existing unstaged hunk conflict, or unauthorized side effect. |
+
+Keep the three non-edit status boundaries distinct:
+
+- **Declared `non-goal`, unmandated preference, no-requirement quote, or
+  caller-guarded redundancy** -> `Disputed (Not Changed)` in `repeat` with
+  positive checkable citation proof (`Invalid` in static ledgers under
+  [finding-disposition.md](finding-disposition.md#evidence-verification-ledger)).
+- **Valid minor or future observation not blocking current criteria** ->
+  `Agreed Non-Blocking / Deferred` in `repeat` (`Valid` +
+  `Effective priority: Low` -> `low-deferred-feedback` or `low-todo-candidate`
+  in static ledgers). The worker proposes `Agreed Non-Blocking / Deferred` with
+  the canonical `low-deferred-feedback` or `low-todo-candidate` entry rather
+  than using `Disputed (Not Changed)` or making an appeasement edit, and the
+  reviewer confirms `Agreed Non-Blocking / Deferred`.
+- **Genuine scope expansion, product trade-off, or authority outside repository
+  contracts** -> `Needs Master Decision`.
 
 If any blocking finding is `Needs Master Decision`, stop before prompting the
 reviewer and escalate directly to the user so the two agents do not negotiate
@@ -199,8 +215,11 @@ the complete Disposition and Evidence Ledger, and these mandatory review rules:
   including cross-file Markdown contradictions, missing required
   implementation/wiring/test/doc, or a concrete correctness, concurrency,
   security, privacy, compatibility, or data-integrity defect or concrete
-  static-uncertainty mechanism): if not, mark it `Withdrawn` (or
-  `Agreed Non-Blocking / Deferred` when tracked as future work). For
+  static-uncertainty mechanism): if not, mark it `Withdrawn` (reserve
+  `Agreed Non-Blocking / Deferred` strictly for genuine small future
+  observations tracked as `low-deferred-feedback` or `low-todo-candidate`,
+  never for style/naming preferences, caller-guarded redundancy, or declared
+  `non-goals`). For
   `Partially Accepted` alternative remedies, evaluate whether the applied fix
   resolves the underlying reporting-definition defect without introducing a
   concrete regression; if so, mark it `Resolved`.
@@ -220,9 +239,9 @@ and end with a round status (`AGREED`, `CONTINUE`, `DISPUTED`, or
 | --- | --- |
 | `Resolved` | Fix verified directly in the current `staged` or committed candidate and satisfies applicable authority without regressing the goal. |
 | `Withdrawn` | Original premise falsified or non-applicable after checking evidence, with explicit note of the error. |
-| `Agreed Non-Blocking / Deferred` | Valid minor or future observation both sides agree does not block the current goal. |
+| `Agreed Non-Blocking / Deferred` | Valid minor or future observation both sides agree does not block current criteria (maps to `Valid` + `Effective priority: Low` -> `low-deferred-feedback` / `low-todo-candidate` in static ledgers; distinct from `Disputed (Not Changed)` / `Withdrawn` for declared `non-goals`, unmandated preferences, no-requirement quotes, or caller-guarded redundancy). |
 | `Still Disputed` | Concrete counter-evidence from actual code/diff/authority directly refuting the worker's rebuttal; repeating an earlier assertion without addressing the worker's evidence is invalid. |
-| `Needs User Decision` | Resolution depends on an unstated product preference, goal trade-off, or authority outside repository contracts. |
+| `Needs User Decision` | Resolution depends on genuine scope expansion, an unstated product trade-off, or authority outside repository contracts (mirrors `Needs Master Decision`). |
 | `New Regression` (`R<round>-<n>`) | Actionable defect directly introduced or made newly reachable by the follow-up edits, with severity, scenario, violated authority, `path:line`, impact, and smallest goal-preserving remediation. |
 
 ## Convergence, immediate deadlock, and termination

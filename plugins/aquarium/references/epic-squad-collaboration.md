@@ -88,14 +88,28 @@ Podway. Read-only `herdr-zcode` Support Operators stay strictly on intra-Squad
 Channel `worker` factual reporting and never participate in external Exchanges.
 Assigned reports and isolated check outputs remain within their bounded
 permissions; no permanent support team or support approval node is required.
-Maintain strict role separation across every transport: `C` (`CO`) owns
-orchestration, Decisions, acceptance and commits, delegates technical diagnosis
-and repair to `TO` (except `C`'s bounded local semantic correction allowance
-requiring focused non-authoring confirmation below), delegates bounded factual
-collection to `SO` when delegated, and keeps `EE` and `TE` strictly
-**report-only** evaluation with zero implementation or repair duties (permitting
-non-mutating checks only where explicitly granted by Squad verifier scope and
-host controls). When launched by `$aquarium:initiative-commander` under an
+Maintain strict role separation across every transport under the
+[Single-Ledger Role Pipeline](finding-disposition.md#evidence-verification-ledger):
+`C` (`CO`) owns orchestration, personal product inspection, building the single
+initial read-only `Evidence Verification Ledger` at `task-record`/`epic-record`
+(recording suggested remedies verbatim and skipping the 3-step benchmark),
+non-recursive tie-breaking, final effective priority / `Low` dispositions and
+`Non-goals` cutoffs, `ordinal 2+` `Previous finding responses`, Decisions,
+acceptance and commits; delegates technical diagnosis, single-pass 3-step
+optimal solution benchmarking for verified `Valid` items, authorized
+`Needs confirmation` checks and bounded repair to `TO` (except `C`'s bounded
+local semantic correction allowance requiring focused non-authoring
+confirmation below; `TO` returns newly uncovered falsifying `path:line` or
+check facts to `CO` and the phase Evaluator rather than self-waiving); delegates
+bounded factual collection to `SO` when delegated (including factual support at
+evaluator-owned Actions); and keeps `EE` and `TE` strictly **report-only**
+evaluation with zero implementation or repair duties (confirming/reclassifying
+`CO`'s single Ledger without rebuilding a second Ledger — `TE` at Goal
+`task-assess` and `EE` at Validation `epic-assess` as prose role-assignment
+conventions over the unslotted `evaluator` placements in
+`epic-squad-goal-v3.binding.json` and `epic-squad-validation-v3.binding.json`,
+permitting non-mutating checks only where explicitly granted by Squad verifier
+scope and host controls). When launched by `$aquarium:initiative-commander` under an
 approved `Initiative Execution Envelope` (`ADR-0016`), follow the Commander
 invocation context in
 [epic-squad-execution.md](epic-squad-execution.md#initiative-commander-invocation-context)
@@ -358,12 +372,27 @@ or `evidence-needed`. Preserve original criterion states and unassessed compound
 parts, including future global gaps. A scoped Task contribution pass is not a
 whole-Epic pass. C personally inspects architecture, correctness, maintainability,
 compatibility and affected user journeys, including CLI/API error and recovery
-behavior; collecting favorable verdicts does not satisfy that duty.
+behavior (without redundantly re-reading unchanged helper code); collecting
+favorable verdicts does not satisfy that duty.
 
 ## Corrections, deferral and evidence applicability
 
 Establish the failing property, candidate, requirement, impact and cause before
 choosing a correction. Preserve original reports, findings and priorities.
+Follow the [Single-Ledger Role Pipeline](finding-disposition.md#evidence-verification-ledger)
+when adjudicating review findings: `CO` builds one initial read-only `Evidence
+Verification Ledger` (skipping the 3-step benchmark); report-only `TE` at Goal
+`task-assess` or `EE` at Validation `epic-assess` confirms/reclassifies that
+single Ledger without rebuilding a second one; assigned `TO` runs the 3-step
+optimal solution benchmark once for verified `Valid` items and executes
+authorized `Needs confirmation` checks before implementing bounded repairs; and
+`CO` resolves disagreements between `TE`/`EE` and `TO`/reviewer from attributed
+evidence (never recursively evaluating an Evaluator report via a second
+tie-breaker Evaluator per
+[ordinary-agent-orchestration.md](ordinary-agent-orchestration.md#roles-and-assessment-boundaries)),
+sets final effective priority, `Low` dispositions and `Non-goals` cutoffs, and
+carries `Previous finding responses` (with source finding IDs and canonical
+statuses) into every `ordinal 2+` Review Brief.
 Current correctness, acceptance, security/privacy, data integrity and required
 reliability/performance defects must be fixed before affected acceptance or
 dependent work. Missing mandatory evidence or unknown impact stays open. Record
@@ -400,13 +429,15 @@ semantic corrections need focused non-authoring confirmation. Keep the original
 finding owner engaged while its judgment is unresolved; use focused evidence
 without evaluator shopping or majority voting.
 
-Re-engage EE for changed cross-Task contracts, dependencies, downstream premises,
-Epic scope or its outstanding finding. Otherwise record why that scope is
-unchanged; uncertainty calls for an EE assessment of that scope only. EE is the
-primary integration/closeout assessor. Reopen the Task before recalling a retired
-TE for changed Task completion. A material plan change refreshes affected scopes;
-bounded clarification or editorial change within reviewed direction need not
-restart every plan assessment.
+Keep EE out of routine Task-review rounds (`TE` confirms Goal `task-assess`
+on `CO`'s single Ledger); re-engage EE on Task corrections only for changed
+cross-Task contracts, dependencies, downstream premises, Epic scope or its
+outstanding finding. Otherwise record why that scope is unchanged; uncertainty
+calls for an EE assessment of that scope only. EE is the primary
+integration/closeout assessor (and confirms Validation `epic-assess`). Reopen
+the Task before recalling a retired TE for changed Task completion. A material
+plan change refreshes affected scopes; bounded clarification or editorial
+change within reviewed direction need not restart every plan assessment.
 
 Reconcile gate and check reuse strictly by scope under
 [host-runtime-adapter.md](host-runtime-adapter.md). Reuse a passing
