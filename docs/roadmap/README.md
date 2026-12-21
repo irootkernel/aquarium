@@ -44,7 +44,7 @@ Completed and Cancelled Epics (`EPIC-001`–`EPIC-037`, `EPIC-042`–`EPIC-044`,
 | EPIC-061 | Optimize Aquarium Test Environment, Adopt mise Preflight, and Accelerate Local Test Suites | Completed |
 | EPIC-062 | Adopt Topology-First Sorage Collaboration and Proactive Planning Capabilities | Completed |
 | EPIC-063 | Execute Aquarium Phase 1 Pre-TIDE Self-Improvements, Guardrail Hardening, and Demolition Foundations | Completed |
-| EPIC-064 | Enforce Proportional Review Scope, Anti-Oververification Guardrails, and Coordinator Triage Across Herdr, Subagent, and Mulgae Reviews | In Review |
+| EPIC-064 | Enforce Proportional Review Scope, Anti-Oververification Guardrails, and Coordinator Triage Across Herdr, Subagent, and Mulgae Reviews | Completed |
 
 ## EPIC-000: Independent Tasks
 
@@ -252,7 +252,7 @@ This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/rele
 
 ## EPIC-064: Enforce Proportional Review Scope, Anti-Oververification Guardrails, and Coordinator Triage Across Herdr, Subagent, and Mulgae Reviews
 
-**Status:** `In Review`
+**Status:** `Completed`
 
 **Target Release:** Unscheduled (post-`v0.1.24`)
 
@@ -264,7 +264,7 @@ Implementation spans four ordered tasks (`TASK-310` -> `TASK-311` -> `TASK-312` 
 
 This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/release-policy.md) while Aquarium keeps the `mulgae >= v0.1.28` (`0.1.x`) floor unchanged: all `23` shipped Podway `v3` YAML files (`10` managed + `13` reusable), `9` reusable JSON files, `known-sources-v3.json`, `procedure-binding-v3.schema.json`, `4` host plugin manifests, hook scripts, repository-local `.podway/procedures/`, and route-neutral handoff fields remain **100% byte-identical**, and the `34`-skill set and 3-class frontmatter gating remain unchanged. Following [`INIT-002`](../initiatives/INIT-002-review-proportionality-and-triage.md) Tier-2 `/tmp` `mulgae` dev-binary E2E against companion `mulgae:EPIC-023`, post-`TASK-313` Epic Validation closeout owns whole-Epic acceptance, `Canonical Outcomes` promotion, backlink inventory, and approved removal of `docs/todo/TODO-REVIEW-PROPORTIONALITY-AND-TRIAGE.md` plus both its `docs/todo/README.md` adopted row and `Sequencing Notes` link.
 
-**Detailed SOT:** [Enforce proportional review scope, anti-oververification guardrails, and Coordinator triage dossier](../todo/TODO-REVIEW-PROPORTIONALITY-AND-TRIAGE.md)
+**Canonical Outcomes:** [`review-contract.md`](../../plugins/aquarium/references/review-contract.md), [`review-intent-contract.md`](../../plugins/aquarium/references/review-intent-contract.md), [`finding-disposition.md`](../../plugins/aquarium/references/finding-disposition.md), [`review-routing-contract.md`](../../plugins/aquarium/references/review-routing-contract.md), [`mulgae-review-contract.md`](../../plugins/aquarium/references/mulgae-review-contract.md), [`herdr-review-repeat.md`](../../plugins/aquarium/references/herdr-review-repeat.md), [`herdr-review/SKILL.md`](../../plugins/aquarium/skills/herdr-review/SKILL.md), [`subagent-review/SKILL.md`](../../plugins/aquarium/skills/subagent-review/SKILL.md), [`mulgae-review/SKILL.md`](../../plugins/aquarium/skills/mulgae-review/SKILL.md), [`task-review/SKILL.md`](../../plugins/aquarium/skills/task-review/SKILL.md), [`subagent-reviewer.md`](../../plugins/aquarium/hosts/claude/agents/subagent-reviewer.md), [`task-handler/references/contract-and-resume.md`](../../plugins/aquarium/skills/task-handler/references/contract-and-resume.md), [`epic-handler/references/planning-and-approval.md`](../../plugins/aquarium/skills/epic-handler/references/planning-and-approval.md), [`epic-handler/references/packaged-handler-execution.md`](../../plugins/aquarium/skills/epic-handler/references/packaged-handler-execution.md), [`epic-squad-collaboration.md`](../../plugins/aquarium/references/epic-squad-collaboration.md), [`epic-squad-execution.md`](../../plugins/aquarium/references/epic-squad-execution.md), [`epic-squad-native.md`](../../plugins/aquarium/references/epic-squad-native.md), [`epic-validator/references/remediation-and-convergence.md`](../../plugins/aquarium/skills/epic-validator/references/remediation-and-convergence.md), [`docs/specs/workflow-contracts.md`](../specs/workflow-contracts.md), [`docs/specs/review-routing.md`](../specs/review-routing.md), [`docs/specs/agent-orchestration.md`](../specs/agent-orchestration.md), [`docs/specs/tool-integrations.md`](../specs/tool-integrations.md), [`docs/implementation-tips/qualifying-herdr-review.md`](../implementation-tips/qualifying-herdr-review.md), [`docs/todo/TODO-UNIFIED-21-SKILL-AND-DEMOLITION-SPEC.md`](../todo/TODO-UNIFIED-21-SKILL-AND-DEMOLITION-SPEC.md), [`docs/initiatives/INIT-002-review-proportionality-and-triage.md`](../initiatives/INIT-002-review-proportionality-and-triage.md), and [`CHANGELOG.md`](../../CHANGELOG.md) (closed after `INIT-002` Tier-2 `/tmp` `mulgae` dev-binary E2E and Master's final Epic acceptance; temporary dossier deleted).
 
 | Task | Title | Summary | Status | Depends On |
 | --- | --- | --- | --- | --- |
