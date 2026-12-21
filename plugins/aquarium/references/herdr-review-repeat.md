@@ -186,10 +186,24 @@ the complete Disposition and Evidence Ledger, and these mandatory review rules:
 - **No sycophancy**: Never concede only because the worker pushed back.
   Independently verify every claimed fix and rebuttal directly against the
   actual `staged` diff, source files, and canonical authorities.
-- **No stubbornness**: Never defend a disproven finding to win an argument. If
-  the worker's evidence falsifies your premise or proves your suggested remedy
-  harms the original goal, explicitly mark it `Withdrawn` and state what was
-  mistaken.
+- **No stubbornness**: Never defend a disproven finding to win an argument.
+  Re-verify the worker's cited `path:line`, caller guards, and authorities
+  (premise check): if the worker's evidence falsifies your premise or proves
+  your suggested remedy harms the original goal, explicitly mark it `Withdrawn`
+  and state what was mistaken. Also self-check whether a factually accurate
+  observation demanded unmandated defensive duplication, style/naming
+  preference, or work excluded by a declared `non-goal` without meeting the
+  reporting definition in
+  [review-contract.md](review-contract.md#reviewer-reporting-and-re-review-block)
+  (violated requirement, violated or contradictory contract/specification
+  including cross-file Markdown contradictions, missing required
+  implementation/wiring/test/doc, or a concrete correctness, concurrency,
+  security, privacy, compatibility, or data-integrity defect or concrete
+  static-uncertainty mechanism): if not, mark it `Withdrawn` (or
+  `Agreed Non-Blocking / Deferred` when tracked as future work). For
+  `Partially Accepted` alternative remedies, evaluate whether the applied fix
+  resolves the underlying reporting-definition defect without introducing a
+  concrete regression; if so, mark it `Resolved`.
 - **Focused scope (no moving goalposts)**: Inspect (a) the new staged delta and
   its direct callers/regression surface and (b) `Disputed` and
   `Partially Accepted` items. Do not perform an unrelated repo-wide re-audit or

@@ -40,7 +40,7 @@ Before an authorized dispatch through an enabled route, build one concise Review
 | Verification evidence | Relevant checks, candidate identities, unavailable evidence, author-reported results, and checks the reviewer may not run. |
 | Invocation metadata | Existing goal revision, ordinal, assessment kind, review mode, selected roles, and lineage required by the owning workflow. |
 | UI/UX relevance | Affected user flows, applicable design and screen evidence, specialist assignment when relevant, and visual evidence gaps. |
-| Previous finding responses | Source finding IDs and prior target, acceptance/partial acceptance/rejection with reasons, actual corrections and checks, remaining disagreement and effect on the original goal. Include when continuing after prior findings. |
+| Previous finding responses | Source finding IDs and prior target, acceptance/partial acceptance/rejection with reasons, actual corrections and checks, remaining disagreement and effect on the original goal. Populate whenever continuing after prior findings, including every `ordinal 2+` continuation (`work-unit` and `remediation-confirmation`). |
 | Requested result | Findings and limitations for `change`; findings, every criterion assessment, and evidence gaps for `completion`. |
 
 Reuse existing requirement identifiers. When none exist, cite a source path and section or a local report label without creating a canonical identifier. The brief is a guide to authoritative sources, not a replacement for them.
@@ -79,10 +79,16 @@ Preserve independent judgment. Supply rationale as evidence, but never ask the r
 
 ## Preserve candidate boundaries
 
-Carry previous finding decisions as evidence, not binding conclusions. A fresh
-reviewer may reopen a decision with concrete contrary evidence or changed
-applicability. Retain valid defects separately from rejected remedies and
-optional recommendations, preserving original reports and finding identity.
+Carry `Previous finding responses` across every `ordinal 2+` continuation as
+evidence, not binding conclusions. A fresh reviewer never accepts an unsupported
+implementer claim: it inspects cited code and authority evidence and reopens or
+reports any prior or new item that still meets the reporting definition in
+[review-contract.md](review-contract.md#reviewer-reporting-and-re-review-block),
+while omitting prior items whose rebuttal establishes a false premise,
+caller-enforced guard, declared `non-goal`, unmandated preference, or
+defect-resolving alternative remedy. Retain valid defects separately from
+rejected remedies and optional recommendations, preserving original reports and
+finding identity.
 
 | Target | Interpretation |
 | --- | --- |
@@ -114,7 +120,7 @@ Carry unaffected criterion assessments from the latest admitted `work-unit` asse
 
 For `change`, inspect the intended effect plus relevant implementation, callers, contracts, and tests. Separate pre-existing issues from defects introduced or made reachable by the change. Do not expand into an unrelated repository-wide audit.
 
-For a `work-unit` completion assessment, start with the applicable requirements and trace them to implementation, production wiring, consumers, tests, documentation, and required artifacts. Inspect unchanged code when needed to detect missing wiring, modules, migrations, recovery, or acceptance evidence. For an Epic, cover every applicable member requirement and integration seam. For a member Task, apply current parent-Epic constraints without requiring unfinished future members prematurely. For `remediation-confirmation`, reassess the frozen findings, correction delta, directly affected criteria, and direct regression surface while carrying only the unaffected criteria permitted above.
+For a `work-unit` completion assessment, start with the applicable requirements and trace them to implementation, production wiring, consumers, tests, documentation, and required artifacts. Assess every applicable criterion against its required observable outcome (avoiding `unmet` or `partially_met` over unmandated stylistic or future-hardening preferences when required behavior and due checks exist). Inspect unchanged code when needed to detect missing wiring, modules, migrations, recovery, or acceptance evidence; once every applicable criterion and its direct integration seams are assessed, stop without widening into an unrelated audit. For an Epic, cover every applicable member requirement and integration seam. For a member Task, apply current parent-Epic constraints without requiring unfinished future members prematurely. For `remediation-confirmation`, reassess the frozen findings, correction delta, directly affected criteria, and direct regression surface while carrying only the unaffected criteria permitted above.
 
 Every enabled completion reviewer must reconcile the Review Brief's criterion set with the named work unit's original authority and applicable member requirements. Assess a reconciled requirement omitted from the brief as `met`, `unmet`, `unverified`, or `not-applicable` from the readable evidence. Mark it `unverified` only when the requirement is unreadable, its conflict remains unresolved, or the available evidence is insufficient. Neither the brief nor a coordinator summary may narrow the authoritative completion basis silently.
 
@@ -126,7 +132,7 @@ Before dispatch, map every applicable criterion to at least one responsibility i
 
 Each criterion assessment is one of these Aquarium states, which are not new native backend fields:
 
-- `met`: sufficient readable evidence supports the criterion.
+- `met`: sufficient readable evidence supports the criterion's required observable outcome (do not downgrade to `unmet` or `partially_met` over unmandated stylistic or future-hardening preferences when required behavior and due checks exist).
 - `unmet`: evidence shows the criterion is not met.
 - `unverified`: required evidence or responsibility coverage is missing or inconclusive.
 - `not-applicable`: the applicable authority, approved scope, or current checkpoint establishes that the criterion does not apply.
@@ -139,7 +145,7 @@ When a report assesses only part of a compound criterion, retain the supported e
 
 ## Interpret results
 
-An actionable finding identifies a violated requirement, applicable contract, or concrete correctness, security, privacy, compatibility, or data-integrity invariant, with scenario, impact, evidence, and an appropriate correction. Missing required implementation may cite the violated requirement, expected location, and inspected evidence rather than fabricating `path:line` evidence.
+An actionable finding identifies a violated requirement, a violated or mutually contradictory contract or specification (explicitly including cross-file Markdown contract contradictions), a missing required implementation, wiring, test, or doc, or a concrete correctness, concurrency, security, privacy, compatibility, or data-integrity defect even when un-specced, stating the concrete trigger (or inspected omission), impact, evidence, and an appropriate correction. When a concrete failure mechanism exists in target bytes whose runtime reachability depends on unobserved external or runtime state, that concrete mechanism takes precedence over omitting unmandated hardening and is reported at calibrated lower reported severity (`Medium` or `Low`) naming the exact unverified runtime condition. Missing required implementation may cite the violated requirement, expected location, and inspected absence evidence rather than fabricating `path:line` evidence.
 
 Keep native technical findings, criterion assessments, verification coverage, and backend lifecycle facts separate. The aggregate completion assessment is an Aquarium-consumed fact, not a rewrite of native status. It retains work-unit identity, purpose, checkpoint, candidate, criterion identities and sources, assigned review responsibility, implementation or absence evidence, verification evidence, assessment states, evidence and reviewer or coordinator provenance, accepted report identities, remaining gaps, and counts needed by the owning decision.
 

@@ -28,20 +28,42 @@ Herdr Review reads the selected target directly in the current local checkout. F
 
 ## Proportional change inspection
 
-A Herdr `change` review starts with the exact diff and Review Brief. Inspect the
-changed implementation and applicable authority first. Expand into an unchanged
-caller, contract, test, or dependent only when a changed interface or behavior,
-an applicable requirement, or a concrete failure hypothesis establishes a
-plausible affected path. Follow that path only far enough to confirm or reject
-the concern.
+A `change` review across both `$aquarium:herdr-review` and
+`$aquarium:subagent-review` starts with the exact diff and Review Brief.
+Inspect the changed implementation and applicable authority first. Expand into
+an unchanged caller, contract, test, or dependent only when a changed interface
+or behavior, an applicable requirement, or a concrete failure hypothesis
+establishes a plausible affected path. Follow that path only far enough to
+confirm or reject the concern.
 
 Do not inventory callers, traverse adjacent modules, search for unrelated or
 pre-existing defects, or use available time for a broader audit. Omit a
 pre-existing issue unless the target introduces it, worsens it, or makes it
 newly reachable. Stop and return the result once every changed behavior has been
 checked against its intended effect and plausible affected paths and no
-evidence-backed concern remains. There is no minimum exploration depth. These
-limits do not narrow a `completion` review's criterion assessment.
+evidence-backed concern remains. There is no minimum exploration depth.
+
+These `change`-review traversal limits do not narrow a `completion` review's
+criterion assessment. For `completion` across all routes, assess every
+applicable criterion against its required observable outcome (avoiding `unmet`
+or `partially_met` over unmandated stylistic or future-hardening preferences
+when required behavior and due checks exist) and trace all unchanged code,
+wiring, consumers, tests, and required artifacts needed by those criteria; once
+every applicable criterion and its direct integration seams are assessed, stop
+without widening into an open-ended audit of unrelated modules.
+
+## Reviewer Reporting and Re-Review Block
+
+Embed this canonical block in dispatched `$aquarium:herdr-review` prompts (forwarded to every native child with the Brief), every AGY `research`, Codex, and ZCode `Agent` `$aquarium:subagent-review` prompt, and once statically in Claude Code's [subagent-reviewer.md](../hosts/claude/agents/subagent-reviewer.md):
+
+- **Report (reporting definition):** Violated requirement; violated or mutually contradictory contract/spec (including cross-file Markdown contract contradictions); missing required implementation/wiring/test/doc (cite requirement, expected location, inspected absence; never fabricate `path:line`); or a concrete correctness, concurrency, security, privacy, compatibility, or data-integrity defect even when un-specced — with concrete trigger (or omission) and observable impact.
+- **Omit (not `Low` noise):** Praise, style/naming/wording preferences, formatting, equivalent alternatives, duplicates, hypothetical misuse of internal helpers whose reachable callers enforce the precondition, inner re-checks of caller-enforced invariants, unmandated defensive hardening or refactoring of untouched code, and mechanism-free speculation.
+- **Concrete-mechanism precedence:** A concrete failure mechanism in target bytes whose reachability depends on unobserved external/runtime state overrides unmandated-hardening omission; report at calibrated lower **reported severity** (`Medium`/`Low`) naming the unverified runtime condition for `Needs confirmation`, without inflating to `High+` or emitting mechanism-free `"what-if"` hypotheticals.
+- **Zero-Finding Legitimacy:** Finding zero defects (`APPROVE`) on sound work is a complete, high-signal result; do not add items to fill a role or seat.
+- **Reported-Severity Scale** (distinct from requester **effective priority** in [finding-disposition.md](finding-disposition.md)): `High`/`Critical`/`Blocker` only for established functional failures, unmet mandatory criteria, security/privacy exposures, data loss/corruption, or broken public/persisted contracts; `Medium` for bounded correctness, required-evidence, or contract gaps without data loss/security exposure; `Low` for minor localized defects or concrete static-uncertainty checks.
+- **Conditional Re-Review (include ONLY when `Previous finding responses` is present):**
+  - *Fresh (`ordinal 2+` `herdr-review`, `subagent-review`):* Treat `Previous finding responses` as evidence, not binding conclusions; never accept unsupported implementer claims. Inspect cited code/authority evidence: reopen or report any prior or new item still meeting the reporting definition above; omit prior items whose rebuttal proves a false premise, caller-enforced guard, declared `non-goal`, unmandated preference, or defect-resolving alternative remedy.
+  - *Retained (`herdr-review-repeat`):* Apply `No sycophancy` plus extended `No stubbornness` over-reach/unmandated-preference self-check ([herdr-review-repeat.md](herdr-review-repeat.md#reviewer-follow-up-prompt-and-anti-sycophancy-rules)) anchored to the reporting definition above.
 
 ## Selection and consent
 
@@ -111,14 +133,15 @@ Apply [goal-preserving review](review-strategy-contract.md) and
 actual native surface before adjudication; missing file output alone does not
 justify another review.
 
-Require only actionable finding candidates. Each finding includes reported
-severity, triggering scenario, violated authority, impact, evidence, and the
-smallest remediation. Use exact `path:line` evidence when implementation exists;
-for missing implementation, cite the requirement, expected location, and
-inspected evidence without fabricating a source line. Omit praise, style
-preferences, speculation, and duplicates. Return technical `APPROVE` only when
-no actionable finding remains and the selected backend lifecycle is
-authoritative.
+Require only actionable finding candidates meeting the
+[Reviewer Reporting and Re-Review Block](#reviewer-reporting-and-re-review-block).
+Each finding includes reported severity, triggering scenario, violated
+authority, impact, evidence, and the smallest remediation. Use exact `path:line`
+evidence when implementation exists; for missing implementation, cite the
+requirement, expected location, and inspected evidence without fabricating a
+source line. Omit praise, style preferences, speculation, and duplicates. Return
+technical `APPROVE` only when no actionable finding remains and the selected
+backend lifecycle is authoritative.
 
 Before adjudicating or reporting any finding, the coordinator constructs the
 read-only **Evidence Verification Ledger** under
@@ -130,15 +153,20 @@ forward unverified reviewer claims or default lazily to `Needs confirmation`
 when static read-only inspection settles truth; `Invalid` requires recording
 the contradicting premise, dead scenario, or `path:line`/authority evidence,
 and `Needs confirmation` requires naming the exact missing runtime or external
-evidence. Preserve reported severity, assign effective `Blocker`, `Critical`,
-`High`, `Medium`, or `Low` priority, and — as a Coordinator adjudication step
-scoped strictly to verified `Valid` findings' remedies (distinct from reviewer
-`change`-diff traversal limits) — run the 3-step active solution benchmarking in
+evidence. Preserve reported severity and assign effective `Blocker`, `Critical`,
+`High`, `Medium`, or `Low` priority. On standalone runs — as a Coordinator
+adjudication step scoped strictly to verified `Valid` findings' remedies
+(distinct from reviewer `change`-diff traversal limits) — run the 3-step active
+solution benchmarking in
 [finding-disposition.md](finding-disposition.md#benchmark-optimal-solutions-for-valid-findings)
-to record a **Recommended Optimal Solution** and rationale rather than copying
-the reviewer's `smallest remediation`. Execution-dependent claims remain
-`runtime unverified`. Present user-facing standalone reports in the
-valid-first curated order defined in
+once to record a **Recommended Optimal Solution** and rationale rather than
+copying the reviewer's `smallest remediation`. In embedded multi-role workflows
+(`epic-handler`, `epic-squad`, `epic-validator`, `task-handler`), `CO`
+constructs the single initial read-only Ledger, records the reviewer's suggested
+remedy verbatim, and skips the 3-step benchmark during initial Ledger
+construction so `TO`/`EX` runs it once for verified `Valid` findings.
+Execution-dependent claims remain `runtime unverified`. Present user-facing
+standalone reports in the valid-first curated order defined in
 [finding-disposition.md](finding-disposition.md#valid-first-curated-user-report-order).
 
 Return purpose, work-unit identity when applicable, checkpoint, source scope and

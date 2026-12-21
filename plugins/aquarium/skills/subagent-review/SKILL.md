@@ -28,9 +28,67 @@ and read-only `git diff` first and embeds the exact target diff, file list,
 and bounded Brief directly in each reviewer prompt.
 
 On Claude Code, dispatch fresh reviewers via `aquarium:subagent-reviewer`
-([adapter.md](../../hosts/claude/adapter.md)); on ZCode, dispatch via ZCode's
-built-in `Agent` tool with shared skills and direct-read references without
-`<plugin>/agents/`.
+([adapter.md](../../hosts/claude/adapter.md)), which holds the single static
+copy of the canonical reporting block in
+[subagent-reviewer.md](../../hosts/claude/agents/subagent-reviewer.md) — so
+Claude Code dispatch prompts omit the static block and supply the Review Brief,
+exact target, focus lens, any approved context, and (only when `Previous
+finding responses` is non-empty) the conditional re-review context without
+duplicating the static block. On Codex, dispatch fresh
+reviewers via native Codex subagent delegation with shared skills and
+direct-read references without `<plugin>/agents/`. On ZCode, dispatch via
+ZCode's built-in `Agent` tool with shared skills and direct-read references
+without `<plugin>/agents/`.
+
+**Include-in-every-prompt directive (AGY `research`, Codex, ZCode `Agent`):**
+Embed the canonical
+[Reviewer Reporting and Re-Review Block](../../references/review-contract.md#reviewer-reporting-and-re-review-block)
+directly into every dispatched reviewer prompt:
+
+- **Proportional stopping (`change` and `completion`)**: For `change`, inspect
+  the exact diff, applicable authority, and plausible affected callers,
+  contracts, and tests; omit unrelated pre-existing issues and stop once
+  intended effect and concrete regression paths are checked. For `completion`,
+  assess every applicable criterion against its required observable outcome
+  (avoiding `unmet`/`partially_met` over unmandated stylistic or
+  future-hardening preferences when required behavior and due checks exist) and
+  trace all unchanged code, wiring, consumers, tests, and required artifacts
+  needed by those criteria; once every applicable criterion and its direct
+  integration seams are assessed, stop without widening into an unrelated audit.
+- **Defect-preserving materiality, omissions, and concrete-mechanism
+  precedence**: Report violated requirements, violated or mutually contradictory
+  contracts/specs (including cross-file Markdown contract contradictions),
+  missing required implementation/wiring/tests/docs (cite requirement, expected
+  location, inspected absence; never fabricate `path:line`), or concrete
+  correctness, concurrency, security, privacy, compatibility, or data-integrity
+  defects even when un-specced — with concrete trigger (or omission), violated
+  authority, observable impact, and evidence. Omit praise, style/naming/wording
+  preferences, formatting, equivalent alternatives, duplicates, hypothetical
+  misuse of internal helpers whose reachable callers enforce the precondition,
+  inner re-checks of caller-enforced invariants, unmandated defensive hardening
+  or refactoring of untouched code, and mechanism-free speculation. Concrete
+  failure mechanisms in target bytes whose reachability depends on unobserved
+  external/runtime state override unmandated-hardening omission: report at
+  calibrated lower reported severity (`Medium`/`Low`) naming the unverified
+  runtime condition for `Needs confirmation`, without inflating to `High+` or
+  emitting mechanism-free `"what-if"` hypotheticals.
+- **Zero-Finding Legitimacy & Reported-Severity Scale**: Finding zero defects
+  (`APPROVE`) on sound work is a complete, high-signal result; do not add items
+  to fill a role or seat. Reported severity (distinct from requester effective
+  priority): `High`/`Critical`/`Blocker` only for established functional
+  failures, unmet mandatory criteria, security/privacy exposures, data
+  loss/corruption, or broken public/persisted contracts; `Medium` for bounded
+  correctness, required-evidence, or contract gaps without data loss/security
+  exposure; `Low` for minor localized defects or concrete static-uncertainty
+  checks.
+- **Conditional Re-Review Clause (include ONLY when
+  `Previous finding responses` is non-empty)**: Treat
+  `Previous finding responses` as evidence, not binding conclusions; never
+  accept unsupported implementer claims. Inspect cited code/authority evidence:
+  reopen or report any prior or new item still meeting the reporting definition
+  above; omit prior items whose rebuttal proves a false premise,
+  caller-enforced guard, declared `non-goal`, unmandated preference, or
+  defect-resolving alternative remedy.
 
 ## Bind the request
 
@@ -103,15 +161,19 @@ Adjudicate findings against original authority under
 pre-report read-only **Evidence Verification Ledger** (directly reading
 `path:line` or Git objects, callers, boundaries, tests, and authorities;
 requiring falsifying proof for `Invalid` and exact missing runtime/external
-evidence for `Needs confirmation`) and run 3-step active solution benchmarking
-on every `Valid` finding to record a **Recommended Optimal Solution** and
-rationale instead of copying a reviewer's suggested fix. Preserve evidence and
-source reports, deduplicate semantic issues and keep coordinator judgments
-separate. A supported gap is `unmet`; unresolved conflict or missing evidence
-is `unverified`. Do not use majority voting. Technical `APPROVE` requires a
-complete expected team, established target integrity and no actionable finding;
-completion also requires every applicable criterion met or legitimately not
-applicable and the owning workflow's remaining gates.
+evidence for `Needs confirmation`). On standalone runs, run the 3-step active
+solution benchmarking once on every verified `Valid` finding to record a
+**Recommended Optimal Solution** and rationale instead of copying a reviewer's
+suggested fix. On embedded multi-role runs (`epic-handler`, `epic-squad`,
+`epic-validator`, `task-handler`), record the reviewer's suggested remedy
+verbatim in `CO`'s single initial read-only Ledger and skip the 3-step
+benchmark during initial Ledger construction so `TO`/`EX` runs it once. Preserve
+evidence and source reports, deduplicate semantic issues and keep coordinator
+judgments separate. A supported gap is `unmet`; unresolved conflict or missing
+evidence is `unverified`. Do not use majority voting. Technical `APPROVE`
+requires a complete expected team, established target integrity and no
+actionable finding; completion also requires every applicable criterion met or
+legitimately not applicable and the owning workflow's remaining gates.
 
 Apply the shared reviewer-instruction-deviation policy. An incident does not
 by itself invalidate usable reports or create a product defect. Exclude
