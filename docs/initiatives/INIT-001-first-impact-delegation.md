@@ -53,8 +53,8 @@ Until Wave 4C Step 3 (§7) executes under explicit Master cutover authorization:
 
 ```text
 [non-member predecessors]
-  Aquarium EPIC-063 (Phase 1 pre-TIDE) + Gul INIT-08 + irootkernel/tide v0.1.0
-  + Phase 2 post-Gul ecosystem batch adoption + Phase 3 Aquarium v0.1.25 release
+  Aquarium EPIC-063 (Phase 1 pre-TIDE) + INIT-002 (Aquarium EPIC-064 + mulgae:EPIC-023)
+  + Gul INIT-08 + irootkernel/tide v0.1.0 + Phase 2 post-Gul ecosystem batch adoption + Phase 3 Aquarium v0.1.25 release
         |
         v
 Sub-Wave 4A-1: haepari v0.2.0
@@ -79,7 +79,7 @@ Wave 4C: Rescoped EPIC-045 & EPIC-046 + 4-Step Reversible Host Cutover (§7)
 
 | Stage / Wave | Scope & Producers | Entry Gate | Exit Gate |
 | --- | --- | --- | --- |
-| **Predecessors** | `[non-member predecessor]` `EPIC-063`, `Gul INIT-08`, `tide v0.1.0`, Phase 2 batch adoption, Phase 3 `v0.1.25` release | All predecessor tags/SHAs verified read-only | `D1`–`D2` resolved (`D3`–`D5` are stage-specific gates below); host remains pinned at `v0.1.x` (`ADR-0008`) |
+| **Predecessors** | `[non-member predecessor]` `EPIC-063`, [`INIT-002`](INIT-002-review-proportionality-and-triage.md) ([`EPIC-064`](../roadmap/README.md#epic-064-enforce-proportional-review-scope-anti-oververification-guardrails-and-coordinator-triage-across-herdr-subagent-and-mulgae-reviews) + `mulgae:EPIC-023`), `Gul INIT-08`, `tide v0.1.0`, Phase 2 batch adoption, Phase 3 `v0.1.25` release | All predecessor tags/SHAs verified read-only | `D1`–`D2` resolved (`D3`–`D5` are stage-specific gates below); host remains pinned at `v0.1.x` (`ADR-0008`) |
 | **Sub-Wave 4A-1** | `haepari v0.2.0` | `tide v0.1.0` pinned; `D1`–`D2` closed | Signed/checksummed `haepari v0.2.0` release artifact; `TIDE-1`/`TIDE-2` lock/VM receipt contract verified in isolated temp home |
 | **Sub-Wave 4A-2** | `podway v0.3.0` ; `sorage v0.3.0` ; `gaori v0.3.0` ; `mulgae v0.2.0` | `haepari v0.2.0` artifact pinned (not installed globally on host) | All 4 core orchestration/check/review releases pass isolated `TIDE` contract checks and `podway runtime migrate` dry-run fixture proof (`D3`) |
 | **Sub-Wave 4A-3** | `sanho v0.3.0` ; `dolgorae v0.3.0` ; `haeryong v0.2.0` ; `gaebokchi v0.2.0` ; `herdr-zcode v0.3.0` | Sub-Wave `4A-2` artifacts pinned | All 5 satellite releases pass isolated `TIDE` contract checks; `gaebokchi` migrates legacy `~/.config/gaebokchi/` cleanly in fixture |
