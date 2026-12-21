@@ -37,6 +37,17 @@ execution to those same inputs.
 
 Before preflight, check the selected native transport's objective size, encoding, and line constraints against the complete Review Brief. Follow the same-release paired skill and tool schema; MCP and CLI limits can differ. If one transport cannot carry the Brief, select another eligible native transport within the existing execution and transmission authority, then use identical inputs for its preflight and execution. Remove only redundant wording, never criteria, scope, provenance, or recovery context. If no eligible input can carry the complete Brief, stop with the exact input gap and request a bounded decision. Do not truncate the Brief, split one assessment into undisclosed reviews, invent a file-input flag, or treat an artifact path as transmitted content without a supported native contract.
 
+### Review Brief Focus Clauses, Sanitized Excerpts, and Resume Guard
+
+Mulgae enforces a single-line (`\x00`/`\r`/`\n`-free) `validObjective` budget (`<= 4,096` bytes on MCP, `<= 12,000` bytes on CLI) and restricts `--objective` to narrowing review focus without changing role, evidence, or output rules (`live-review/common.v1.txt`). Therefore, `mulgae-review` omits prompt meta-instruction overrides, embeds one of the two single-line `<= 500`-byte `LintObjective`-safe focus clauses below, and carries `ordinal 2+` context cleanly through `Previous finding responses` (switching from MCP to eligible CLI via the transport overflow rule above when a complete Brief exceeds the MCP budget, without truncating the Brief):
+
+- **`change` focus clause (449 B):** `Focus (change): check the target diff, Brief authority, and plausible affected callers, contracts, and tests for concrete correctness, concurrency, security, privacy, compatibility, data-integrity, contract-contradiction, or omission defects (report concrete static-uncertainty risks at lower severity); omit style, equivalents, caller-guarded re-checks, unmandated hardening, and mechanism-free speculation; zero findings on sound work is complete.`
+- **`completion` focus clause (465 B):** `Focus (completion): verify every applicable criterion against its required observable outcome and direct integration seams, reporting concrete correctness, security, privacy, data-integrity, contract-contradiction, or required-omission gaps (concrete static-uncertainty risks at lower severity); avoid partially_met or findings over style, equivalents, caller-guarded re-checks, or unmandated hardening of unrelated modules; zero findings on sound work is complete.`
+
+When a Mulgae Review Brief includes `Previous finding responses`, wrap any quoted code or finding phrases in double quotes `"..."`, strip or replace any internal `"` inside the excerpt, and never start an excerpt with `'` (matching Mulgae's `LintObjective` quote-pairing rules, where a leading `'` not preceded by a token rune opens a quoted range).
+
+Never pass `--resume-run` across changed Review Brief bytes (`resume_objective_mismatch`). Updating `Previous finding responses`, target scope, or the focus clause requires a fresh authorized root rather than `--resume-run`.
+
 Establish the requested Git worktree independently and obtain its native `project_binding` through CLI `context`. Compare it with an attached server's `get_context` before using MCP. Require `project_binding: v1` and `live_source: v1` on the selected Git transport. Pass the independently obtained binding to preflight and execution with identical target, objective, roles and selectors. Select the capable CLI before starting if the attached server cannot establish that root. A binding mismatch stops execution; never bypass it. Current execution intentionally advertises empty `execution_guard` and `capture_identity` capabilities and accepts no request-digest guard. An explicitly requested non-Git workspace uses the native CLI from its independently established canonical root without an expected Git binding. Its empty project binding is an unguarded native workspace path, not evidence of a guarded Git operation.
 
 Select one native target: `workspace`, `stage`, `head`, `commit`, or `diff`. Workspace reads eligible current files, including non-ignored untracked files; tracked files participate regardless of Git ignore patterns. Stage reads the HEAD-to-index transition and index context. Head reads the whole resolved HEAD tree. Commit reads its first-parent transition, with an empty base for a root commit. Diff preserves direct `..` or merge-base `...` semantics. Resolve committed operands once and never substitute workspace or index bytes for them. Empty transitions retain the native provider-free no-change result. Whole-tree workspace and head reviews need no diff.
@@ -335,5 +346,23 @@ aggregate criterion states under the review-intent contract. A clean finding
 query does not establish criterion coverage. Missing, unreadable, conflicting,
 or silent role evidence remains an assessment gap without changing Mulgae's
 native CI, coverage, publication, extraction, finding, or lifecycle facts.
+
+When a completed Mulgae run (`coverage_status=complete`,
+`publication_status=committed`, complete findings and requirements reads) has
+zero unresolved `Valid` `Medium+` findings and zero open `Needs confirmation`
+items yet blocks progression solely because `ci_decision=fail`
+(`backend-check-result=fail`) was triggered by `High+` findings adjudicated in
+the verified Ledger as `Invalid` or `Effective priority: Low`, and/or a
+completion criterion was marked native `partially_met` (mapped to `unmet`) over
+unmandated stylistic or future-hardening preferences while readable target
+evidence and due checks satisfy the required outcome, preserve
+`backend-check-result=fail` and native criterion rows verbatim without
+rewriting them or self-waiving. Standalone `$aquarium:mulgae-review` and direct
+`$aquarium:task-review` runs present the separated `Invalid` / downgraded-`Low`
+proof (and any disputed `partially_met` row alongside target `path:line` and
+check evidence) plus an **Advisory Disputed-CI Note** naming the exact handler
+continuation options; embedded workflows route through Master's explicit
+decision under
+[Disputed Native CI and Verdict Escape Hatch](review-routing-contract.md#disputed-native-ci-and-verdict-escape-hatch).
 
 An owning execution envelope may settle a `local-verified-fix` through the shared finding-disposition contract after this operation is complete and all native admission and CI requirements pass. Preserve the exact root, publication and original criterion assessment. Current completion uses the locally verified composition without calling corrected bytes Mulgae-reviewed. This exception creates no capture, native result, CI pass or hardening-deferral evidence.

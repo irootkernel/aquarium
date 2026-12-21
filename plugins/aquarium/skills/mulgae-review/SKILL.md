@@ -34,7 +34,7 @@ See [examples.md](references/examples.md) for the three required standalone requ
 
 ## Build and dispatch the review
 
-Construct one concise Review Brief under the shared intent contract. Include the purpose and identity, problem and outcome, actual criteria with sources, constraints and non-goals, authority basis, exact candidate and excluded state, completion checkpoint, existing verification and its provenance, unavailable checks, selected roles, and any native lineage. For a generic change with incomplete intent, distinguish known facts from inferred intent and state the limitation.
+Construct one concise single-line Review Brief under the shared intent contract. Include the purpose and identity, problem and outcome, actual criteria with sources, constraints and non-goals, authority basis, exact candidate and excluded state, completion checkpoint, existing verification and its provenance, unavailable checks, selected roles, and any native lineage. Embed the applicable `<= 500`-byte single-line `LintObjective`-safe focus clause (`change` or `completion`) from [mulgae-review-contract.md](../../references/mulgae-review-contract.md#review-brief-focus-clauses-sanitized-excerpts-and-resume-guard) without prompt meta-instruction overrides; wrap any quoted code or finding phrases in `Previous finding responses` excerpts with double quotes `"..."` (stripping or replacing internal `"` and never starting an excerpt with `'`), and never combine `--resume-run` with changed Brief bytes (`resume_objective_mismatch`). For a generic change with incomplete intent, distinguish known facts from inferred intent and state the limitation.
 
 A standalone invocation has no embedded goal revision, review ordinal, review mode, or owning-workflow advancement. Include such values only when the request supplies them as relevant context, and never manufacture them to satisfy an embedded-workflow rule.
 
@@ -50,17 +50,26 @@ Read every accepted selected-role Markdown report admitted for the exact candida
 
 Apply the intent contract's assessment-state, partial-coverage, conflict-resolution, silence, non-applicability, duplicate-gap, and coordinator-evidence rules directly. Do not restate or weaken them locally. In particular, evidence that establishes a real gap makes the criterion `unmet`; an otherwise unresolved conflict remains `unverified`.
 
-Adjudicate every finding as a hypothesis using read-only evidence under
-[finding-disposition.md](../../references/finding-disposition.md): build the
-pre-report **Evidence Verification Ledger** (directly checking `path:line` or
-Git objects, callers, boundaries, tests, and authorities; never defaulting
-lazily to `Needs confirmation` or omitting falsifying proof for `Invalid`) and
-run 3-step active solution benchmarking on every `Valid` finding to record a
-**Recommended Optimal Solution** and rationale rather than copying the
-reviewer's suggested fix. Preserve reported severity, validity, effective
-priority, owner, affected paths, disposition, and missing authority. Do not
-fabricate a source line for missing implementation. Do not modify native
-findings or treat an aggregate assessment as a native Mulgae status.
+Adjudicate every finding as a hypothesis using read-only evidence under the
+[Single-Ledger Role Pipeline](../../references/finding-disposition.md#evidence-verification-ledger):
+build the pre-report **Evidence Verification Ledger** (directly checking
+`path:line` or Git objects, callers, boundaries, tests, and authorities;
+applying the positive checkable `Invalid` citation forms and the No-Appeasement
+Rule; never defaulting lazily to `Needs confirmation` or omitting falsifying
+proof for `Invalid`). On standalone runs, run the 3-step active solution
+benchmark once for every verified `Valid` finding to record a **Recommended
+Optimal Solution** and rationale rather than copying the reviewer's suggested
+fix, and surface the count of reviewer-reported `Medium+` findings rejected
+(`Invalid`) or downgraded to `Low` next to the top-line verdict. On embedded
+multi-role runs (`epic-handler`, `epic-squad`, `epic-validator`,
+`task-handler`), `CO` builds the single initial Ledger recording the reviewer's
+suggested remedy verbatim and **skips** the 3-step benchmark so the assigned
+`TO`/`EX` runs it once (while the phase's independent report-only Evaluator
+confirms or reclassifies that single Ledger without rebuilding a second one).
+Preserve reported severity, validity, effective priority, owner, affected
+paths, disposition, and missing authority. Do not fabricate a source line for
+missing implementation. Do not modify native findings or treat an aggregate
+assessment as a native Mulgae status.
 
 ## Return the standalone report
 
@@ -77,5 +86,7 @@ separated `Invalid` falsification summary -> route lifecycle/metadata), while en
 6. The advisory technical result, completion support when requested, backend lifecycle status, and the exact bounded continuation for any remediation or missing authority.
 
 Apply the intent contract's completion-support rule directly. When it does not support completion, report the exact unmet or unverified basis without starting implementation.
+
+**Advisory Disputed-CI Note:** When a completed Mulgae run (`coverage_status=complete`, `publication_status=committed`, complete findings and requirements reads) has zero unresolved `Valid` `Medium+` findings and zero open `Needs confirmation` items yet is blocked solely by `Invalid` or downgraded-`Low` `High+` findings (`backend-check-result=fail`) or disputed pedantic `partially_met` verdicts (mapped to Aquarium `unmet` while readable target evidence and due checks satisfy the required outcome), keep `backend-check-result=fail` and native criterion rows verbatim. Present the separated `Invalid` / downgraded-`Low` proof (and any disputed `partially_met` row alongside target `path:line` and check evidence) plus an **Advisory Disputed-CI Note** naming the exact handler continuation options under [Disputed Native CI and Verdict Escape Hatch](../../references/review-routing-contract.md#disputed-native-ci-and-verdict-escape-hatch) (Master-directed in-Group `fix-and-review` to `switch-route` or `waive`, or `ordinals 1–3` `stop -> approve-closeout` Base replan on `task-handler`/`epic-validator`, with exact assurance trade-offs), without mutating files or self-waiving.
 
 This workflow is report-only. Do not run tests or formatters; edit, create, move, or delete repository files except its exact caller-owned requirements input under the shared contract; remediate findings; alter the index; commit; change roadmap lifecycle; start a Task or Epic handler; invoke Epic validation; install tools; change providers; publish; or grant another review round. Reviewer-owned private runtime artifacts remain governed by Mulgae and the evidence-residency contract.

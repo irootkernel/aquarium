@@ -400,7 +400,14 @@ independent future improvements with source, reason/impact and re-entry conditio
 in the existing deferred-feedback owner; Epic-sized work goes to the TODO owner
 without automatic roadmap adoption. Missing owners follow their approval path.
 Invalid findings and preferences receive reasoned dispositions, not repairs or
-clean-report reruns. A required current obligation cannot depend on deferral.
+unilateral `CO`-initiated clean-report reruns. When a completed Mulgae run is
+blocked solely by `Invalid` / downgraded-`Low` `High+` findings
+(`backend-check-result=fail`) or disputed pedantic `partially_met` verdicts
+that cannot be settled locally, route through Master's explicit decision under
+[Disputed Native CI and Verdict Escape Hatch](review-routing-contract.md#disputed-native-ci-and-verdict-escape-hatch)
+(`waive` performs zero rerun; `switch-route` is a Master-directed next-ordinal
+checkpoint, never a unilateral clean-report rerun). A required current
+obligation cannot depend on deferral.
 
 Use the [finding-disposition](finding-disposition.md) meanings and
 [execution-incident policy](review-contract.md#reviewer-instruction-deviations).

@@ -229,6 +229,125 @@ Classify Mulgae as `not-started` only when its native result establishes a prefl
 Changing route does not reset the goal revision, remediation budget, findings,
 or corrected-target confirmation obligation.
 
+## Disputed Native CI and Verdict Escape Hatch
+
+Use this escape hatch ONLY when a **completed** Mulgae run
+(`coverage_status=complete`, `publication_status=committed`, complete findings
+and requirements reads) has zero unresolved `Valid` `Medium+` findings and zero
+open `Needs confirmation` items, yet blocks progression solely because:
+
+- `ci_decision=fail` (`backend-check-result=fail`) was triggered by `High+`
+  findings adjudicated in the verified `Evidence Verification Ledger` as
+  `Invalid` or `Effective priority: Low`, and/or
+- a completion criterion was marked native `partially_met` (mapped to Aquarium
+  `unmet`) over unmandated stylistic or future-hardening preferences while
+  readable target evidence and due checks satisfy the required outcome.
+
+Never rewrite `backend-check-result=fail` to `pass`, never let `CO` silently
+override a native `partially_met` verdict, and never initiate a unilateral
+`CO`-driven clean-report rerun (`waive` performs zero rerun; `switch-route` is
+a Master-directed next-ordinal checkpoint strictly for native Mulgae CI/verdict
+blocks that cannot be settled locally).
+
+### Truthful Escalation Brief and Assurance Trade-Offs
+
+Present a concise **Disputed Native CI / Verdict Escalation Brief** to Master
+naming:
+
+1. the Mulgae `review-run-id`;
+2. the single verified `Evidence Verification Ledger` (confirmed by the
+   independent report-only Evaluator in Podway runs);
+3. any disputed `partially_met` criterion row alongside target `path:line` and
+   check evidence satisfying its required outcome; and
+4. exact assurance trade-offs for Master's choice:
+   - **`ordinals 1–3` (`work-unit`) `switch-route`** (`herdr` or
+     `subagent-review`): preserves full work-unit independent delegated review
+     assurance at the next ordinal;
+   - **`ordinal 4+` (`remediation-confirmation`) `switch-route`**: inspects
+     only the frozen prior findings, correction delta, and direct regression
+     surface ([Bound assessment convergence](#bound-assessment-convergence)),
+     providing independent delegated confirmation of the disputed set rather
+     than a full work-unit re-review;
+   - **`waive`** (`source == "user"` explicit override): removes independent
+     delegated review assurance for that checkpoint (`review-waived`).
+
+### Podway v3 In-Group `fix-and-review` Path and Qualification Boundaries
+
+Record the completed Mulgae run honestly at the review Action (`review` in
+`task-handler`, `task-record` in `epic-handler`/`epic-squad` Goal,
+`epic-record` in `epic-handler`/`epic-squad` Validation, `final-review` in
+`epic-validator`) with `review-direction=direction-required` (consuming its
+ordinal), complete independent Evaluator assessment (`assess-review` /
+`task-assess` / `epic-assess` / `assess-final-review`), and advance through
+**`await-direction`** (when Anchor `consumed-review-ordinals <= 3`, which
+excludes the run in progress so an initial Group's `ordinal 4` run itself
+routes via `await-direction`) or **`budget-exhausted`** (when Anchor
+`consumed-review-ordinals >= 4` in a replacement Group) — both converging on
+`await-user-direction` / `task-user-direction` / `epic-user-direction`
+(`user-direction=fix-and-review`, `scope-unchanged=in-scope`; never `escalate`)
+-> `decide-user-direction` / `task-direction-decision` /
+`epic-direction-decision` (`fix-and-review`, with `source == "user"` and the
+exact next `review_ordinal` whenever `consumed >= 4`). That single Decision
+reworks inside the **same Group** to re-enter review at the next ordinal with
+**zero intermediate source diff** (required at runtime for `ordinal 5+`, since
+Anchor `consumed-review-ordinals` caps at `4` and `ordinal 5+` is admitted only
+after a completed in-Group `fix-and-review` Decision).
+
+Podway `v0.2.20` runtime qualification (with zero shipped `v3` YAML edits)
+verifies these exact workflow branches:
+
+- **Packaged `epic-handler` (`epic-handler-goal-v3`,
+  `epic-handler-validation-v3`) and `epic-squad` (`epic-squad-goal-v3`,
+  `epic-squad-validation-v3`):** Qualified for zero-diff next-ordinal
+  `switch-route` (`herdr`, `subagent-review`) and `waive` (`waived`) via
+  in-Group `fix-and-review` through `task-review-policy-basis` /
+  `task-review-policy` (Goal) and `epic-review-policy-basis` /
+  `epic-review-policy` (Validation), covering both `ordinal 4 -> ordinal 5`
+  via `await-direction` (initial Group with Anchor
+  `consumed-review-ordinals <= 3`) and `ordinal 5 -> ordinal 6` via
+  `budget-exhausted` (replacement Group with Anchor
+  `consumed-review-ordinals == 4` following a prior Master-authorized
+  `ordinal 5` disputed Mulgae run). Packaged Base procedures have no replan
+  after `stop`, so in-Group `fix-and-review` is their sole Podway `v3` escape
+  path.
+- **Managed `task-handler` (`aquarium-task-v3`):** Qualified for zero-diff
+  next-ordinal in-Group `fix-and-review` mid-session route rebinding across
+  `herdr` and `waive` (`waived`, `source == "user"`), including
+  `ordinal 4 -> ordinal 5` via `await-direction` with an explicit
+  `source == "user"` `review_ordinal=5` grant, **and** for the
+  **`ordinals 1–3` `stop -> approve-closeout (replan-requested)` Base replan
+  fallback** (`await-user-direction` [`stop`] -> `decide-user-direction`
+  [`stop`] -> `return-group-result` [`stopped`] -> Base
+  `record-nonachievement` -> `assess-goal` [`not-achieved`] ->
+  `record-outcome` [`replan-requested`, `in-scope`] -> `approve-closeout`
+  [`replan-requested`] -> Anchor `record-plan`, qualifying `subagent-review`
+  in the replacement Group).
+- **Managed `epic-validator` (`aquarium-validation-v3`):** Qualified for
+  zero-diff next-ordinal in-Group `fix-and-review` route rebinding to
+  `subagent-review` (`ordinals 1–3`) **and** for the **`ordinals 1–3`
+  `stop -> approve-closeout (replan-requested)` Base replan fallback** to
+  Anchor `capture-baseline` (qualifying `waived`, `source == "user"` in the
+  replacement Group).
+- **Fail-closed boundary (unqualified / unavailable branches):** Keep shipped
+  Podway `v3` YAMLs untouched; any workflow or ordinal route-switch or waiver
+  branch not proven under Podway `v0.2.20` runtime qualification remains
+  unavailable without separate explicit Master re-scoping. Specifically,
+  managed `epic-validator` in-Group `waive`, `epic-validator` in-Group
+  `herdr`, `epic-validator` `ordinal 4 -> ordinal 5`, managed `task-handler`
+  in-Group `subagent-review`, and the reusable `task-goal-control-v3.yaml`
+  `task-plan` Base replan anchor are not exercised in the current Podway
+  `v0.2.20` runtime qualification matrix and remain unavailable until
+  explicitly qualified.
+
+### Standalone Advisory Disputed-CI Note
+
+For standalone `$aquarium:mulgae-review` and direct `$aquarium:task-review`,
+keep `backend-check-result=fail` and native criterion rows verbatim, present
+the separated `Invalid` / downgraded-`Low` proof (and any disputed
+`partially_met` row alongside target `path:line` and check evidence) plus an
+**Advisory Disputed-CI Note** naming the exact handler continuation options
+above, without mutating files or self-waiving.
+
 ## Bound assessment convergence
 
 For Subagent Review, a host wait timeout leaves the same delegations pending. Resume those references through the host while any executor is active or its state is unknown. Recover reports through the recorded handles before treating delivery as lost. Once every expected reviewer is authoritatively settled and native retrieval cannot recover the required result, explicit `resume-current` may authorize one fresh operation with the same expected team for the same target, Brief, model and effort; retain every earlier report and finding, and reuse the unconsumed ordinal. Recheck mutable target identity first. Changed bytes require a refreshed authorized Brief and affected verification, never an assertion that the old review covered them. An embedded restart remains subject to the owning workflow's scope and remaining authority; standalone restart needs explicit authority. Do not silently substitute a provider or reuse successful agents as a replacement for the required fresh team operation.

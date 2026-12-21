@@ -47,8 +47,11 @@ from adaptive_definitions import (
 )
 from adaptive_design import scoped_apply_documents, scoped_diff_approval
 from adaptive_execution import (
+    handler_review_facts,
     scoped_apply,
+    scoped_group_list,
     scoped_item,
+    scoped_review_carryover,
     scoped_scalar,
     scoped_store_journal,
     work_identity,
@@ -430,7 +433,11 @@ class GoalRuntimeFixture:
         self.calls = 0
         self.role_reservations = {}
         self.family = family
-        self.entrypoint = {"goal": "epic-handler", "task": "task-handler"}[family]
+        self.entrypoint = {
+            "goal": "epic-handler",
+            "task": "task-handler",
+            "validation": "epic-validator",
+        }[family]
         owner = f"aquarium:{self.entrypoint}"
         self.git("-c", "init.defaultBranch=main", "init", "-q")
         self.git(
@@ -1166,7 +1173,7 @@ raise SystemExit(main())
         self.record(values)
         return self.apply("session.complete")
 
-    def decide(self, option, *, source="coordinator"):
+    def decide(self, option, *, source="coordinator", **extra):
         return self.apply(
             "session.decide",
             {
@@ -1174,6 +1181,7 @@ raise SystemExit(main())
                 "reason": "The current fixture evidence admits this route.",
             },
             source=source,
+            **extra,
         )
 
     def activate(self, count, predecessor=None, *, failure=None, assessment_fault=None):
@@ -1219,6 +1227,17 @@ raise SystemExit(main())
         return result
 
     def work(self, *, stop=False):
+        if self.family == "validation":
+            self.action({"audit-basis": None, "audit-basis-confirmed": True})
+            self.action(
+                {
+                    "assessment-verdict": "incomplete" if stop else "success",
+                    "assessment-stage": "not-scored",
+                    "assessment-score": 0,
+                }
+            )
+            self.decide("request-direction" if stop else "acceptable")
+            return
         self.action()
         if self.family == "task":
             self.action()
@@ -1238,16 +1257,31 @@ raise SystemExit(main())
         if self.family == "task" and not stop:
             self.action()
 
-    def review(self, ordinal, *, fail=False, status="completed", refusal=None):
+    def review(
+        self,
+        ordinal,
+        *,
+        provider="mulgae",
+        direction="standard",
+        fail=False,
+        status=None,
+        refusal=None,
+        decision=None,
+        source=None,
+    ):
+        if status is None:
+            status = "approved" if provider == "waived" else "completed"
         review_attempt = self.observation()["cursor"]["attempt"]
         original = {
-            "provider": "mulgae",
+            "provider": provider,
             "ordinal": ordinal,
             "candidate": self.candidate,
-            "operation": f"fixture-review-{ordinal}",
+            "operation": f"fixture-review-{ordinal}-{provider}",
             "status": status,
         }
-        if status == "completed":
+        if provider == "waived":
+            original["source"] = source or "user"
+        if provider == "mulgae" and status == "completed":
             original["publication_receipt"] = f"fixture-mulgae-publication-{ordinal}"
             original["settlement_receipt"] = self.pin(
                 f"review-{ordinal}-settlement.json",
@@ -1264,20 +1298,21 @@ raise SystemExit(main())
                     },
                 },
             )
-        pin = self.pin(f"review-{ordinal}-original.json", original)
+        pin = self.pin(f"review-{ordinal}-{provider}-original.json", original)
         review = self.write(
-            f"review-{ordinal}.json",
+            f"review-{ordinal}-{provider}.json",
             canonical_json(original | {"attempt": review_attempt, "original": pin}),
         )
+        route_ok = status == ("approved" if provider == "waived" else "completed")
         records = {
             "review-evidence": review,
-            "review-summary": f"Synthetic {status} technical review",
+            "review-summary": f"Synthetic {status} {provider} technical review",
             "review-ordinal": ordinal,
             "review-route-binding-check": {
                 "output_digest": pin["sha256"],
-                "outcome": "pass" if status == "completed" else "inconclusive",
+                "outcome": "pass" if route_ok else "inconclusive",
             },
-            "review-direction": "standard",
+            "review-direction": direction,
         }
         if refusal:
             before = self.observation()
@@ -1291,14 +1326,21 @@ raise SystemExit(main())
                 "attempt": review_attempt,
                 "ordinal": ordinal,
                 "operation": original["operation"],
-                "provider": "mulgae",
+                "provider": provider,
                 "candidate": self.candidate,
             }
         )
         producer = self.observation()["cursor"]["attempt"]
+        verdict = (
+            "failure"
+            if fail
+            else "rework"
+            if decision in {"correct-work-unit", "await-direction", "budget-exhausted"}
+            else "success"
+        )
         self.record(
             {
-                "assessment-verdict": "failure" if fail else "success",
+                "assessment-verdict": verdict,
                 "assessment-stage": "scored" if fail else "not-scored",
                 "assessment-score": 85 if fail else 0,
             }
@@ -1306,7 +1348,12 @@ raise SystemExit(main())
         before = self.observation()
         self.apply("session.complete")
         if not fail:
-            return self.decide("reviewed")
+            extra = (
+                {"id": f"fixture-rework-{ordinal}"}
+                if decision == "correct-work-unit"
+                else {}
+            )
+            return self.decide(decision or "reviewed", **extra)
         self.packet["phase_assessment"] = {
             "producer": producer,
             "candidate": self.candidate,
@@ -1316,7 +1363,9 @@ raise SystemExit(main())
         }
         self.packet["decision_entry"] = {
             "next_decision_entry": before["next_decision_entry"],
-            "node": "decide-review",
+            "node": "decide-final-review"
+            if self.family == "validation"
+            else "decide-review",
             "scope": producer["scope"],
             "session": producer["session"],
             "goal_revision": before["cursor"]["goal_revision"],
@@ -1326,6 +1375,80 @@ raise SystemExit(main())
             {"option": "replan", "reason": "Replace the fixture Group in scope."},
             check_lookup=True,
         )
+
+    def stop_and_base_replan(self, *, anchor):
+        """Exercise the managed stop -> Base approve-closeout (replan-requested) fallback."""
+        self.action(
+            {
+                "user-direction": "stop",
+                "scope-unchanged": "in-scope",
+                "direction-evidence": None,
+            }
+        )
+        self.decide("stop", source="user")
+        stopped = self.finish_group("stopped")
+        assert stopped["execution_status"] == "stopped"
+        self.action()
+        self.action(
+            {
+                "evaluator-assessment": None,
+                "evaluator-applicability": "fail",
+                "evaluator-unmet-criteria": 1,
+                "evaluator-unverified-criteria": 0,
+                "evaluator-final-outcome": "not-achieved",
+            }
+        )
+        self.decide("record-nonachievement")
+        self.action()
+        self.apply(
+            "goal.assess_criteria",
+            {
+                "assessments": [
+                    {
+                        "criterion": row["id"],
+                        "status": "unsatisfied",
+                        "reason": "Stopped pending Base replan for route change.",
+                        "citations": [],
+                    }
+                    for row in GOAL["criteria"]
+                ]
+            },
+            source="evaluator",
+            check_lookup=True,
+        )
+        self.decide("not-achieved")
+        self.action(
+            {
+                "verify-achieved-status": "not-passed",
+                "current-goal-outcome": "not-achieved",
+                "closeout-candidate-binding": "fail",
+                "closeout-direction": "replan-requested",
+                "closeout-basis": None,
+                "acceptance-source": "user",
+                "scope-unchanged": "in-scope",
+            }
+        )
+        active = self.observation()
+        prior_group = active["cursor"]["selected_group"]
+        self.packet["decision_entry"] = {
+            "next_decision_entry": active["decision_entry"],
+            "node": "approve-closeout",
+            "scope": {"kind": "base"},
+            "session": active["cursor"]["session"],
+            "goal_revision": active["cursor"]["goal_revision"],
+        }
+        replan = self.apply(
+            "group.replan",
+            {
+                "option": "replan-requested",
+                "reason": "Replan within scope after disputed review stop.",
+            },
+            source="user",
+            check_lookup=True,
+        )
+        assert replan["receipt"]["execution_id"] == prior_group
+        assert replan["cursor"]["attempt"]["node"] == anchor
+        return prior_group
 
     def finish_group(self, status):
         values = {
@@ -4329,6 +4452,7 @@ QUALIFICATION_SCENARIOS = (
     "dirws",
     "auto_dossier_transition",
     "initiative_dirws_coexistence",
+    "disputed_review_escape_hatch",
     "workflow_pairs",
     "agent_interaction",
     "hands_checks",
@@ -6964,6 +7088,737 @@ def exercise_initiative_dirws_coexistence(binary, repository):
             }
 
 
+def _drive_packaged_escape_hatch(
+    binary: Path,
+    packaged_dir: Path,
+    run_index: int,
+    *,
+    pair_name: str,
+    options: dict[str, str],
+    namespace: str,
+    anchor_consumed: int,
+    route_decision: str,
+    next_policy: str,
+    next_authority: str,
+    next_provider: str,
+    next_route: str,
+    next_direction: str,
+) -> dict[str, Any]:
+    """Qualify zero-diff ordinal 4 -> ordinal 5 in-Group fix-and-review on a packaged pair."""
+    base = packaged_dir / f"{pair_name}-v3.yaml"
+    group = packaged_dir / f"{pair_name}-default-v3.yaml"
+    base_doc = yaml.safe_load(base.read_bytes())
+    group_doc = yaml.safe_load(group.read_bytes())
+    boundary = base_doc["execution_group"]
+    documents = {"base": base_doc, "group": group_doc}
+    placements = {
+        layer: {node["id"]: node for node in document["graph"]["nodes"]}
+        for layer, document in documents.items()
+    }
+    policy_basis_node = f"{namespace}-review-policy-basis"
+    policy_decision_node = f"{namespace}-review-policy"
+    record_node = f"{namespace}-record"
+    route_node = f"{namespace}-route"
+    user_dir_node = f"{namespace}-user-direction"
+    dir_decision_node = f"{namespace}-direction-decision"
+
+    with ScopedRuntime(binary, packaged_dir, run_index) as runtime:
+        runtime.start_pair(base, group, criteria=("proof",))
+        initial = b'{"scenario":"Disputed Mulgae CI/verdict escape hatch"}\n'
+        evidence = runtime.sandbox / "fixture-evidence.json"
+        evidence.write_bytes(initial)
+        digest = sha256(initial)
+        work_ref = {"repository": str(runtime.sandbox), "workflow_owner": pair_name}
+        finding_digest = sha256(canonical_json([]))
+        expected_node = base_doc["graph"]["entry"]
+        group_id = None
+        master = None
+        commit_evidence = None
+        review_pass = 0
+        first_ordinal = anchor_consumed + 1
+        second_ordinal = anchor_consumed + 2
+        first_review_facts = None
+        second_review_facts = None
+
+        for _ in range(MAX_GRAPH_STEPS):
+            observation = runtime.observation()
+            result = observation["result"]
+            cursor = result["cursor"]
+            attempt = cursor["attempt"]
+            if attempt["node"] != expected_node:
+                raise RuntimeQualificationError(
+                    f"{pair_name}: expected {expected_node}, got {attempt['node']}"
+                )
+            node = attempt["node"]
+            layer = (
+                "group"
+                if cursor["selected_group"] and node in placements["group"]
+                else "base"
+            )
+            placement = placements[layer][node]
+            definition = documents[layer]["node_definitions"][placement["use"]]
+            active = dict(options)
+            if review_pass == 0:
+                active[policy_decision_node] = "provider"
+                active[route_node] = route_decision
+                active[dir_decision_node] = "fix-and-review"
+            else:
+                active[policy_decision_node] = next_policy
+                active[route_node] = "reviewed"
+            constraints = pair_guard_values(base_doc, group_doc, active)
+            fields = definition.get("items", [])
+            records = {}
+            for spec in fields:
+                identifier = spec["id"]
+                guards = constraints.get((layer, node, identifier), ())
+                required = spec.get("required", False) or bool(guards)
+                for term in spec.get("required_when", []):
+                    controlled = records.get(term["item"], {}).get(
+                        term.get("field", "value")
+                    )
+                    required |= ("equals" in term and controlled == term["equals"]) or (
+                        "not_equals" in term and controlled != term["not_equals"]
+                    )
+                if not required:
+                    continue
+                record = fixture_value(spec, guards, digest)
+                if node == boundary["anchor"] and layer == "base":
+                    if identifier == "consumed-review-ordinals":
+                        record["value"] = anchor_consumed
+                    elif identifier == "remaining-review-authority":
+                        record["value"] = (
+                            "confirmation"
+                            if anchor_consumed == 3
+                            else "direction-required"
+                        )
+                elif node == policy_basis_node:
+                    if identifier == "review-policy":
+                        record["value"] = (
+                            "provider" if review_pass == 0 else next_policy
+                        )
+                    elif identifier == "review-authority":
+                        record["value"] = (
+                            "provider-current" if review_pass == 0 else next_authority
+                        )
+                    elif identifier == "review-provider":
+                        record["value"] = (
+                            "mulgae" if review_pass == 0 else next_provider
+                        )
+                elif node == record_node:
+                    if identifier == "review-ordinal":
+                        record["value"] = (
+                            first_ordinal if review_pass == 0 else second_ordinal
+                        )
+                    elif identifier == "review-direction":
+                        record["value"] = (
+                            "direction-required" if review_pass == 0 else "standard"
+                        )
+                elif node == user_dir_node:
+                    if identifier == "user-direction":
+                        record["value"] = "fix-and-review"
+                    elif identifier == "scope-unchanged":
+                        record["value"] = "in-scope"
+                elif (
+                    identifier == "closeout-resolution-evidence"
+                    and node == "epic-master-acceptance"
+                ):
+                    path = "approved-closeout.md"
+                    master = {
+                        "source": "user",
+                        "decision": "accepted",
+                        "mode": "new-commit",
+                        "session": cursor["session"],
+                        "goal_revision": cursor["goal_revision"],
+                        "candidate": digest,
+                        "paths": [path],
+                        "tree": fixture_commit_tree(
+                            path, b"Approved fixture closeout.\n"
+                        ),
+                    }
+                    (runtime.sandbox / "master-acceptance.json").write_bytes(
+                        canonical_json(master)
+                    )
+                    record["path"] = "master-acceptance.json"
+                records[identifier] = record
+
+            if node == record_node:
+                scope = {
+                    "work": work_ref,
+                    "goal_revision": cursor["goal_revision"],
+                    "candidate": digest,
+                    "finding_digest": finding_digest,
+                    "permitted_delta": [],
+                }
+                if review_pass == 0:
+                    first_payload = {
+                        "technical_review": {
+                            "route": "mulgae",
+                            "state": "complete",
+                            "ordinal": first_ordinal,
+                            "operation": f"{pair_name}-mulgae-{first_ordinal}",
+                            "producer": "mulgae-v0.1.28",
+                            "checked_target": digest,
+                            "direction": "planned",
+                            "kind": "remediation-confirmation",
+                            "mode": "confirmation-only",
+                            "goal_revision": cursor["goal_revision"],
+                            "work": work_ref,
+                            "terminal_receipt": {
+                                "operation": f"{pair_name}-mulgae-{first_ordinal}",
+                                "state": "complete",
+                                "settled": True,
+                                "checked_target": digest,
+                            },
+                        }
+                    }
+                    first_kwargs: dict[str, Any] = {}
+                    if first_ordinal > 4:
+                        first_payload["previous_review"] = {
+                            "goal_revision": cursor["goal_revision"],
+                            "work": work_ref,
+                            "ordinal": anchor_consumed,
+                            "route": "mulgae",
+                            "settled": True,
+                        }
+                        first_payload["confirmation_authority"] = (
+                            f"master-ordinal-{first_ordinal}-{pair_name}"
+                        )
+                        first_kwargs["confirmation"] = lambda auth, orig_scope, op: (
+                            f"{auth}:{orig_scope['ordinal']}:{op}"
+                        )
+                    first_review_facts = handler_review_facts(
+                        {
+                            "effective_route": "mulgae",
+                            "prior_ordinal": anchor_consumed,
+                            "review_scope": scope,
+                        },
+                        first_payload,
+                        "mulgae",
+                        "fresh",
+                        **first_kwargs,
+                    )
+                    assert first_review_facts["assessment-ordinal"] == first_ordinal
+                else:
+                    outcome = "waived" if next_route == "waived" else "complete"
+                    basis = {
+                        "effective_route": next_route,
+                        "prior_ordinal": first_ordinal,
+                        "review_scope": scope,
+                    }
+                    receipt = {
+                        "route": next_route,
+                        "state": outcome,
+                        "ordinal": second_ordinal,
+                        "operation": f"{pair_name}-{next_route}-{second_ordinal}",
+                        "producer": "coordinator"
+                        if next_route == "waived"
+                        else f"{next_route}-adapter",
+                        "checked_target": digest,
+                        "direction": next_direction,
+                        "route_authority": (
+                            f"master-fix-and-review-{pair_name}-{second_ordinal}"
+                        ),
+                        "kind": "remediation-confirmation",
+                        "mode": "confirmation-only",
+                        "goal_revision": cursor["goal_revision"],
+                        "work": work_ref,
+                        "terminal_receipt": {
+                            "operation": f"{pair_name}-{next_route}-{second_ordinal}",
+                            "state": outcome,
+                            "settled": True,
+                            "checked_target": digest,
+                        },
+                    }
+                    if next_route == "waived":
+                        basis["waiver_authority"] = (
+                            f"master-waive-{pair_name}-{second_ordinal}"
+                        )
+                        receipt["provenance"] = "coordinator-waiver"
+                        receipt["authority"] = basis["waiver_authority"]
+                    second_review_facts = handler_review_facts(
+                        basis,
+                        {
+                            "technical_review": receipt,
+                            "previous_review": {
+                                "goal_revision": cursor["goal_revision"],
+                                "work": work_ref,
+                                "ordinal": first_ordinal,
+                                "route": "mulgae",
+                                "settled": True,
+                            },
+                            "confirmation_authority": (
+                                f"master-ordinal-{second_ordinal}-{pair_name}"
+                            ),
+                        },
+                        next_route,
+                        "fresh",
+                        confirmation=lambda auth, orig_scope, op: (
+                            f"{auth}:{orig_scope['ordinal']}:{op}"
+                        ),
+                    )
+                    assert second_review_facts["assessment-ordinal"] == second_ordinal
+                    assert second_review_facts["route-direction"] == next_direction
+                    assert second_review_facts["review-route"] == next_route
+                    assert second_review_facts["candidate"] == digest
+
+            if records:
+                runtime.record_items(records)
+            if node == boundary["anchor"] and layer == "base":
+                activated = runtime.activate_group(group)
+                group_id = activated["result"]["cursor"]["selected_group"]
+                expected_node = group_doc["graph"]["entry"]
+            elif definition["type"] == "decision":
+                if definition.get("assessment", {}).get("target") == "session_goal":
+                    runtime.assess_scoped(["proof"], "satisfied", citations=[])
+                    option = "achieved"
+                else:
+                    option = active[node]
+                runtime.mutate(
+                    "decide",
+                    "--option",
+                    option,
+                    "--reason",
+                    "Current typed evidence admits the disputed-CI escape hatch.",
+                )
+                expected_node = placement["routes"][option]["to"]
+                if node == dir_decision_node and option == "fix-and-review":
+                    assert (
+                        runtime.observation()["result"]["cursor"]["selected_group"]
+                        == group_id
+                    )
+                    review_pass = 1
+            elif placement.get("terminal") and layer == "group":
+                runtime.finish_group()
+                expected_node = boundary["success_return"]
+            else:
+                if node in {
+                    "epic-apply-records",
+                    "task-apply-records",
+                    "task-commit",
+                    "epic-closeout-commit",
+                }:
+                    kind = "records" if node.endswith("-apply-records") else "commit"
+                    effect = packaged_closeout_effect(
+                        runtime,
+                        base.stem,
+                        digest,
+                        master,
+                        kind=kind,
+                    )
+                    evidence_item = {
+                        "task-apply-records": "approved-record-evidence",
+                        "task-commit": "verified-commit-reference",
+                        "epic-apply-records": "applied-record-evidence",
+                        "epic-closeout-commit": "closeout-commit-receipt",
+                    }[node]
+                    record_packaged_effect(runtime, cursor, evidence_item, effect)
+                    if kind == "commit":
+                        commit_evidence = effect["commit_receipt"]
+                if node in {"task-postcommit", "epic-postcommit"}:
+                    assert commit_evidence is not None
+                    record_packaged_effect(
+                        runtime, cursor, "postcommit-evidence", commit_evidence
+                    )
+                runtime.mutate("complete")
+                if placement.get("terminal"):
+                    assert runtime.observation()["result"]["lifecycle"] == "completed"
+                    assert first_review_facts is not None
+                    assert second_review_facts is not None
+                    return {
+                        "pair": pair_name,
+                        "anchor_consumed": anchor_consumed,
+                        "route_decision": route_decision,
+                        "next_route": next_route,
+                        "next_direction": next_direction,
+                        "zero_diff_in_group": True,
+                        "disputed_ordinal": first_review_facts["assessment-ordinal"],
+                        "escape_ordinal": second_review_facts["assessment-ordinal"],
+                        "same_group_id": group_id,
+                    }
+                expected_node = placement["next"]
+        raise RuntimeQualificationError(
+            f"packaged escape hatch exceeded step bound: {pair_name}"
+        )
+
+
+def exercise_disputed_review_escape_hatch(
+    binary: Path, repository: Path, root: Path
+) -> dict[str, Any]:
+    """Qualify zero-diff switch-route/waived in-Group fix-and-review across packaged and managed v3 pairs."""
+    packaged = repository / "plugins/aquarium/assets/adaptive/reusable"
+    packaged_specs = (
+        (
+            "epic-handler-goal",
+            EPIC_GOAL_ROUTE,
+            "task",
+            3,
+            "await-direction",
+            "provider",
+            "provider-current",
+            "herdr",
+            "herdr",
+            "switch-route",
+        ),
+        (
+            "epic-handler-validation",
+            EPIC_VALIDATION_ROUTE,
+            "epic",
+            4,
+            "budget-exhausted",
+            "waiver",
+            "waiver-current",
+            "none",
+            "waived",
+            "waive",
+        ),
+        (
+            "epic-squad-goal",
+            EPIC_GOAL_ROUTE,
+            "task",
+            3,
+            "await-direction",
+            "waiver",
+            "waiver-current",
+            "none",
+            "waived",
+            "waive",
+        ),
+        (
+            "epic-squad-validation",
+            EPIC_VALIDATION_ROUTE,
+            "epic",
+            4,
+            "budget-exhausted",
+            "provider",
+            "provider-current",
+            "subagent",
+            "subagent-review",
+            "switch-route",
+        ),
+    )
+
+    def run_packaged():
+        results = {}
+        for idx, spec in enumerate(packaged_specs, 100):
+            (
+                pair_name,
+                options,
+                namespace,
+                anchor_consumed,
+                route_decision,
+                next_policy,
+                next_authority,
+                next_provider,
+                next_route,
+                next_direction,
+            ) = spec
+            results[pair_name] = _drive_packaged_escape_hatch(
+                binary,
+                packaged,
+                idx,
+                pair_name=pair_name,
+                options=options,
+                namespace=namespace,
+                anchor_consumed=anchor_consumed,
+                route_decision=route_decision,
+                next_policy=next_policy,
+                next_authority=next_authority,
+                next_provider=next_provider,
+                next_route=next_route,
+                next_direction=next_direction,
+            )
+        return results
+
+    def managed_task_in_group_switch_and_waive():
+        trace = []
+        case = GoalRuntimeFixture(
+            root / "runtime-task-escape-in-group", binary, trace, family="task"
+        )
+        case.start()
+        group_id = case.activate(0)["cursor"]["selected_group"]
+        case.work()
+        assert (
+            case.review(
+                1,
+                provider="mulgae",
+                direction="direction-required",
+                decision="await-direction",
+            )["cursor"]["attempt"]["node"]
+            == "await-user-direction"
+        )
+        case.action(
+            {
+                "user-direction": "fix-and-review",
+                "scope-unchanged": "in-scope",
+                "direction-evidence": None,
+            }
+        )
+        case.apply(
+            "session.decide",
+            {
+                "option": "fix-and-review",
+                "reason": "Master authorizes zero-diff switch-route to herdr.",
+            },
+            source="user",
+            id="task-escape-switch-2",
+        )
+        case.assignment["authority"]["review"]["route"] = "herdr"
+        case.work()
+        assert (
+            case.review(
+                2,
+                provider="herdr",
+                direction="direction-required",
+                decision="await-direction",
+            )["cursor"]["attempt"]["node"]
+            == "await-user-direction"
+        )
+        case.action(
+            {
+                "user-direction": "fix-and-review",
+                "scope-unchanged": "in-scope",
+                "direction-evidence": None,
+            }
+        )
+        case.apply(
+            "session.decide",
+            {
+                "option": "fix-and-review",
+                "reason": "Master authorizes zero-diff waiver at ordinal 3.",
+            },
+            source="user",
+            id="task-escape-waive-3",
+        )
+        case.assignment["authority"]["review"]["route"] = "waived"
+        case.work()
+        case.review(3, provider="waived", direction="standard", decision="reviewed")
+        assert case.observation()["cursor"]["selected_group"] == group_id
+        assert case.finish_group("completed")["execution_status"] == "completed"
+        obs = case.observation()
+        total = scoped_review_carryover(
+            case.client,
+            obs,
+            scoped_group_list(case.client, obs),
+            case.packet | {"_review_route": "waived"},
+            total=True,
+        )
+        assert total == 3
+        return {
+            "family": "task",
+            "in_group_switch_route": True,
+            "in_group_waived": True,
+            "providers": [row["provider"] for row in case.packet["review_receipts"]],
+            "ordinals": [row["ordinal"] for row in case.packet["review_receipts"]],
+            "zero_diff": len(
+                {row["candidate"] for row in case.packet["review_receipts"]}
+            )
+            == 1,
+            "carryover_total": total,
+        }
+
+    def managed_task_ordinal_4_to_5():
+        trace = []
+        case = GoalRuntimeFixture(
+            root / "runtime-task-escape-ord4-5", binary, trace, family="task"
+        )
+        case.start()
+        group_id = case.activate(0)["cursor"]["selected_group"]
+        for ordinal in (1, 2, 3):
+            case.work()
+            case.review(
+                ordinal,
+                provider="mulgae",
+                direction="standard",
+                decision="correct-work-unit",
+            )
+        case.work()
+        assert (
+            case.review(
+                4,
+                provider="mulgae",
+                direction="direction-required",
+                decision="await-direction",
+            )["cursor"]["attempt"]["node"]
+            == "await-user-direction"
+        )
+        case.action(
+            {
+                "user-direction": "fix-and-review",
+                "scope-unchanged": "in-scope",
+                "direction-evidence": None,
+            }
+        )
+        case.apply(
+            "session.decide",
+            {
+                "option": "fix-and-review",
+                "reason": "Master authorizes zero-diff ordinal 5 switch-route to herdr.",
+            },
+            source="user",
+            id="task-escape-ord5-herdr",
+            review_ordinal=5,
+            check_lookup=True,
+        )
+        case.assignment["authority"]["review"]["route"] = "herdr"
+        case.work()
+        case.review(5, provider="herdr", direction="standard", decision="reviewed")
+        assert case.observation()["cursor"]["selected_group"] == group_id
+        assert case.finish_group("completed")["execution_status"] == "completed"
+        obs = case.observation()
+        total = scoped_review_carryover(
+            case.client,
+            obs,
+            scoped_group_list(case.client, obs),
+            case.packet | {"_review_route": "herdr"},
+            total=True,
+        )
+        assert total == 5
+        return {
+            "family": "task",
+            "ordinal_4_to_5_in_group_switch_route": True,
+            "providers": [row["provider"] for row in case.packet["review_receipts"]],
+            "ordinals": [row["ordinal"] for row in case.packet["review_receipts"]],
+            "zero_diff": len(
+                {row["candidate"] for row in case.packet["review_receipts"]}
+            )
+            == 1,
+            "carryover_total": total,
+        }
+
+    def managed_task_stop_base_replan():
+        trace = []
+        case = GoalRuntimeFixture(
+            root / "runtime-task-escape-base-replan", binary, trace, family="task"
+        )
+        case.start()
+        case.activate(0)
+        case.work()
+        assert (
+            case.review(
+                1,
+                provider="mulgae",
+                direction="direction-required",
+                decision="await-direction",
+            )["cursor"]["attempt"]["node"]
+            == "await-user-direction"
+        )
+        prior_group = case.stop_and_base_replan(anchor="record-plan")
+        case.assignment["authority"]["review"]["route"] = "subagent-review"
+        replacement = case.activate(1, prior_group)["cursor"]["selected_group"]
+        assert replacement not in {None, prior_group}
+        case.work()
+        case.review(
+            2, provider="subagent-review", direction="standard", decision="reviewed"
+        )
+        assert case.finish_group("completed")["execution_status"] == "completed"
+        obs = case.observation()
+        total = scoped_review_carryover(
+            case.client,
+            obs,
+            scoped_group_list(case.client, obs),
+            case.packet | {"_review_route": "subagent-review"},
+            total=True,
+        )
+        assert total == 2
+        return {
+            "family": "task",
+            "ordinals_1_3_stop_base_replan": True,
+            "anchor": "record-plan",
+            "providers": [row["provider"] for row in case.packet["review_receipts"]],
+            "ordinals": [row["ordinal"] for row in case.packet["review_receipts"]],
+            "carryover_total": total,
+        }
+
+    def managed_validation_escape_and_replan():
+        trace = []
+        case = GoalRuntimeFixture(
+            root / "runtime-validation-escape", binary, trace, family="validation"
+        )
+        case.start()
+        group_id = case.activate(0)["cursor"]["selected_group"]
+        case.work()
+        assert (
+            case.review(
+                1,
+                provider="mulgae",
+                direction="direction-required",
+                decision="await-direction",
+            )["cursor"]["attempt"]["node"]
+            == "await-user-direction"
+        )
+        case.action(
+            {
+                "user-direction": "fix-and-review",
+                "scope-unchanged": "in-scope",
+                "direction-evidence": None,
+            }
+        )
+        case.apply(
+            "session.decide",
+            {
+                "option": "fix-and-review",
+                "reason": "Master authorizes zero-diff switch-route to subagent-review.",
+            },
+            source="user",
+            id="val-escape-switch-2",
+        )
+        case.assignment["authority"]["review"]["route"] = "subagent-review"
+        case.work()
+        assert (
+            case.review(
+                2,
+                provider="subagent-review",
+                direction="direction-required",
+                decision="await-direction",
+            )["cursor"]["attempt"]["node"]
+            == "await-user-direction"
+        )
+        assert case.observation()["cursor"]["selected_group"] == group_id
+        prior_group = case.stop_and_base_replan(anchor="capture-baseline")
+        case.assignment["authority"]["review"]["route"] = "waived"
+        replacement = case.activate(2, prior_group)["cursor"]["selected_group"]
+        assert replacement not in {None, prior_group}
+        case.work()
+        case.review(3, provider="waived", direction="standard", decision="reviewed")
+        assert case.finish_group("completed")["execution_status"] == "completed"
+        obs = case.observation()
+        total = scoped_review_carryover(
+            case.client,
+            obs,
+            scoped_group_list(case.client, obs),
+            case.packet | {"_review_route": "waived"},
+            total=True,
+        )
+        assert total == 3
+        return {
+            "family": "validation",
+            "in_group_switch_route": True,
+            "ordinals_1_3_stop_base_replan": True,
+            "anchor": "capture-baseline",
+            "providers": [row["provider"] for row in case.packet["review_receipts"]],
+            "ordinals": [row["ordinal"] for row in case.packet["review_receipts"]],
+            "zero_diff": len(
+                {row["candidate"] for row in case.packet["review_receipts"]}
+            )
+            == 1,
+            "carryover_total": total,
+        }
+
+    with ThreadPoolExecutor(max_workers=MAX_PARALLEL_RUNTIMES) as executor:
+        packaged_future = executor.submit(run_packaged)
+        task_in_group_future = executor.submit(managed_task_in_group_switch_and_waive)
+        task_ord45_future = executor.submit(managed_task_ordinal_4_to_5)
+        task_replan_future = executor.submit(managed_task_stop_base_replan)
+        validation_future = executor.submit(managed_validation_escape_and_replan)
+        return {
+            "packaged": packaged_future.result(),
+            "managed_task_in_group": task_in_group_future.result(),
+            "managed_task_ordinal_4_to_5": task_ord45_future.result(),
+            "managed_task_stop_base_replan": task_replan_future.result(),
+            "managed_validation": validation_future.result(),
+        }
+
+
 def collect_runtime(binary, repository, fixture):
     sources = repository / "tests/fixtures/podway"
     goal = exercise_goal_runtime(fixture, binary)
@@ -6981,6 +7836,9 @@ def collect_runtime(binary, repository, fixture):
         "auto_dossier_transition": exercise_auto_dossier_transition(binary, repository),
         "initiative_dirws_coexistence": exercise_initiative_dirws_coexistence(
             binary, repository
+        ),
+        "disputed_review_escape_hatch": exercise_disputed_review_escape_hatch(
+            binary, repository, fixture
         ),
         "workflow_pairs": exercise_workflow_pairs(binary, repository),
         "agent_interaction": callers,

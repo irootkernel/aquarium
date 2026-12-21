@@ -356,8 +356,15 @@ and exact cumulative delta. Preserve original reports, priorities and failed
 checks. Current defects and missing mandatory evidence stay open; independent
 future work receives an actionable canonical deferred/TODO disposition.
 Invalid findings and preferences receive reasoned dispositions without a repair
-or clean-report rerun. A mandatory-gate failure still needs its authorized
-baseline disposition or actual repair; a later green rerun alone proves no flake.
+or unilateral `CO`-initiated clean-report rerun. When a completed Mulgae run is
+blocked solely by `Invalid` / downgraded-`Low` `High+` findings
+(`backend-check-result=fail`) or disputed pedantic `partially_met` verdicts
+that cannot be settled locally, route through Master's explicit decision under
+[Disputed Native CI and Verdict Escape Hatch](review-routing-contract.md#disputed-native-ci-and-verdict-escape-hatch)
+(`waive` performs zero rerun; `switch-route` is a Master-directed next-ordinal
+checkpoint, never a unilateral clean-report rerun). A mandatory-gate failure
+still needs its authorized baseline disposition or actual repair; a later green
+rerun alone proves no flake.
 
 Record each correction's check scope and assessment scope separately. Follow the
 table's direct verification/local closure, TE-only, TE-plus-one, elevated
