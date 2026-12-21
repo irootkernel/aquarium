@@ -80,7 +80,7 @@ Task, Handler and Squad bindings holds before session start or file creation.
 
 A Task plan recommends Mulgae, Subagent Review or Herdr from scope, difficulty, impact and uncertainty and records the user-selected route or explicit waiver. Independent uses three base reviewers plus one UI/UX specialist when applicable. Before every review operation, the handler binds the effective route to that plan or an explicit later change and carries the prior completed ordinal, finding lineage, remaining review authority, and corrected target. The handler checks only that route's prerequisites and records operation state, evidence reference, optional backend check, assessment provenance, and exactly the next ordinal only after a completed delegated review or waiver assessment. An incomplete or failed operation stops for explicit resume, fresh same-route Mulgae review after terminal settlement, switch, waiver, or stop direction without automatic fallback or ordinal consumption.
 
-A completed Task review records its optional backend check separately from reviewer severity and local effective priority. A failed Mulgae check enters explicit rework authority. Unmet completion and valid Medium-or-higher findings first receive local-correction classification; obligations requiring another provider assessment enter that same authority gate before the first nonzero owner is selected in implementation, verification, and documentation order. Reviewer counts remain descriptive source facts and never substitute for those routing totals. The first three completed assessments use `work-unit` and receive the exact named Task objective, requirements, candidate identity, relevant work commits or native source identity, changed paths, verification evidence, and excluded state. Ordinal four uses `remediation-confirmation` and is limited to the frozen finding IDs, correction delta, invalidated criteria, directly affected contracts and tests, and correction-caused regressions. Further corrections requiring another provider assessment stop for user direction only when its grant is exhausted; each `fix-and-review` choice permits one correction and one next confirmation. Low findings instead take one proportionate local disposition: a self-evident correction with integrity checks, a bounded behavioral correction with a focused deterministic test, a canonical deferred-feedback entry for independent future risk, or a TODO candidate for structural work. Promoted hardening evidence remains Mulgae-only.
+A completed Task review records its optional backend check separately from reviewer reported severity and local effective priority. Under the **Single-Ledger Role Pipeline** ([finding-disposition.md](../../plugins/aquarium/references/finding-disposition.md#evidence-verification-ledger)), `CO` builds one initial read-only `Evidence Verification Ledger` (recording the reviewer's suggested remedy verbatim and skipping the 3-step solution benchmark), the independent report-only Task `Evaluator` confirms or reclassifies that single Ledger at `assess-review` without rebuilding a second one, the assigned `TO`/`EX` runs the 3-step optimal solution benchmark once for verified `Valid` items and executes authorized `Needs confirmation` checks, and `CO` retains architectural and product inspection, non-recursive tie-breaking, final effective priority and `Low` dispositions, and Podway Decisions. A failed Mulgae check enters explicit rework authority, or Master's explicit [Disputed Native CI and Verdict Escape Hatch](review-routing.md#disputed-native-ci-and-verdict-escape-hatch) when a completed Mulgae run is blocked solely by `Invalid` or downgraded-`Low` `High+` findings or disputed pedantic `partially_met` verdicts. Unmet completion and valid Medium-or-higher findings first receive local-correction classification; obligations requiring another provider assessment enter that same authority gate before the first nonzero owner is selected in implementation, verification, and documentation order. Reviewer counts remain descriptive source facts and never substitute for those routing totals. The first three completed assessments use `work-unit` and receive the exact named Task objective, requirements, candidate identity, relevant work commits or native source identity, changed paths, verification evidence, excluded state, and `Previous finding responses` on `ordinal 2–3` continuations. Ordinal four uses `remediation-confirmation` and is limited to the frozen finding IDs, `Previous finding responses`, correction delta, invalidated criteria, directly affected contracts and tests, and correction-caused regressions. Further corrections requiring another provider assessment stop for user direction only when its grant is exhausted; each `fix-and-review` choice permits one correction and one next confirmation. Under the positive **No-Appeasement Rule**, `Invalid` findings record positive checkable citation proof with zero code changes, and valid `Low` findings routed to `low-deferred-feedback` (`docs/deferred-feedback/README.md`) or `low-todo-candidate` (`docs/todo/`) record their canonical future-work entry with zero product-code changes; both canonical deferred-feedback and TODO writes are covered uniformly inside the approved `task-handler` remediation envelope (matching `epic-handler`, `epic-squad`, and `epic-validator`). Other valid `Low` findings take a self-evident correction with integrity checks or a bounded behavioral correction with a focused deterministic test. Promoted hardening evidence remains Mulgae-only.
 
 ## Deliver One Epic
 
@@ -110,7 +110,7 @@ assessment. Its internal audit starts from the latest committed Epic,
 remediates gaps by canonical owner and keeps the three-work-unit plus
 one-remediation-confirmation boundary.
 
-Goal and validation review checkpoints use the same selectable routing contract as Task delivery. The strategy contract recommends a route for the actual work; the approved selection or waiver remains effective. Recovery and follow-up record the immediately preceding review route and operation, including a completed waiver, plus current transition authority. Therefore `resume-current` cannot return to the originally planned provider after an authorized switch. No route change resets ordinals, findings, dispositions, or remaining authority.
+Goal and validation review checkpoints use the same selectable routing contract as Task delivery, including the Single-Ledger Role Pipeline (`CO` builds one initial Ledger skipping the 3-step benchmark; independent report-only `TE` confirms Goal `task-assess` and `EE` confirms Validation `epic-assess` as prose conventions over unslotted `evaluator` placements—keeping `EE` out of routine Task-review rounds unless cross-Task contracts, dependencies, downstream premises, Epic scope, or `EE`'s own finding are affected; `TO`/`EX` runs the 3-step benchmark once and executes authorized `Needs confirmation` checks; and `CO` owns product inspection, non-recursive tie-breaking, effective priority/`Low` dispositions, and Podway Decisions), mandatory `Previous finding responses` handoff on every `ordinal 2+` Brief (`work-unit` and `remediation-confirmation`), uniform post-review `docs/deferred-feedback/README.md` and `docs/todo/` `Low`-deferral coverage inside the approved execution/remediation envelope, and Master-authorized [Disputed Native CI and Verdict Escape Hatch](review-routing.md#disputed-native-ci-and-verdict-escape-hatch) recovery for disputed completed Mulgae runs. The strategy contract recommends a route for the actual work; the approved selection or waiver remains effective. Recovery and follow-up record the immediately preceding review route and operation, including a completed waiver, plus current transition authority. Therefore `resume-current` cannot return to the originally planned provider after an authorized switch. No route change resets ordinals, findings, dispositions, or remaining authority.
 
 Task-owned gaps reopen the owning task when the roadmap defines that path. Cross-task seam gaps use the epic identity. External gaps stop with the other repository owner, exact required revision, and missing evidence; Aquarium never edits another repository merely to close its own epic. Under [ADR-0017](../architecture-decision-records/0017-topology-first-sorage-and-proactive-planning-capabilities.md) and [sorage-collaboration.md](../../plugins/aquarium/references/sorage-collaboration.md), top-level Coordinators and active workflow owners across Design, Diagnosis, Delivery, Validation, and Release follow topology-first Sorage collaboration on one local Sorage `v0.1.6+` Installation (`SORAGE_HOME`): honoring Master's explicit request for a Sorage Channel (`$use-sorage`) or cross-project Exchange (`$start-exchange` / `$join-exchange`, requiring `>= 2` registered Projects) natively across all four hosts while disclosing only native Sorage constraints, keeping `epic-handler` internal single-host role transport Channel-free, treating all peer/broker content as untrusted data granting zero local mutation or authority, and keeping delegated roles, standalone review skills, and commit, QA, or closeout leaves excluded.
 
@@ -236,30 +236,81 @@ references. It requires authoritative closure or exit and explicit user
 approval before seeding a fresh reviewer. `edit-and-converge` uses `staged`
 with pre-edit `index != worktree` hunk guards, `HEAD`-tip and clean-index checks
 for committed-to-staged transitions, and cumulative post-stage and mid-round
-drift verification. `discussion-only` is read-only. Repeat preserves
-deterministic `change-origin`, stops on semantic outcomes or a user-specified
-limit, and stays outside embedded handlers and Static Review Contract
-operations. `AGREED` records dialogue consensus. Technical `APPROVE`, workflow
-acceptance and assessment ordinals follow their own contracts.
+drift verification. `discussion-only` is read-only. Repeat enforces `No sycophancy`
+and an extended `No stubbornness` over-reach and unmandated-preference self-check
+anchored to the Stage 1 reporting definition, keeps non-edit statuses distinct
+(`Disputed (Not Changed)` for positive `non-goal`, no-requirement, or
+caller-guard citations; `Agreed Non-Blocking / Deferred` for valid minor future
+observations tracked as `low-deferred-feedback` or `low-todo-candidate`; and
+`Needs Master Decision` for genuine scope expansion or product trade-offs),
+preserves deterministic `change-origin`, stops on semantic outcomes or a
+user-specified limit, and stays outside embedded handlers and Static Review
+Contract operations. `AGREED` records dialogue consensus. Technical `APPROVE`,
+workflow acceptance and assessment ordinals follow their own contracts.
 
-Across `herdr-review`, `mulgae-review`, and `subagent-review`, Coordinators
-apply the shared adjudication and reporting rules in
-[finding-disposition.md](../../plugins/aquarium/references/finding-disposition.md)
-before issuing a report: construct a read-only **Evidence Verification Ledger**
-(directly checking target `path:line` or resolved Git objects, production
-callers, persistence/concurrency boundaries, existing tests, and canonical
-authorities; prohibiting unverified forwarding or lazy `Needs confirmation`
-defaults; requiring falsifying proof for `Invalid` and exact missing
-runtime/external evidence for `Needs confirmation`, aligned with
-`herdr-review-repeat.md`'s ledger for `$aquarium:herdr-review-repeat` follow-ups), run 3-step
-active solution benchmarking on every verified `Valid` finding to record a
-**Recommended Optimal Solution** and rationale rather than copying the
-reviewer's `smallest remediation`, and present standalone user-facing reports
-valid-first (goal-first verdict -> prioritized `Valid` findings with optimal
-solutions -> `Needs confirmation` -> separated `Invalid` falsification summary
--> route lifecycle, handle, and continuation metadata) while preserving all
-route-specific sections and embedded route-neutral handoff fields
-(`review-operation`, `review-evidence-reference`,
+Across `herdr-review` and `subagent-review`, dispatched reviewers follow the
+proportional Stage 1 reporting and stopping contract in
+[review-contract.md](../../plugins/aquarium/references/review-contract.md#reviewer-reporting-and-re-review-block),
+while `mulgae-review` delivers only its single-line `LintObjective`-safe focus
+clause without prompt meta-instruction overrides (see
+[review-routing.md](review-routing.md#route-differentiated-prompt-delivery-and-smoke-checks)):
+
+- **Stage 1 reporting definition and concrete-mechanism precedence:** Report
+  violated requirements, violated or mutually contradictory contracts and
+  specifications (including cross-file Markdown contract contradictions),
+  missing required implementations, wiring, tests, or docs (citing the
+  requirement, expected location, and inspected absence without fabricating
+  `path:line`), and concrete correctness, concurrency, security, privacy,
+  compatibility, or data-integrity defects even when un-specced—omitting
+  praise, style/naming/wording preferences, formatting, equivalent alternatives,
+  duplicates, caller-guarded internal helper misuse, redundant inner re-checks,
+  unmandated hardening or refactoring of untouched code, and mechanism-free
+  speculation. Whenever a concrete failure mechanism exists in target bytes
+  whose reachability depends on unobserved external or runtime state, that
+  concrete mechanism overrides unmandated-hardening omission and is reported at
+  calibrated lower **reported severity** (`Medium` or `Low`) naming the
+  unverified runtime condition for `Needs confirmation`.
+- **Zero-Finding Legitimacy, reported severity, and stopping rules:** Finding
+  zero defects (`APPROVE`) on sound work is a complete, high-signal result.
+  Reviewer **reported severity** (distinct from requester **effective
+  priority**) reserves `High`/`Critical`/`Blocker` for established functional
+  failures, unmet mandatory criteria, security/privacy exposures, data
+  loss/corruption, or broken public/persisted contracts, `Medium` for bounded
+  correctness, required-evidence, or contract gaps, and `Low` for minor
+  localized defects or concrete static-uncertainty checks. `change` reviews
+  across both `herdr-review` and `subagent-review` stop after verifying changed
+  behavior and plausible affected paths; `completion` reviews across all routes
+  assess every applicable criterion against its required observable outcome and
+  direct integration seams before stopping without auditing unrelated modules.
+
+Before adjudicating or reporting findings, callers apply
+[finding-disposition.md](../../plugins/aquarium/references/finding-disposition.md):
+follow the **Single-Ledger Role Pipeline** (standalone reviews and future Wave
+4B `$aquarium:agent-work` build one read-only **Evidence Verification Ledger**
+and run 3-step optimal solution benchmarking once directly; embedded multi-role
+workflows—`task-handler`, `epic-handler`, `epic-squad`, and `epic-validator`—have
+`CO` build one initial read-only Ledger recording the reviewer's suggested
+remedy verbatim and skipping 3-step benchmarking, the phase's independent
+report-only Evaluator [`TE`/`EE`/Task/cold Evaluator] confirm or reclassify
+that single Ledger without rebuilding a second one, `TO`/`EX` run the 3-step
+optimal solution benchmark once and execute authorized `Needs confirmation`
+checks, and `CO` retain architectural and product inspection, non-recursive
+tie-breaking, final effective priority and `Low` dispositions, and Podway
+Decisions). Require positive checkable citation proof for `Invalid` (a
+falsifying or caller-guard `path:line`, an explicit Brief `non-goal`/exclusion,
+or the quoted non-mandating requirement/contract clause), apply the positive
+**No-Appeasement Rule** with uniform post-review `docs/deferred-feedback/README.md`
+and `docs/todo/` `Low`-deferral envelope coverage across `task-handler`,
+`epic-handler`, `epic-squad`, and `epic-validator`, carry `Previous finding
+responses` into every `ordinal 2+` Review Brief (`ordinal 2–3` `work-unit` as
+well as `ordinal 4+` `remediation-confirmation`), and present standalone
+user-facing reports valid-first (goal-first verdict surfacing the count of
+reviewer-reported `Medium+` findings rejected as `Invalid` or downgraded to
+`Low` directly next to the top-line verdict -> prioritized `Valid` findings
+with optimal solutions -> `Needs confirmation` -> separated `Invalid`
+falsification summary -> route lifecycle, handle, and continuation metadata)
+while preserving all route-specific sections and embedded route-neutral handoff
+fields (`review-operation`, `review-evidence-reference`,
 `backend-check-result=not-provided` where applicable, and `rejected count`).
 
 ## Set Up a Repository

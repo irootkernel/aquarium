@@ -65,6 +65,57 @@ The separate guest-side `make test-vm` entrypoint requires actual observations
 for the exact candidate; its availability and helper tests do not prove those
 outcomes.
 
+## Single-Ledger Role Pipeline
+
+To prevent duplicate Ledger construction and duplicate 3-step solution
+benchmarking across review consumers, Aquarium enforces one shared
+**Single-Ledger Role Pipeline** ([finding-disposition.md](../../plugins/aquarium/references/finding-disposition.md#evidence-verification-ledger)):
+
+- **Standalone reviews (`herdr-review`, `herdr-review-repeat`,
+  `subagent-review`, `mulgae-review`, direct `task-review`) and future Wave 4B
+  `$aquarium:agent-work`:** The invoking agent builds the single read-only
+  `Evidence Verification Ledger` and runs the 3-step optimal solution benchmark
+  once directly for every verified `Valid` finding (remaining report-only on
+  static standalone runs).
+- **Embedded multi-role workflows (`epic-handler`, `epic-squad`,
+  `epic-validator`, `task-handler`):**
+  1. **`CO` builds one initial Ledger (skipping the 3-step benchmark):** `CO`
+     (the accountable owner of `review`, `task-record`, `epic-record`, and
+     `final-review`) builds one initial read-only `Evidence Verification
+     Ledger`, recording the reviewer's suggested remedy verbatim and skipping
+     the 3-step benchmark during initial Ledger construction.
+  2. **Independent report-only Evaluator confirms or reclassifies without
+     rebuilding a second Ledger:** The phase Evaluator assesses the single
+     Ledger against due requirements (`aquarium.evaluator-assessment/v3`, zero
+     test or build execution). In `epic-handler` and `epic-squad`, as an
+     explicit prose convention over the unslotted `evaluator` placements, `TE`
+     (`Task Evaluator`) performs Goal `task-assess` (`EE` stays out of routine
+     Task-review rounds and re-engages on Task corrections only when cross-Task
+     contracts, dependencies, downstream premises, Epic scope, or `EE`'s own
+     finding are affected), while `EE` (`Epic Evaluator`) performs Validation
+     `epic-assess`; `epic-validator`'s cold `Evaluator` performs
+     `assess-final-review`, and `task-handler`'s Task `Evaluator` performs
+     `assess-review`.
+  3. **`TO`/`EX` runs the 3-step benchmark once and executes authorized `Needs
+     confirmation` checks:** Per
+     [workflow-roles.md](../../plugins/aquarium/references/workflow-roles.md#technical-support-and-failure-intake),
+     the assigned `TO` or `EX` runs the 3-step active alternative-solution
+     benchmark once for verified `Valid` items, executes authorized checks to
+     resolve `Needs confirmation` items (or factual `SO` / non-author `TO`/`EX`
+     support at evaluator-owned Actions), and implements bounded repairs. If
+     diagnosis uncovers new falsifying `path:line` or check facts, `TO`/`EX`
+     returns attributed facts to `CO` (and the phase Evaluator when independent
+     judgment is affected) rather than self-waiving.
+  4. **`CO` owns product inspection, non-recursive tie-breaking, final
+     priority/`Low` dispositions, and Decisions:** `CO` retains personal
+     inspection of architecture, correctness, maintainability, compatibility,
+     and affected user journeys (without redundantly re-reading unchanged
+     helper code), resolves disagreements between `TE`/`EE` and `TO`/reviewer
+     from attributed evidence without spawning a recursive tie-breaker
+     Evaluator, assigns final **effective priority**, `Low` dispositions
+     (`low-*`), and `Non-goals` cutoffs, records Podway Decisions, and approves
+     `Previous finding responses` for `ordinal 2+` Briefs.
+
 ## Native Epic Squad collaboration source
 
 The [epic-squad entrypoint](../../plugins/aquarium/skills/epic-squad/SKILL.md),

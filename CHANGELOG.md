@@ -24,6 +24,8 @@ This file records concise shipped outcomes and the planned next stable release.
 - Enforce parent-Epic `Planned -> In Progress` start reconciliation across Handler/Squad entrypoints with a pre-commit roadmap consistency guard in `task-commit`, closing `DF-005`.
 - Close open-ended `>=` SemVer upper bounds on `podway` (`0.2.x`, `>= 0.2.20`) and `mulgae` (`0.1.x`, `>= 0.1.28`, preserving `+build` metadata and avoiding integer-conversion overflows on huge patch numbers) across inspectors, runtime guards, and docs.
 - Compact `plugins/aquarium/references/ordinary-agent-orchestration.md` in place (preserving `#producer-and-consumer-alignment` and inline v2 retained-continuation semantics) and reconcile all 12 verified consumers with inline formal v1 acceptance/receipt obligations and an archive Git-tag code span.
+- Embed route-aware reviewer reporting, proportional stopping, and conditional re-review rules directly into dispatched Herdr and Subagent Review prompts alongside a single-ledger multi-role triage pipeline, positive Invalid citations, uniform Low-deferral envelopes, and verdict rejected/downgraded Medium+ counts.
+- Calibrate Mulgae Review briefs with single-line LintObjective-safe focus clauses, sanitized double-quoted previous-finding excerpts, and a resume-mismatch guard, while adding a Master-authorized disputed native CI and verdict escape hatch on shipped Podway v3 workflows and standalone advisory notes.
 
 ### Fixed
 

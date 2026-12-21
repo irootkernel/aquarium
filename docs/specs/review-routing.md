@@ -52,6 +52,50 @@ supported host harness (AGY `research` subagents, Claude `aquarium:subagent-revi
 Codex native subagents, or ZCode built-in `Agent`). A future Dolgorae review
 would have a separate route and admission contract.
 
+## Route-differentiated prompt delivery and smoke checks
+
+Proportional review guardrails preserve each route's distinct topology and
+strength instead of flattening all three routes into one template:
+
+- **`mulgae`:** Delivers one single-line (`\x00`/`\r`/`\n`-free) `<= 500`-byte
+  `LintObjective`-safe Brief focus clause (`change` `449` B or `completion`
+  `465` B) honoring `live-review/common.v1.txt` focus-only scope without prompt
+  meta-instruction overrides, and sanitizes `Previous finding responses`
+  excerpts in double quotes `"..."` (stripping or replacing internal `"` and
+  never starting an excerpt with `'`).
+- **`subagent-review`:** Uses an explicit include-in-every-prompt directive in
+  [`subagent-review/SKILL.md`](../../plugins/aquarium/skills/subagent-review/SKILL.md)
+  across AGY (`research`), Codex, and ZCode (`Agent`), paired with a single
+  static copy in Claude Code's
+  [`hosts/claude/agents/subagent-reviewer.md`](../../plugins/aquarium/hosts/claude/agents/subagent-reviewer.md)
+  without duplication, delivering the canonical Reviewer Reporting & Re-Review
+  Block, `change`/`completion` stopping rules, Zero-Finding Legitimacy, and
+  fresh-reviewer `Previous finding responses` evaluation.
+- **`herdr-review` and `herdr-review-repeat`:** Embeds the canonical reporting
+  and fresh conditional re-review rules directly in
+  [`herdr-review/SKILL.md`](../../plugins/aquarium/skills/herdr-review/SKILL.md#prompt-and-supervise)
+  (`## Prompt and supervise`), requires the main reviewer to forward those rule
+  bullets alongside the Brief to every native child subagent, carries `Previous
+  finding responses` on `ordinal 2+` continuations, and extends
+  [`herdr-review-repeat.md`](../../plugins/aquarium/references/herdr-review-repeat.md)
+  with a retained-reviewer `No stubbornness` over-reach and
+  unmandated-preference self-check plus clean non-edit status boundaries.
+
+During development, contract behavior is checked with bounded local `/tmp`
+2-fixture smoke checks across `subagent-review` and `herdr-review` (one recall
+fixture pairing an un-specced wrong-result bug with a cross-file Markdown
+contract contradiction/omission, and one noise-and-rebuttal fixture pairing
+caller-guarded internal helpers with `Previous finding responses` containing
+one valid `non-goal`/caller-guard rebuttal and one wrong rebuttal on a real
+bug; see [qualifying-herdr-review.md](../implementation-tips/qualifying-herdr-review.md#developer-time-local-smoke-checks-non-release))
+plus cross-project [`INIT-002`](../initiatives/INIT-002-review-proportionality-and-triage.md)
+Tier-2 `/tmp` `mulgae` dev-binary E2E (`S1` execution-free `--preflight`
+admission and quote sanitization; `S2` session-scoped CLI `PATH` 2-fixture
+recall/noise/rebuttal verification against an isolated `HAEPARI_HOME`). These
+developer-time `/tmp` smoke checks do not replace UTM macOS VM release
+qualification at host baseline and leave host `~/.local/bin/mulgae`,
+`$use-mulgae`, MCP configs, and Aquarium's `mulgae >= v0.1.28` floor untouched.
+
 ## Selection and authorization
 
 Aquarium v0.1.20 replaces `independent-review` with `subagent-review` without an
@@ -174,13 +218,15 @@ The initial workflow envelope permits at most three `work-unit` assessments and
 one `remediation-confirmation`, but a clean or locally settled result ends the
 sequence early. Each work-unit brief identifies the named Task, Epic, or explicit
 objective, its requirements and authorities, the exact candidate, relevant work
-or correction commits, changed paths and artifacts, verification evidence, and
-excluded state. This package is the review boundary; Aquarium does not leave the
-target implicit or invite a repository-wide audit.
+or correction commits, changed paths and artifacts, verification evidence,
+excluded state, and `Previous finding responses` on `ordinal 2–3` continuations.
+This package is the review boundary; Aquarium does not leave the target implicit
+or invite a repository-wide audit.
 
 Ordinal four and any later checkpoint inspect only the frozen prior finding
-IDs, correction commits or exact source delta, invalidated criteria, directly
-affected callers, contracts and tests, and regressions caused by the correction.
+IDs, `Previous finding responses`, correction commits or exact source delta,
+invalidated criteria, directly affected callers, contracts and tests, and
+regressions caused by the correction.
 If work requiring another provider assessment remains after ordinal
 four, the workflow stops for user direction. Each explicit `fix-and-review`
 choice authorizes one correction and one next-ordinal remediation confirmation.
@@ -309,6 +355,93 @@ semantics recorded by their own version. Aquarium does not rewrite either kind
 of evidence, reinterpret a Mulgae run field as another backend, or migrate an
 active session in place. A workflow that needs a newer contract uses the
 supported terminal and successor-session path.
+
+## Disputed Native CI and Verdict Escape Hatch
+
+This escape hatch applies only when a **completed** Mulgae run
+(`coverage_status=complete`, `publication_status=committed`, complete findings
+and requirements reads) has zero unresolved `Valid` `Medium+` findings and zero
+open `Needs confirmation` items, yet blocks progression solely because
+`ci_decision=fail` (`backend-check-result=fail`) was triggered by `High+`
+findings adjudicated in the verified `Evidence Verification Ledger` as `Invalid`
+or `Effective priority: Low`, and/or a completion criterion was marked native
+`partially_met` (mapped to Aquarium `unmet`) over unmandated stylistic or
+future-hardening preferences while readable target `path:line` and check
+evidence satisfy the required outcome.
+
+Never rewrite `backend-check-result=fail` to `pass`, never let `CO` silently
+override a native `partially_met` verdict, and never initiate a unilateral
+`CO`-driven clean-report rerun: `waive` performs zero rerun, and `switch-route`
+is a Master-directed next-ordinal checkpoint used strictly when a native Mulgae
+CI or verdict block cannot be settled locally.
+
+### Escalation brief and assurance trade-offs
+
+Present a concise **Disputed Native CI / Verdict Escalation Brief** to Master
+containing:
+
+1. the Mulgae `review-run-id`;
+2. the single verified `Evidence Verification Ledger` (confirmed by the
+   independent report-only Evaluator in Podway runs);
+3. any disputed `partially_met` criterion row alongside target `path:line` and
+   check evidence satisfying its required outcome; and
+4. exact assurance trade-offs:
+   - **`ordinals 1–3` (`work-unit`) `switch-route`** (`herdr` or
+     `subagent-review`): preserves full work-unit independent delegated review
+     assurance at the next ordinal;
+   - **`ordinal 4+` (`remediation-confirmation`) `switch-route`**: inspects
+     only the frozen prior findings, correction delta, and direct regression
+     surface, providing independent delegated confirmation of the disputed set
+     rather than a full work-unit re-review;
+   - **`waive`** (`source == "user"` explicit override): removes independent
+     delegated review assurance for that checkpoint (`review-waived`).
+
+For standalone `$aquarium:mulgae-review` and direct `$aquarium:task-review`,
+keep `backend-check-result=fail` and native criterion rows verbatim and present
+the separated `Invalid` / downgraded-`Low` proof (plus any disputed
+`partially_met` row with target `path:line` and check evidence) alongside an
+**Advisory Disputed-CI Note** naming the exact handler continuation options
+without mutating files or self-waiving.
+
+### Podway v3 qualification matrix and fail-closed boundary
+
+Record the completed Mulgae run honestly at the review Action with
+`review-direction=direction-required` (consuming its ordinal), complete
+independent Evaluator assessment, and advance through `await-direction` (Anchor
+`consumed-review-ordinals <= 3`) or `budget-exhausted` (Anchor
+`consumed-review-ordinals >= 4`) to Master's `fix-and-review` Decision
+(`source == "user"`, supplying the exact next `review_ordinal` when
+`consumed >= 4`) to rework inside the same Group with **zero intermediate
+source diff**. Podway `v0.2.20` runtime qualification (with zero shipped `v3`
+YAML edits) establishes these exact qualified and unavailable branches:
+
+- **Packaged `epic-handler` (`epic-handler-goal-v3`,
+  `epic-handler-validation-v3`) and `epic-squad` (`epic-squad-goal-v3`,
+  `epic-squad-validation-v3`):** Qualified for in-Group `fix-and-review`
+  zero-diff next-ordinal `switch-route` (`herdr`, `subagent-review`) and
+  `waived` across both `ordinal 4 -> ordinal 5` (`await-direction`, Anchor
+  `consumed-review-ordinals <= 3`) and `ordinal 5 -> ordinal 6`
+  (`budget-exhausted`, Anchor `consumed-review-ordinals == 4`). Packaged Base
+  procedures have no replan after `stop`, so in-Group `fix-and-review` is their
+  sole Podway `v3` escape path.
+- **Managed `task-handler` (`aquarium-task-v3`):** Qualified for in-Group
+  `fix-and-review` (`herdr`, `waived` [`source == "user"`], including
+  `ordinal 4 -> ordinal 5` via `await-direction` with explicit
+  `review_ordinal=5`) and for the `ordinals 1–3` `stop -> approve-closeout
+  (replan-requested)` Base replan fallback to Anchor `record-plan`
+  (`subagent-review`).
+- **Managed `epic-validator` (`aquarium-validation-v3`):** Qualified for
+  in-Group `fix-and-review` (`subagent-review`, `ordinals 1–3`) and for the
+  `ordinals 1–3` `stop -> approve-closeout (replan-requested)` Base replan
+  fallback to Anchor `capture-baseline` (`waived`, `source == "user"`).
+- **Five unexercised / fail-closed unavailable branches:** Shipped Podway `v3`
+  YAMLs stay untouched; the five branches not exercised in the current Podway
+  `v0.2.20` runtime qualification matrix remain unavailable without separate
+  explicit qualification or Master re-scoping: (1) managed `epic-validator`
+  in-Group `waive`, (2) `epic-validator` in-Group `herdr`, (3) `epic-validator`
+  `ordinal 4 -> ordinal 5`, (4) managed `task-handler` in-Group
+  `subagent-review`, and (5) the reusable `task-goal-control-v3.yaml`
+  `task-plan` Base replan anchor.
 
 ## Non-goals
 

@@ -30,7 +30,7 @@ bounded eligible artifacts under the evidence-residency contract.
 | Targets and purposes | On both adapters, retain the Codex and Claude reviewer requirements for `staged`, `head`, `commit` and `range`, change findings and criterion-level completion. Review index or resolved Git objects and exclude unrelated worktree bytes. Unsupported, conflicted and empty staged targets stop before dispatch. |
 | Selection, readiness and startup | Verify TUI caller identity and the default TUI selection, external default Core with no TUI claim, and explicit Core from a verified TUI caller. Refuse unverified `HERDR_ENV=1`, a TUI identity claim without `HERDR_ENV=1`, and explicit TUI outside verified TUI, including the required refusal when stale claims accompany explicit Core. Exercise missing CLI, missing upstream `$herdr` skill for TUI, native incompatibility, unavailable reviewer and missing or ambiguous Core endpoint as selected-adapter gaps. Native-reported incompatibility preserves the host. Startup approval or question UI waits for the user's decision. |
 | Completion and output | Correlate the actual reviewer with submission and activity. Read the complete purpose-specific result and expected child reports and synthesis. Exercise expanded native reads and the same-live-reviewer Markdown fallback when needed. For Core, observe non-starting daemon and receipt-bound occupant checks before recovery reads and before admission, including admission of a complete report from an exact original `finished` terminal. |
-| Verification ledger, benchmarking, and reporting | Observe the pre-report read-only Evidence Verification Ledger checking target `path:line`/Git objects, callers, boundaries, tests, and authorities (no lazy `Needs confirmation` defaults; exact falsifying proof for `Invalid`; unified fields matching `herdr-review-repeat.md`). Observe 3-step active solution benchmarking producing a Recommended Optimal Solution and rationale on every `Valid` finding rather than copying reviewer `smallest remediation`. Confirm standalone user reports follow valid-first order (goal verdict -> prioritized `Valid` + optimal solutions -> `Needs confirmation` -> separated `Invalid` summary -> Herdr handle and Repeat continuation metadata) while preserving embedded route-neutral fields (`review-operation`, `review-evidence-reference`, `backend-check-result=not-provided`, `rejected count`). |
+| Verification ledger, benchmarking, and reporting | Observe the Single-Ledger Role Pipeline: standalone runs construct one read-only Evidence Verification Ledger checking target `path:line`/Git objects, callers, boundaries, tests, and authorities and run 3-step active solution benchmarking once directly; embedded multi-role runs have `CO` construct one initial read-only Ledger (recording reviewer's suggested remedy verbatim and skipping 3-step benchmarking for `TO`/`EX`), independent report-only `TE`/`EE` (or Task/cold Evaluator) confirm or reclassify that single Ledger without rebuilding a second one, and `TO`/`EX` run the 3-step benchmark once for verified `Valid` findings. Verify positive checkable citation proof for `Invalid`, the No-Appeasement Rule, and standalone valid-first report order surfacing the count of reviewer-reported `Medium+` findings rejected (`Invalid`) or downgraded to `Low` directly next to the top-line verdict (-> prioritized `Valid` + optimal solutions -> `Needs confirmation` -> separated `Invalid` summary -> Herdr handle and Repeat continuation metadata) while preserving embedded route-neutral fields (`review-operation`, `review-evidence-reference`, `backend-check-result=not-provided`, `rejected count`). |
 | Failure and recovery | On both adapters, observer timeout, stalled or uncertain submission, blocked UI, identity drift, missing output and lost observation preserve the original operation and available evidence. Resume observation on that operation where native state permits. Verify no duplicate prompt or false completion. Confirm a Core daemon replacement or occupant mismatch holds recovery and admission, with no forced input on `blocked`. Failed or incomplete operations consume no assessment ordinal. |
 | Embedded workflows | Task, Epic and validation preserve exact staged or committed targets, the chosen route and adapter-bound evidence, assessment kind and ordinal, finding lineage, correction authority, closeout acceptance and commit handoff. Verify an unsupported binding or preflight mismatch holds dispatch before launch or Brief transmission. Verify a linked Squad Channel checkpoint admits a verified Core binding and preserves the original body and sequence through child-evidence recovery, as on TUI. Verify the owned pane or terminal closes immediately after complete admission and evidence recording. An unrecoverable required child leaves the ordinal open. |
 | Legacy migration | Prior canonical and custom sources, completed Orca evidence, incomplete checkpoints, active or unknown executors and old snapshots follow the documented preservation or refusal path. Verify terminal settlement before another review and eligible archival before a successor. |
@@ -53,6 +53,38 @@ only the recording and graph behavior they execute. Static contract review
 cannot substitute for a live reviewer, and the implementer's report cannot
 substitute for Master's required manual outcomes. Leave missing, conflicting or
 unreadable evidence unverified.
+
+## Developer-time local smoke checks (non-release)
+
+During development—strictly distinct from the UTM macOS VM release
+qualification above—run a bounded local `/tmp` 2-fixture smoke check across
+`subagent-review` and `herdr-review` (plus cross-project
+[`INIT-002`](../initiatives/INIT-002-review-proportionality-and-triage.md)
+Tier-2 `/tmp` `mulgae` dev-binary E2E `S1`/`S2` when qualifying paired Mulgae
+prompt changes):
+
+1. **Recall fixture:** Seed an un-specced wrong-result bug alongside a
+   cross-file Markdown contract contradiction or omission, confirming Stage 1
+   reporting recall stays intact without false omission.
+2. **Noise-and-rebuttal fixture:** Seed caller-guarded internal helpers plus
+   `Previous finding responses` containing one valid `non-goal` or caller-guard
+   rebuttal (confirming it stays omitted or withdrawn without appeasement) and
+   one wrong rebuttal on a real bug (confirming the reviewer rejects the
+   rebuttal and reopens or continues reporting the defect).
+3. **Rule-forwarding and continuation checks:** Verify that `herdr-review`
+   forwards its
+   [`## Prompt and supervise`](../../plugins/aquarium/skills/herdr-review/SKILL.md#prompt-and-supervise)
+   reporting and stopping rules alongside the Brief to every native child
+   subagent, that `Previous finding responses` reaches
+   `ordinal 2+` continuations (`ordinal 2–3` `work-unit` as well as
+   `ordinal 4+` `remediation-confirmation`), and that `herdr-review-repeat`
+   enforces its `No stubbornness` over-reach self-check and distinct status
+   boundaries (`Disputed (Not Changed)` vs. `Agreed Non-Blocking / Deferred`
+   vs. `Needs Master Decision`).
+
+These local `/tmp` smoke checks (and Tier-2 `/tmp` dev-binary E2E) are
+developer-time contract checks only and do **not** replace UTM macOS VM release
+qualification at host baseline.
 
 ## Checks and handoff
 
