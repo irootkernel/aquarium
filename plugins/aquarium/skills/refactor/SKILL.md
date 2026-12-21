@@ -10,7 +10,7 @@ Read [commit-attribution.md](../../references/commit-attribution.md) for message
 
 Create or revise exactly one refactor epic in the canonical roadmap. Do not implement or publish. Staging and committing approved documents require the separate delivery-input boundary in the shared integration contract.
 
-Always read [evidence-residency.md](../../references/evidence-residency.md), then read [ouroboros-integration.md](../../references/ouroboros-integration.md), [documentation-governance.md](../../references/documentation-governance.md), and [epic-execution-sot.md](../../references/epic-execution-sot.md), and follow [adaptive Design execution](../../references/adaptive-execution.md#design-entrypoints).
+Always read [evidence-residency.md](../../references/evidence-residency.md) and [artifact-cleanup.md](../../references/artifact-cleanup.md), then read [ouroboros-integration.md](../../references/ouroboros-integration.md), [documentation-governance.md](../../references/documentation-governance.md), and [epic-execution-sot.md](../../references/epic-execution-sot.md), and follow [adaptive Design execution](../../references/adaptive-execution.md#design-entrypoints). Include creation and cleanup of invocation-owned disposable drafts (`$seed`, `$qa`), Sorage local staging, and Haeryong/`$stack-diagram` `/tmp` staging in the approved scope, removing them after application/commit or on pre-write abort/decline.
 
 Resolve the target roadmap's recorded identity contract before allocating an epic or task ID. Trace current contracts, consumers, data and runtime seams, compatibility guarantees, migration ordering, rollback, observability, failure containment, and proof of behavior preservation or intentional change.
 

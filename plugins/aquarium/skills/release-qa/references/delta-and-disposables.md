@@ -51,7 +51,20 @@ Do not run existing automated tests, `make test`, test runners, test scripts, li
 5. Keep scenarios offline and local by default. Do not contact live services, authenticate, start a persistent daemon, or send repository content externally. Record the blocked scenario as an evidence gap unless the user separately authorizes the exact external action.
 6. Capture the command, working directory, controlled environment, exit status, output, and material resulting files. Stop local background processes before completing the scenario.
 
-Read [artifact cleanup](../../../references/artifact-cleanup.md) and distinguish disposable fixture/build paths from retained evidence. Executors clean only their owned outputs after the last consumer and return cleanup or retained-output handoffs through the existing report. The Coordinator verifies those results before completion. Preserve frozen records, claims, admissions, cluster results and every referenced evidence file through confirmation and recovery; do not delete a referenced fixture as disposable or add fields to closed helper schemas.
+Read [artifact cleanup](../../../references/artifact-cleanup.md) and distinguish
+disposable fixture/build paths from retained evidence. Executors clean owned
+non-referenced build/fixture leftovers immediately after each scenario finishes
+(and CO removes collected AGY `swarm` auxiliary `/tmp` files once recorded) and
+return cleanup or retained-output handoffs through the existing report. The
+Coordinator verifies those results before completion. Preserve frozen records,
+claims, admissions, cluster results and every referenced evidence file through
+confirmation and recovery; do not delete a referenced fixture as disposable or
+add fields to closed helper schemas. State the explicit retention end condition
+for the retained `/tmp/release-qa.*` evidence root: under `release-handler`, the
+enclosing Coordinator removes it after verified publication completion or
+explicit release cancellation ([publication-recovery.md](../../release-handler/references/publication-recovery.md#independent-completion-and-bounded-continuation));
+on standalone `release-qa`, remove it once the user finishes inspecting findings
+or remediation and confirms no confirmation pass remains.
 
 ## Dispatch Fresh Scenario Agents
 

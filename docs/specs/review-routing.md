@@ -88,13 +88,19 @@ contract contradiction/omission, and one noise-and-rebuttal fixture pairing
 caller-guarded internal helpers with `Previous finding responses` containing
 one valid `non-goal`/caller-guard rebuttal and one wrong rebuttal on a real
 bug; see [qualifying-herdr-review.md](../implementation-tips/qualifying-herdr-review.md#developer-time-local-smoke-checks-non-release))
-plus cross-project [`INIT-002`](../initiatives/INIT-002-review-proportionality-and-triage.md)
-Tier-2 `/tmp` `mulgae` dev-binary E2E (`S1` execution-free `--preflight`
-admission and quote sanitization; `S2` session-scoped CLI `PATH` 2-fixture
-recall/noise/rebuttal verification against an isolated `HAEPARI_HOME`). These
-developer-time `/tmp` smoke checks do not replace UTM macOS VM release
-qualification at host baseline and leave host `~/.local/bin/mulgae`,
-`$use-mulgae`, MCP configs, and Aquarium's `mulgae >= v0.1.28` floor untouched.
+plus the paired Tier-2 `/tmp` `mulgae` dev-binary E2E check
+([qualifying-herdr-review.md](../implementation-tips/qualifying-herdr-review.md#paired-mulgae-dev-binary-e2e-s1-and-s2),
+originally qualified in [`INIT-002`](../initiatives/README.md#registry): `S1`
+execution-free `--preflight` admission and quote sanitization; `S2`
+session-scoped CLI `PATH` 2-fixture recall/noise/rebuttal verification against
+an isolated `HAEPARI_HOME` with the declared live-provider operator-home
+exception — running live `S2` under real `~/.mulgae/home` and host provider
+credentials strictly under Master's explicit execution-time live-provider
+authorization — plus negative, absence, busy, incompatibility, and teardown
+checks). These developer-time `/tmp` smoke checks do not replace UTM macOS VM
+release qualification at host baseline and leave host `~/.local/bin/mulgae`,
+`$use-mulgae`, MCP configs, `~/.haepari*`, `~/.aquarium/status.yaml`, tracked
+`.mulgae/config.yaml`, and Aquarium's `mulgae >= v0.1.28` floor untouched.
 
 ## Selection and authorization
 

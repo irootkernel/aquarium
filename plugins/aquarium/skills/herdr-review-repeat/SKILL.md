@@ -125,9 +125,13 @@ protocol in [herdr-review-repeat.md](../../references/herdr-review-repeat.md):
    `Partially Accepted (Goal-Preserving Alternative)`, `Disputed (Not Changed)`,
    or `Needs Master Decision`, with concrete evidence and check outcomes. Stop
    immediately to ask the user if any blocking item is `Needs Master Decision`.
-2. In `edit-and-converge`, apply in-scope edits, run focused checks, restage
-   only the verified modified paths, and confirm `git diff --cached` and
-   `git status --short` against the expected cumulative candidate.
+2. In `edit-and-converge`, apply in-scope edits, run focused checks, clean up
+   disposable build or check outputs no longer needed by the next round under
+   [artifact cleanup](../../references/artifact-cleanup.md) (reporting any
+   unresolved cleanup separately from check verdicts at round boundaries and
+   final exit), restage only the verified modified paths, and confirm
+   `git diff --cached` and `git status --short` against the expected cumulative
+   candidate.
 3. Capture the pre-prompt `git diff --cached` state in memory. Recheck live
    continuity and readiness, then use `herdr agent prompt --wait` on TUI or
    `hc send --wait` on Core under the binding contract. Include the round number,

@@ -53,13 +53,26 @@ Pre-start Podway opt-out keeps the ordinary Squad contract.
 
 The execution approval identifies the exact requirements and member order,
 mode, roles, source and review policy. Disclose bounded implementation,
-checks, technical review and source transmission, separate Podway and Channel
-effects, delegated member and correction acceptance, scoped record/staging
-effects and each distinct commit grant. A final closeout grant is conditional
-on actual Master acceptance. Keep Design delivery and its commit separately
-authorized. Material changes return to the affected approval boundary.
+checks, disposable build/test/staging output creation and removal with cleanup
+owners ([artifact-cleanup.md](../../references/artifact-cleanup.md)), technical
+review and source transmission, separate Podway and Channel effects, delegated
+member and correction acceptance, scoped record/staging effects, any required
+last-consumer dossier deletion ([epic-execution-sot.md](../../references/epic-execution-sot.md#close-out-without-manufacturing-documentation)),
+and each distinct commit grant. A final closeout grant is conditional on actual
+Master acceptance. Keep Design delivery and its commit separately authorized.
+Material changes return to the affected approval boundary.
 
 ## Run the current Action
+
+Apply [artifact-cleanup.md](../../references/artifact-cleanup.md) continuously
+across member Tasks, corrections, role retirements, and closeout: creators own
+disposable build/test outputs, and the Coordinator verifies removal (or
+justified retained-output handoffs) of owned build/test outputs, Level-2
+Channel `bodyFile` and Exchange/Handoff local staging, Haeryong/`$stack-diagram`
+`/tmp` staging, AGY `swarm` `/tmp` assessment files after collection, and
+untracked `$humanize-korean` `_workspace/` scratch before retiring helpers,
+starting the next Task, or completing Epic closeout. Keep cleanup gaps
+separate from test/assessment verdicts.
 
 Route profile-omitted native roles across `agy`, `claude`, `codex`, and `zcode` through [host-runtime-adapter.md](../../references/host-runtime-adapter.md) (AGY Invoke-First default; never ship `plugins/aquarium/agents/`, invoke `/teamwork`, or hardcode transient model IDs). Any explicit `CLI + model` role profile—including same-CLI matching CO—always routes fail-closed through Herdr + Sorage Channel. Master-gated AGY `swarm` in `$aquarium:epic-squad` stays strictly scoped to profile-omitted same-model board coordination (`configuration: "current-coordinator"` locked; **per-role pinning and cross-model switching forbidden**; max 1 active `share` Writer settled before harvest/`kill`). Enforce role separation (`CO` decisions/commits, `TO` diagnosis/repair, optional `SO` factual collection, report-only `TE`/`EE`), whole-candidate vs. slice reuse, optional non-authoritative `supervision_hints`, and `ADR-0016` Initiative Commander invocation context under [epic-squad-collaboration.md](../../references/epic-squad-collaboration.md), [epic-squad-execution.md](../../references/epic-squad-execution.md#initiative-commander-invocation-context), and [hosts/agy.md](../../references/hosts/agy.md).
 

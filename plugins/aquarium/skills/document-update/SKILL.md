@@ -43,7 +43,11 @@ wording or edit is still pending approval, return the exact proposal.
 
 Complete the required language-appropriate final prose pass and applicable
 documentation checks for the delivered scope. Preserve source meaning,
-identifiers, commands and approved text. Report any pass or check still due.
+identifiers, commands and approved text. Apply
+[artifact cleanup](../../references/artifact-cleanup.md) to remove disposable
+prose-pass and documentation-check scratch artifacts (including untracked
+`$humanize-korean` `_workspace/` directories) before returning. Report any pass,
+check, or unresolved cleanup still due.
 
 Return the original sources and canonical owners, changed paths and effects or
 the exact proposed edits, affected guide maintenance, the release-note decision

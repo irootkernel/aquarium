@@ -15,10 +15,12 @@ Close only the reviewed task established by `$aquarium:task-handler`. When invok
 ## Assemble Existing Evidence
 
 Apply [artifact cleanup](../../references/artifact-cleanup.md) before successful
-closeout. Require verified removal of disposable outputs or a justified retained
-path, receiving owner and retention end condition. Return unresolved cleanup to
-its owner and keep closeout pending; a clean Git status or passing tests do not
-resolve it. Do not rerun tests solely to confirm cleanup.
+closeout. Require verified removal of disposable build/test outputs, local
+Sorage Channel/Exchange/Handoff staging, Haeryong/`$stack-diagram` `/tmp`
+staging, and untracked `$humanize-korean` `_workspace/` scratch—or a justified
+retained path, receiving owner and retention end condition. Return unresolved
+cleanup to its owner and keep closeout pending; a clean Git status or passing
+tests do not resolve it. Do not rerun tests solely to confirm cleanup.
 
 Determine whether repository authority makes an authorized commit, publication, merge, or other lifecycle evidence part of completion. Keep the task in review when required evidence is missing or its action is unauthorized.
 

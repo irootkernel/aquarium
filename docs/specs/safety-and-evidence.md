@@ -31,16 +31,22 @@ Track 1 read-only proactive planning enrichment ([planning-capabilities.md](../.
 
 Haeryong authoring operations require explicit user authorization and are restricted to the closed 8-skill workflow-owner allowlist (`new-project`, `new-feature`, `refactor`, `war-room`, `task-handler`, `epic-handler`, `epic-squad` **Coordinator-only**, `epic-validator`) under [haeryong-integration.md](../../plugins/aquarium/references/haeryong-integration.md); all delegated roles and all other Aquarium skills are excluded from Haeryong writes. Plan Mode enforces strict zero-write boundaries (permitting only zero-write probes while deferring authoring, `init`, service control, pairing, registration, publication, and AI changes, and never reading Haeryong credentials, tokens, or SQLite files directly). In `war-room`, Haeryong `investigation` authoring is permitted only after the read-only Group completes and diagnosis is approved or separately requested. Authoring defaults to local non-AI unpublished drafts (`features.drafts`, `authoring open/submit/release`) under `ai.enabled: false`; Aquarium never enables Haeryong internal AI (`ai.enabled: true`) or `authoring generate`, and direct publication (`haeryong import` or draft Publish) requires separate explicit approval. `$stack-diagram` degrades non-blockingly to self-contained inline SVG or local static assets without sending private diagrams to external servers, and `haeryong context refs --json` pass-through activates only when `features.context_refs == true` (`v0.1.1+` remains `unverified` until released; Aquarium never sets `AQUARIUM_CONTEXT` for Haeryong — Podway `v0.2.20` `XREFS` `--context-ref` and bounded ambient `AQUARIUM_CONTEXT` belong strictly to Podway/Commander workflows — and never integrates Gul cockpit).
 
-Plans may include creation and removal of work-owned disposable build and test
-outputs under the [artifact cleanup contract](../../plugins/aquarium/references/artifact-cleanup.md).
-That bounded cleanup does not authorize deletion of pre-existing files, shared
-caches or producer-owned runtime evidence. Report-only roles retain their
+Plans may include creation and removal of work-owned disposable build, test,
+draft, and staging outputs under the
+[artifact cleanup contract](../../plugins/aquarium/references/artifact-cleanup.md)
+(covering temporary build/compat/probe dirs, isolated reproducers, collected
+AGY `swarm` `/tmp` assessment files, Ouroboros/`DOSSIER_PREP` drafts, local
+Sorage Channel `bodyFile`/Exchange/Handoff staging, Haeryong/`$stack-diagram`
+`/tmp` staging, untracked `$humanize-korean` `_workspace/` scratch, and
+`/tmp/release-qa.*` roots once verified publication or standalone inspection
+ends). That bounded cleanup does not authorize deletion of pre-existing files,
+shared caches or producer-owned runtime evidence. Report-only roles retain their
 existing limits, and an emergency stop also stops cleanup.
 
 ## Evidence Classes
 
 - **Canonical evidence** is current code, tests, specifications, roadmap state, Git history, release metadata, and other repository-owned durable authority.
-- **Runtime evidence** is native Mulgae, Gaori, Sorage (including Installation-directory Exchange working bodies and registered workspace-confined material copies outside the Vault Git worktree, Exchange IDs, operation IDs, request and report versions, and completion summaries), Podway, Herdr, provider, or disposable-fixture output used during an active workflow. Detailed Exchange working bodies and material copies are excluded from Sorage `format 5` backups (`gitBackup.snapshot.redactWorkspacePaths` applies to local references); restored Installations clear bindings and Exchange claims and require `sorage project bind` plus `sorage exchange material-revalidate`. Clean up disposable local Exchange staging files before closeout without deleting Sorage's Installation state.
+- **Runtime evidence** is native Mulgae, Gaori, Sorage (including Installation-directory Exchange working bodies and registered workspace-confined material copies outside the Vault Git worktree, Exchange IDs, operation IDs, request and report versions, and completion summaries), Podway, Herdr, provider, or disposable-fixture output used during an active workflow. Detailed Exchange working bodies and material copies are excluded from Sorage `format 5` backups (`gitBackup.snapshot.redactWorkspacePaths` applies to local references); restored Installations clear bindings and Exchange claims and require `sorage project bind` plus `sorage exchange material-revalidate`. Clean up disposable local Channel `bodyFile`, Exchange, and Handoff staging files after consumption and before phase/stage handoff or closeout without deleting Sorage's Installation state.
 - **Owner library artifacts (Haeryong)** are Haeryong unpublished drafts, published library versions, reader reviews, notes, authoring session IDs, and local SQLite state external to the repository — never tracked canonical documents and never promotion sources for `evidence/aquarium/`; clean up disposable local authoring or `$stack-diagram` staging outputs under [artifact-cleanup.md](../../plugins/aquarium/references/artifact-cleanup.md) without touching Haeryong's library state.
 - **Promoted evidence** is an exceptional reviewed, bounded, non-sensitive structured projection created only for a named downstream consumer when canonical evidence cannot express the required fact clearly enough.
 

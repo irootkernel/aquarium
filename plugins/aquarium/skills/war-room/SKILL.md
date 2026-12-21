@@ -35,11 +35,15 @@ End with the classification, local evidence references, applied documents, unres
 
 ## Own Diagnostic Records and No-work Outcomes
 
-Use [artifact cleanup](../../references/artifact-cleanup.md) for authorized
-reproduction builds and fixtures. Preserve only the named diagnostic or recovery
-inputs still needed, with their next owner and retention end condition. Verify
-cleanup or that handoff before completion, including a no-work outcome. This
-does not authorize a source fix or deletion outside the reproduction scope.
+Use [artifact cleanup](../../references/artifact-cleanup.md) continuously for
+authorized reproduction builds, fixtures, disposable drafts, and post-Group
+Sorage/Haeryong/`$stack-diagram` local staging. Remove reproduction builds and
+fixtures for disproved hypotheses mid-diagnosis as soon as they are no longer
+needed instead of waiting for closeout, and preserve only the minimal named
+reproducer or diagnostic/recovery inputs still needed by a downstream consumer,
+with their exact `path`, `reason`, `next owner`, and `retention end condition`.
+Verify cleanup or that handoff before completion, including a no-work outcome.
+This does not authorize a source fix or deletion outside the reproduction scope.
 
 Before drafting, choose an existing canonical owner from the repository role map:
 specifications for durable requirements, ADRs for decisions, and operations

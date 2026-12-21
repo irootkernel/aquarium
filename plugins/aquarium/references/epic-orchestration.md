@@ -75,11 +75,17 @@ across members and actual Master acceptance. Review approval does not
 substitute for that decision.
 
 The packaged Validation Base owns `epic-master-acceptance` and
-`epic-master-decision`. Apply the approved closeout records and the exact
-conditional closeout grant within this Validation session. Verify any
-existing commit by receipt and report the approved no-new-commit case
-when applicable. Never route final Epic acceptance into a separate final
-closeout Goal. Preserve scope, old proof and every consumed grant.
+`epic-master-decision`. Apply the approved closeout records (including
+last-consumer dossier promotion, backlink inventory, `Canonical Outcomes`
+replacement, and approved deletion under
+[epic-execution-sot.md](epic-execution-sot.md#close-out-without-manufacturing-documentation))
+and the exact conditional closeout grant within this Validation session, and
+verify final cleanup of disposable build/test outputs, collected AGY `swarm`
+`/tmp` reports, Sorage/Haeryong local staging, and untracked `$humanize-korean`
+`_workspace/` scratch under [artifact-cleanup.md](artifact-cleanup.md). Verify
+any existing commit by receipt and report the approved no-new-commit case when
+applicable. Never route final Epic acceptance into a separate final closeout
+Goal. Preserve scope, old proof and every consumed grant.
 
 ## Cross-project Sorage Collaboration (Level-1 Channel, Exchange, and Master Override)
 
@@ -114,8 +120,10 @@ authority. Route mid-Epic cross-repo scope or contract changes through
 [Design Regression](adaptive-execution.md#design-regression) (`group replan`,
 Base `execution_group.replan_decisions`, or separately approved `goal revise` to
 the Base Anchor after Writer/descendant settlement) without modifying shipped
-Podway v3 assets, preserving shipped v3 Markdown `plan-handoff` holds and
-cleaning up disposable Exchange staging files before closeout.
+Podway v3 assets, preserving shipped v3 Markdown `plan-handoff` holds and cleaning up disposable
+local Channel `bodyFile`, Exchange, Handoff, and Haeryong/`$stack-diagram`
+staging files before phase handoff and closeout under
+[artifact-cleanup.md](artifact-cleanup.md).
 
 ## Initiative Commander invocation context
 

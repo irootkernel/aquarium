@@ -115,8 +115,16 @@ quality assessment, Base `approve-diff`, `no-unapproved-product-diff`, or
 non-implementation boundaries. Route cross-repo baseline or scope shifts through
 [Design Regression](adaptive-execution.md#design-regression) (`group replan`,
 `approve-diff`, `approve-application`/`approve-documentation`, or `goal revise`
-to the Base Anchor) without modifying shipped Podway v3 assets, and clean up
-disposable Exchange staging files before closeout.
+to the Base Anchor) without modifying shipped Podway v3 assets. Under
+[artifact-cleanup.md](artifact-cleanup.md), clean up invocation-owned disposable
+drafts (`$pm`, `$seed`, `$qa`, `DOSSIER_PREP`/`P01.5`), disproved War Room
+reproduction builds/fixtures, disposable local Sorage Channel `bodyFile`/Exchange/Handoff
+staging files, and disposable Haeryong/`$stack-diagram` `/tmp` staging outputs as
+soon as their last consumer finishes—including on pre-write decline or
+semantic-gap abort—and verify cleanup or justified retained-output handoffs
+before closeout (preserving applied working-tree files when post-apply commit
+authority is withheld and never touching Sorage Installation or Haeryong library
+state).
 
 ## Final assessment and retained history
 

@@ -18,7 +18,7 @@ Resolve exactly one Initiative Home per invocation during read-only Phase 0 disc
 
 - **Default ID scheme:** `INIT-[0-9]{3,}-<slug>.md` (3+ digit monotonic sequence matching `EPIC-[0-9]{3,}`). IDs are monotonic, never encode execution order, and are never reused after deletion, deferral, or archival.
 - **`legacy-adopt` ID compatibility:** Accept existing `INIT-[0-9]{2,}-<slug>.md` (2-digit) files without requiring renumbering unless migration is separately authorized.
-- **Registry index (`initiatives/README.md`):** Maps every `INIT-*` ID to its title, detail file path, participating repositories/scopes, dependency links, and lifecycle status. Execution order lives strictly in the Registry table and dependency DAG, never in numeric IDs.
+- **Registry index (`initiatives/README.md`):** Maps every `INIT-*` ID to its title, active detail SOT or post-closeout `Canonical Outcomes` links, participating repositories/scopes, dependency links, and lifecycle status. Execution order lives strictly in the Registry table and dependency DAG, never in numeric IDs. Because `initiatives/README.md` is the sole monotonic ID registry for `INIT-*`, keep every `Completed` Initiative row in the Registry table even after retiring its temporary detail dossier so IDs are never reused.
 
 ## 3. Index-Only Single Status SOT
 
@@ -52,7 +52,7 @@ An Initiative SOT defines cross-repository execution topology using whole-Epic s
 
 Every Initiative Execution SOT should define concise, machine-checkable sections covering:
 
-1. **Goal, Scope, and Non-Goals:** Participating repositories, explicit out-of-scope systems, and non-goals carried forward to a `Next Initiative Handoff` section when follow-on work is deferred.
+1. **Goal, Scope, and Non-Goals:** Participating repositories, explicit out-of-scope systems, and non-goals carried forward to a `Next Initiative Handoff` section during active execution (promoted to durable owners, follow-on `TODO`/`INIT`, or `initiatives/README.md` carryover pointers before dossier deletion at closeout).
 2. **Delivery Map & Baseline Pins:** Per-repo canonical roadmap path, member Epic IDs, starting Git branches/SHAs, and external pinned builds/digests.
 3. **Stage/Wave DAG & Optional Design Verification (`D1`–`Dn`):** Stage order, `;` cross-repo parallel waves, `[non-member predecessor]` gates, and whole-Task Stage Pause/Resume boundaries if any.
 4. **Verification Environment & Lane Separation:**
@@ -65,4 +65,18 @@ Every Initiative Execution SOT should define concise, machine-checkable sections
 6. **Cross-Project Collaboration & Handoff Contract:** Specifies topology-first Sorage collaboration ([sorage-collaboration.md](../../../references/sorage-collaboration.md)): recommended **Level-1 Initiative Channel** default during execution in the `Initiative Execution Envelope` (with Direct Local Read opt-out, keeping Phase 0 pre-spawn discovery and inactive sibling lookups on Direct Local Read), **Exchange** for Commander ↔ unsupervised external peer Projects or optional peer Exchanges, and one-way **Handoff** when live iteration is unnecessary—including required exact version/commit/SHA-256 pins and explicit no-change comparison proof when a participating repository needs zero code edits.
 7. **Evidence, `unverified`/`live-unverified` Carryover, and Progress Log:**
    - Pinned delivery identities (commit SHAs, artifact digests) and concise outcome status (keeping raw runtime paths and provider logs out of tracked docs per [evidence-residency.md](../../../references/evidence-residency.md)).
-   - Explicit **`unverified` / `live-unverified` carryover**: environments, external providers, or live production checks not exercised in the isolated E2E lane must be named explicitly and carried forward rather than silently marked passed.
+   - Explicit **`unverified` / `live-unverified` carryover**: environments, external providers, or live production checks not exercised in the isolated E2E lane must be named explicitly and carried forward to canonical release/ops/follow-on owners before closeout retirement rather than silently marked passed.
+
+## 6. Initiative Dossier Closeout, Canonical Promotion, and Retirement
+
+Under Aquarium's default profile (hub-owned `docs/initiatives/` and shared-docs `docs/project/initiatives/`), an `INIT-NNN-<slug>.md` detail file is a **temporary cross-project execution dossier**, mirroring [epic-execution-sot.md](../../../references/epic-execution-sot.md#close-out-without-manufacturing-documentation). Close it out cleanly after Master's final Initiative acceptance without leaving stale execution dossiers or broken links behind:
+
+1. **Promote durable outcomes and carryover first:** Before deleting `INIT-NNN-<slug>.md`, classify and promote all remaining durable cross-project contracts, architectural decisions, operational runbooks, `Next Initiative Handoff` items, and unresolved `unverified`/`live-unverified` carryover to their canonical owners (participating repositories' `specs/`, `architecture/`, `architecture-decision-records/`, `ops/`, `docs/todo/`, `docs/deferred-feedback/`, a follow-on `INIT-*`, or concise outcomes/carryover links in `initiatives/README.md`). Stop on unowned durable content rather than silently dropping it.
+2. **Inventory every canonical backlink and consumer:** Scan the entire Initiative Home repository (including `initiatives/README.md`, `docs/roadmap/README.md`, `docs/todo/`, `docs/specs/`, `docs/implementation-tips/`, sibling `INIT-*` files, `docs/README.md`, and any other tracked docs) and any known references in participating repositories for links to that exact `INIT-NNN-<slug>.md` path.
+   - If another non-terminal Initiative or active work unit still depends on that exact file as its execution SOT, retain the file until the last consumer finishes.
+   - Replace or settle every remaining canonical reference so zero broken Markdown links remain after deletion.
+3. **Preserve the `initiatives/README.md` Registry row (`Canonical Outcomes`):** Unlike `docs/todo/README.md`, `initiatives/README.md` is the sole monotonic ID registry for `INIT-*`. Keep the `INIT-NNN` row in `initiatives/README.md`, set its status to `Completed`, and replace its `Detail SOT` link to `INIT-NNN-<slug>.md` with valid `Canonical Outcomes` links (and any follow-on carryover pointer).
+4. **Require explicit destructive/deletion approval and commit atomically:** Disclose the closeout dossier deletion policy in the upfront `Initiative Execution Envelope` and obtain Master's explicit destructive/deletion grant at final closeout (distinct from child Epic closeouts and `Completed` status transition). Delete `INIT-NNN-<slug>.md` without creating an archive copy — Git history preserves deleted dossiers — and commit the deletion together with the `initiatives/README.md` update and backlink replacements via `$aquarium:task-commit` (`Aquarium-Workflow: aquarium:initiative-commander`).
+5. **`legacy-adopt` retention and non-completed guards:**
+   - On `legacy-adopt` hubs whose declared repository policy retains completed `INIT-*` detail files as historical records, preserve that repository policy (updating `initiatives/README.md` first and synchronizing any legacy detail status header under Master's status-update grant) unless Master explicitly authorizes deletion.
+   - Never delete an `INIT-NNN-<slug>.md` dossier automatically on `Deferred`, `Blocked`, or stopped non-achievement outcomes; retain it for resumption or explicit separate deletion approval.

@@ -58,9 +58,10 @@ unreadable evidence unverified.
 
 During development—strictly distinct from the UTM macOS VM release
 qualification above—run a bounded local `/tmp` 2-fixture smoke check across
-`subagent-review` and `herdr-review` (plus cross-project
-[`INIT-002`](../initiatives/INIT-002-review-proportionality-and-triage.md)
-Tier-2 `/tmp` `mulgae` dev-binary E2E `S1`/`S2` when qualifying paired Mulgae
+`subagent-review` and `herdr-review` (plus the
+[paired Mulgae dev-binary E2E (`S1` and `S2`)](#paired-mulgae-dev-binary-e2e-s1-and-s2)
+check below—originally qualified in
+[`INIT-002`](../initiatives/README.md#registry)—when qualifying paired Mulgae
 prompt changes):
 
 1. **Recall fixture:** Seed an un-specced wrong-result bug alongside a
@@ -81,6 +82,68 @@ prompt changes):
    enforces its `No stubbornness` over-reach self-check and distinct status
    boundaries (`Disputed (Not Changed)` vs. `Agreed Non-Blocking / Deferred`
    vs. `Needs Master Decision`).
+
+### Paired Mulgae dev-binary E2E (S1 and S2)
+
+When qualifying paired `irootkernel/mulgae` prompt changes against Aquarium's
+`mulgae-review` Briefs during development, run this bounded Tier-2 `/tmp`
+dev-binary check without mutating host `~/.local/bin/mulgae`, `$use-mulgae`,
+host MCP configs, `~/.haepari*`, `~/.aquarium/status.yaml`, tracked repository
+`.mulgae/config.yaml` files, or Aquarium's `mulgae >= v0.1.28` floor:
+
+- **Scratch build and identity pin:** Create a short mode-`0700` `<scratch>`
+  root under `TMPDIR` (keeping Darwin UDS socket paths `< 103` bytes), build
+  `<scratch>/bin/mulgae` from the committed `mulgae` candidate `HEAD` via
+  `./dev go build -trimpath -ldflags "-X main.buildVersion=<dev-version> -X main.buildRevision=<mulgae_head_sha>"`,
+  and record `<scratch>/bin/mulgae version --json`, the binary SHA-256 digest,
+  and the committed `mulgae` `HEAD` SHA.
+- **`S1` (execution-free `--preflight` admission and quote sanitization):** On
+  a disposable `<scratch>/fixture-preflight` Git repo, run
+  `mulgae review --stage --preflight --objective "<filled_brief>" --output json`
+  for `ordinal 1` (`change` and `completion` with `--requirements`) and
+  `ordinal 2` (carrying `Previous finding responses` with double-quoted `"..."`
+  excerpts that strip internal `"` and avoid leading `'`). Confirm `Accepted`
+  admission (`0` `LintObjective` diagnostics) and zero operator-home writes
+  (`--preflight` opens neither the reviewer home nor provider accounts and stays
+  controller-free); reuse `mulgae` Tier-1 `./internal/app/reviewrun` exact-SHA
+  evidence for partial-parent `resume_objective_mismatch` and
+  `resume_policy_changed` enforcement.
+- **`S2` (session-scoped CLI `PATH` 2-fixture check and declared live-provider
+  operator-home exception):** Select the CLI transport with `<scratch>/bin`
+  prepended first on that session's `PATH` (`PATH="<scratch>/bin:$PATH"`,
+  bypassing any attached host MCP server) and isolate Haepari via
+  `HAEPARI_HOME="<scratch>/haepari-home"`. Because production `mulgae` binaries
+  bind the OS account home for real provider credentials (matching `mulgae`'s
+  `make test-e2e`; native home overrides cover fake-provider fixtures only), the
+  live Mulgae leg of `S2` runs under the real operator home (`~/.mulgae/home`
+  and host provider credentials) **strictly under Master's explicit
+  execution-time live-provider authorization** while confining all reviewed Git
+  targets and `.mulgae/` run publications to `<scratch>/fixture-{1,2}`. Run the
+  recall and noise-and-rebuttal fixtures above, verifying `<scratch>/bin/mulgae
+  version --json` and each published live run's `build_version` and
+  `build_commit` match the committed `mulgae` `HEAD` SHA: Fixture 1 reports both
+  genuine defects at calibrated severity, and Fixture 2 avoids `high+`
+  false-positive CI-blocking inflation on caller-guarded helpers, keeps the
+  validly rebutted item omitted/withdrawn, and rejects the wrong rebuttal so the
+  real bug remains reported.
+- **Negative, absence, busy, incompatibility, and teardown checks:**
+  - *Security / `LintObjective`:* an unsanitized unquoted override phrase in
+    `--objective` fails closed at `--preflight` (`instruction_override` /
+    `authority_conflict`).
+  - *Absence:* invoking live `<scratch>/bin/mulgae review` against an
+    unstarted/missing isolated `HAEPARI_HOME` fails closed before provider
+    execution (while `--preflight` remains controller-free).
+  - *Busy:* capacity-1 `mulgae-review` lock contention against an occupied grant
+    in isolated `HAEPARI_HOME="<scratch>/haepari-home"` fails closed or awaits
+    cleanly within bounded timeout without corrupting fixture state.
+  - *Incompatibility:* malformed `--requirements` input or unsupported source
+    symlink/conflict selection fails closed at admission before provider launch.
+  - *Privacy and teardown ([`artifact-cleanup.md`](../../plugins/aquarium/references/artifact-cleanup.md)):*
+    confirm zero host credential/path leakage into tracked repository files,
+    tear down any isolated `<scratch>/haepari-home` controller PID/socket/lock
+    (`ESRCH` confirmed), remove `<scratch>`, confirm clean
+    `git status --porcelain` in both repositories, and report cleanup outcomes
+    separately from scenario verdicts.
 
 These local `/tmp` smoke checks (and Tier-2 `/tmp` dev-binary E2E) are
 developer-time contract checks only and do **not** replace UTM macOS VM release

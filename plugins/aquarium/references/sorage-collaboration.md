@@ -92,7 +92,7 @@ Sorage `v0.1.6` exposes **59 MCP tools** (`35` M9 tools: `17` `handoff_*`, `7` `
 Follow [evidence-residency.md](evidence-residency.md) and [artifact-cleanup.md](artifact-cleanup.md) for every Sorage collaboration artifact:
 
 - Exchange working bodies and registered material copies in the Sorage Installation state directory (outside the Vault Git worktree), Exchange IDs, operation IDs, request and report versions, notice claims, and completion summaries are native or disposable runtime evidence—never tracked canonical documents and never copied into roadmaps, commit messages, or handoffs as authoritative proof.
-- Clean up any disposable local Exchange staging files before phase handoff or workflow closeout under [artifact-cleanup.md](artifact-cleanup.md) without deleting Sorage's own Installation state.
+- Clean up any disposable local Channel `bodyFile`, Exchange, and Handoff staging files as soon as their consumer finishes—and always before phase/stage handoff or workflow closeout—under [artifact-cleanup.md](artifact-cleanup.md) without deleting Sorage's own Installation state.
 - Promote durable cross-project agreements into repository history only through approved canonical documents (specifications, ADRs, roadmaps, or dossiers) or explicitly approved bounded evidence promotion under [evidence-residency.md](evidence-residency.md).
 
 ## Multi-Host Boundaries (AGY, Claude Code, Codex, ZCode)

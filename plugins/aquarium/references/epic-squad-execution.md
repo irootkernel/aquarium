@@ -373,11 +373,14 @@ handoff: `whole_epic_confirmation` stays `pending`, and its native Goal outcome
 stays `not-achieved`. First assessments remain due at their original boundaries.
 
 Group results return to the Base. The Base owns member or correction
-acceptance, authorized record application, commit and verified postcommit
-proof. Final Epic acceptance requires the actual Master decision on the
-whole-Epic result. Use distinct Task and Epic planning judgments at the Goal
-Anchor and preserve separately scoped Evaluator evidence and Coordinator
-product review.
+acceptance, authorized record application (including last-consumer dossier
+promotion, backlink inventory, `Canonical Outcomes` replacement, and approved
+deletion at Epic closeout under
+[epic-execution-sot.md](epic-execution-sot.md#close-out-without-manufacturing-documentation)),
+commit and verified postcommit proof. Final Epic acceptance requires the actual
+Master decision on the whole-Epic result. Use distinct Task and Epic planning
+judgments at the Goal Anchor and preserve separately scoped Evaluator evidence
+and Coordinator product review.
 
 ## Native integration and recovery
 
@@ -656,11 +659,14 @@ accepted source composition and session-relative continuation to
 [task-commit](../skills/task-commit/SKILL.md). That skill owns staging, identity,
 Lore, Sanho, the one commit and post-hook comparison, and never initiates,
 joins, pauses, proposes, or votes on external Sorage Exchanges. Its result
-returns to Squad for native finalization. The Coordinator verifies disposable
-local Exchange staging cleanup before closeout under
-[artifact-cleanup.md](artifact-cleanup.md). A successful commit awaiting
-finalization is verified and resumed without another commit. No grant supplies
-installation or publication implicitly.
+returns to Squad for native finalization. The Coordinator verifies cleanup (or
+justified retained-output handoffs) of disposable build/test outputs, Level-2
+Channel `bodyFile` and Exchange/Handoff local staging, Haeryong/`$stack-diagram`
+`/tmp` staging, collected AGY `swarm` `/tmp` assessment files, and untracked
+`$humanize-korean` `_workspace/` scratch before role retirement, the next Task,
+and Epic closeout under [artifact-cleanup.md](artifact-cleanup.md). A successful
+commit awaiting finalization is verified and resumed without another commit. No
+grant supplies installation or publication implicitly.
 
 ## Initiative Commander invocation context
 

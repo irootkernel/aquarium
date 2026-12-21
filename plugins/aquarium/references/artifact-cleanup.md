@@ -29,11 +29,13 @@ manifest, ledger or repository state file.
 
 ## Clean after the last consumer
 
-Remove disposable outputs as soon as verification, review and any named
-downstream use no longer need them. Check this at phase handoff, before replacing
-an output-producing agent, before the next Task and at final closeout. Do not
-wait for the whole Epic to end. A phase handoff may retain an output needed by a
-later phase of that same work.
+Remove disposable outputs as soon as verification, review, assessment, and any
+named downstream use no longer need them. Check this at phase handoff, before
+replacing an output-producing agent or child Coordinator, after a disproved
+diagnostic hypothesis or completed remediation round, before the next Task or
+Initiative stage/wave, and at final closeout. Do not wait for the whole Epic,
+Initiative, or release workflow to end. A phase or stage handoff may retain an
+output needed by a later phase or stage of that same work.
 
 Before deletion, verify that the creating process has settled, no participant
 still uses the output, and the actual path remains within the declared owned
@@ -48,6 +50,28 @@ Keep native runtime, review and recovery evidence under
 contract. This guidance grants no sweep of shared caches, tool homes, managed
 Jobs, installed generations or other repositories. Use their native owner and
 separately applicable authority for any cleanup there.
+
+Common work-owned disposable outputs covered by this contract (without adding a
+new manifest, schema, or Procedure node) include:
+
+- disposable build, test, compatibility, and probe directories, isolated
+  reproducers, and upstream archive extraction scratch trees;
+- AGY selective `swarm` dedicated `/tmp` evaluator or reviewer report files once
+  the Coordinator has collected and recorded every expected report and no
+  recovery or downstream consumer remains;
+- invocation-owned Ouroboros (`$pm`, `$seed`, `$qa`) and `DOSSIER_PREP`/`P01.5`
+  disposable drafts once accepted text is applied or committed, or immediately
+  on pre-write decline or semantic-gap abort (preserving applied working-tree
+  files if post-apply commit authority is withheld);
+- disposable local Sorage Channel `bodyFile`, Exchange, and Handoff staging
+  files (never deleting Sorage's Installation state directory);
+- disposable local Haeryong authoring and `$stack-diagram` `/tmp` staging
+  outputs (never modifying Haeryong's user-owned library state);
+- language-humanizer scratch directories such as untracked `$humanize-korean`
+  `_workspace/` trees; and
+- retained `/tmp/release-qa.*` evidence roots once verified release publication
+  completes, or once a release or standalone QA inspection explicitly ends with
+  no confirmation, QA-neutral reuse, or recovery consumer remaining.
 
 ## Retain only what still has a consumer
 
@@ -64,7 +88,8 @@ their referenced evidence remain available through the owning release workflow's
 reuse and recovery obligations. VM collection and export follow the Job owner's
 lifecycle; this contract cannot shorten those obligations.
 
-Before retiring an agent or crossing a Task boundary, the Coordinator verifies
+Before retiring an agent or child Coordinator, or crossing a Task,
+remediation-group, or Initiative stage/wave boundary, the Coordinator verifies
 retained paths and assigns any remaining cleanup to the receiving owner. A named
 handoff with a concrete consumer and retention end condition permits continuation;
 an unexplained leftover does not. When the condition ends, the responsible owner
@@ -81,7 +106,8 @@ tracked execution records. Report reclaimed space only when actually measured.
 
 The Coordinator verifies cleanup from the owned output paths and actual results;
 a clean Git status alone is insufficient. An unresolved cleanup failure or
-unexplained leftover blocks the next Task and successful workflow completion.
+unexplained leftover blocks the next Task, Initiative stage/wave, or release
+step and blocks successful workflow completion.
 Preserve the check's actual exit and verdict separately: a passing test does not
 prove cleanup, and failed cleanup does not rewrite a passing test as failed.
 Cleanup alone does not require another test or review unless it changes a

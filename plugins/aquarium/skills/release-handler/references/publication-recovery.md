@@ -159,9 +159,17 @@ routing, not the semantic completion assessment.
 A negative completion result reports actual published objects and remaining
 obligations; it authorizes no rollback, deletion or repeated publication. Normal
 continuation requires all due completion observations and an applicable completion
-assessment. A separately requested bounded next-cycle heading still verifies
-publication facts and branch synchronization, reports unresolved release facts
-honestly and makes no release-success claim. Retargeting and next-cycle opening
-retain exact approved diffs, inspector/docs checks and separate local fast-forward,
-commit and push grants. Withheld authority stops that effect. These heading paths
-add no Evaluator cycle, QA or publication requirement for the unreleased cycle.
+assessment. Once independent publication completion passes — or once the user
+explicitly cancels or ends the release with no confirmation pass, QA-neutral
+reuse, or recovery consumer remaining — clean up owned retained
+`/tmp/release-qa.*` evidence roots (full and confirmation) plus any disposable
+release-check, AGY `swarm` `/tmp`, and local Sorage Channel/Exchange staging
+outputs under [artifact cleanup](../../../references/artifact-cleanup.md) and
+report cleanup separately from publication outcomes (retaining them on
+`INCOMPLETE`, failed/paused publication, or explicit preservation requests). A
+separately requested bounded next-cycle heading still verifies publication facts
+and branch synchronization, reports unresolved release facts honestly and makes
+no release-success claim. Retargeting and next-cycle opening retain exact
+approved diffs, inspector/docs checks and separate local fast-forward, commit
+and push grants. Withheld authority stops that effect. These heading paths add
+no Evaluator cycle, QA or publication requirement for the unreleased cycle.

@@ -32,7 +32,7 @@ Use [adaptive execution](../../references/adaptive-execution.md) for exact selec
 
 ## Establish the Task Contract and Review Recommendation
 
-Read [artifact cleanup](../../references/artifact-cleanup.md). Include disposable build/test output scope, cleanup ownership, and necessary retention in the approved plan and phase assignments. Verify returned cleanup or retained-output handoffs at phase boundaries; unresolved cleanup prevents successful handler completion.
+Read [artifact cleanup](../../references/artifact-cleanup.md). Include disposable build/test/staging output scope (including local Sorage Channel/Exchange/Handoff staging, Haeryong/`$stack-diagram` `/tmp` staging, and untracked `$humanize-korean` `_workspace/` scratch), cleanup ownership, and necessary retention in the approved plan and phase assignments. Verify returned cleanup or retained-output handoffs at phase boundaries; unresolved cleanup prevents successful handler completion.
 
 Before drafting the plan, settling corrections, or checking prerequisites, read [contract-and-resume.md](references/contract-and-resume.md) and follow its full Task Contract (steps 1–7, Sanho/Gaori/route readiness, `$deslop` requirements, authority and opt-out boundaries, and local-settlement rules).
 

@@ -76,7 +76,7 @@ A malformed request that cannot authenticate the exact claim is rejected before 
 
 ### Reporting, Findings Classification, and Post-QA Remediation
 
-For user-facing QA reports, lead with the QA goal targeted and overall verdict (`INCOMPLETE`, `FINDINGS`, or `PASS`), the concrete outcome (including verified findings or evidence gaps), and any remaining next step naming who acts, while keeping verdict precedence, frozen records, enclosing-handler handoffs, and closed helper schemas unchanged. Return the intended version, previous release or confirmed first-release state, candidate SHA, commit range, Design Gate enrollment state, active-gate matrix, commit-to-scenario release-delta matrix, authoritative frozen confirmation record, scenario commands and outcomes, source-repository status, retained `/tmp` evidence root, verified findings, and evidence gaps.
+For user-facing QA reports, lead with the QA goal targeted and overall verdict (`INCOMPLETE`, `FINDINGS`, or `PASS`), the concrete outcome (including verified findings or evidence gaps), and any remaining next step naming who acts, while keeping verdict precedence, frozen records, enclosing-handler handoffs, and closed helper schemas unchanged. Return the intended version, previous release or confirmed first-release state, candidate SHA, commit range, Design Gate enrollment state, active-gate matrix, commit-to-scenario release-delta matrix, authoritative frozen confirmation record, scenario commands and outcomes, source-repository status, retained `/tmp` evidence root (with its cleanup owner and retention end condition under [delta-and-disposables.md](delta-and-disposables.md#exercise-disposable-projects)), verified findings, and evidence gaps.
 
 Classify verified findings as:
 
