@@ -10,7 +10,7 @@ Choose verification by the claim being made. Start with the narrowest test that 
 | Procedure asset | YAML and graph assertions, owning workflow scenarios, and applicable Podway compatibility tests |
 | Inspector or normalizer | Targeted Python unit tests plus matching black-box or approved legacy integration suite |
 | Public docs or canonical maintainer docs | Docs inspector where applicable, Ruby validator, and `git diff --check` |
-| Host manifests, isolated hooks, or packaging | `plugin_manifest.py`, `RELEASE_TAG=v<version> ruby tests/validate.rb` (+ optional `AQUARIUM_VALIDATE_NATIVE_CLIS=1`), `test_agy_plugin_package_cli.py`, `test_aquarium_status_cli.py`, `test_task_commit_gate.py`, and `candidate_artifact.py` checks |
+| Host manifests, isolated hooks, or packaging | `plugin_manifest.py`, `RELEASE_TAG=v<version> ruby tests/validate.rb`, `$use-gaori` `test-release` (`make test-release`), `test_agy_plugin_package_cli.py`, `test_aquarium_status_cli.py`, `test_task_commit_gate.py`, and `candidate_artifact.py` checks |
 | Release helper or release contract | Targeted helper tests, release scenarios, release-note reconciliation, and exact-candidate QA |
 
 [`TESTING.md`](../../TESTING.md) owns the enrolled stages, frameworks, environment, diagnostics, and waivers. [`Makefile`](../../Makefile) owns their executable composition. Do not convert missing dependencies, failed effects, or stale waivers into successful skips.
@@ -19,7 +19,7 @@ For test-setup changes, exercise `make -j` with success and failure cases to ver
 
 ## Complete Development Gate
 
-For an ordinary release-affecting implementation candidate, the complete local development gate is `make test`, followed by the relevant diff check. `make test` begins with preparation and may run formatters, so inspect and preserve unrelated work before invoking it. For documentation-only work, use the focused non-writing checks when repository policy says the aggregate gate is disproportionate.
+For an ordinary release-affecting implementation candidate, run Tier-1 verification through outer-layer `$use-gaori` `full` (`make test`, whose `test-prepare` stage is strictly read-only — use authoring-only `make fmt` to reformat Python files), followed by the relevant diff check. For Epic/Initiative closeout, also run `$use-gaori` `deploy` (`make test-deploy`); for version-release verification, also run `$use-gaori` `test-release` (`make test-release`). For documentation-only work, use focused non-writing checks (`prepare`, `inspect_docs.py`, `local_references.rb`) when repository policy says the aggregate gate is disproportionate.
 
 Gaori may summarize noisy test evidence. Its parser status and summary quality do not override the child process exit status or prove that an unsupported framework became supported.
 

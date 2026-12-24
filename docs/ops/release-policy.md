@@ -14,7 +14,7 @@ Before release QA, reconcile every material change after the previous release wi
 
 Before either mode, inspect the worktree, the local and remote `main` commits, the exact release-candidate SHA, and existing tags and GitHub Releases. Stop on unrelated worktree changes, an ambiguous release target, or a conflicting tag or release rather than including or overwriting it.
 
-The Podway compatibility gate below belongs to release preparation. A development commit or amendment does not start or restart it. An explicit compatibility check request may invoke it outside a release.
+The Podway compatibility gate below belongs to release preparation and Tier-2 Epic/Initiative closeout (`$use-gaori` `deploy` / `make test-deploy`). A development commit or amendment alone does not start or restart it. An explicit compatibility check request may also invoke it outside a release.
 
 For the v0.1.24 Podway cutover, verify the official v0.2.20 Apple Silicon
 archive and checksum, provenance, extracted executable, release source
@@ -57,20 +57,20 @@ Reusable `tests/vm/` scenarios and the guest-side `make test-vm` retain their ca
 
 ## Full Release
 
-Synchronize the version across all four host plugin manifests (`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), update the pinned validation expectation in `tests/validate.rb`, and change only the CHANGELOG heading from `Unreleased` to the publication date, then run the complete applicable local release gate (which verifies four-host manifest parity via `plugin_manifest.py` and `RELEASE_TAG=v<version> ruby tests/validate.rb`, plus optional `AQUARIUM_VALIDATE_NATIVE_CLIS=1` and deterministic `-dev.<sha12>` per-host candidate reproducibility checks via `tests/vm/candidate_artifact.py`, which do not produce distributable release artifacts):
+Synchronize the version across all four host plugin manifests (`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), update the pinned validation expectation in `tests/validate.rb`, and change only the CHANGELOG heading from `Unreleased` to the publication date, then run the complete applicable local release gate across all three disjoint `aquarium-test-contract/v2` tiers (`$use-gaori` `full`, `deploy`, and `test-release` pre-QA — verifying four-host manifest parity via `plugin_manifest.py` and `RELEASE_TAG=v<version> ruby tests/validate.rb`, dirty-worktree-safe Podway/Gaori/Sanho compatibility via `make test-deploy`, fail-closed native host CLI checks via `make test-release`, and deterministic `-dev.<sha12>` per-host candidate reproducibility checks via `tests/vm/candidate_artifact.py`, which do not produce distributable release artifacts):
 
 ```bash
 RELEASE_TAG=v<version> make test
 git --no-pager diff --check <previous-release-tag>
 ```
 
-Also verify that a deliberately mismatched `RELEASE_TAG` is rejected, and run any additional repository-required or change-specific checks (such as `AQUARIUM_VALIDATE_NATIVE_CLIS=1 RELEASE_TAG=v<version> ruby tests/validate.rb` when native host validators are installed). Do not commit or publish when a required check fails or cannot be completed.
+Also verify that a deliberately mismatched `RELEASE_TAG` is rejected, and run `$use-gaori` `deploy` (`make test-deploy`) and `test-release` (`make test-release`) for fail-closed compatibility and native host CLI validation (`agy`, `claude`, `zcode`) alongside any other repository-required or change-specific checks. Do not commit or publish when a required check fails or cannot be completed.
 
 ## Light Release
 
 Before changing version metadata, show the exact current release-candidate HEAD SHA and ask whether Master has confirmed the required test results for that SHA. Proceed only after an explicit positive answer. If HEAD or functional code changes after that confirmation, obtain confirmation again or switch to a full release.
 
-A light release may change only release metadata: the synchronized version across all four host plugin manifests (`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), its pinned validation expectation, and the CHANGELOG heading's publication state without changing entry text. Validate only that release delta locally (with optional `AQUARIUM_VALIDATE_NATIVE_CLIS=1` and deterministic `-dev.<sha12>` per-host candidate reproducibility checks via `tests/vm/candidate_artifact.py` when requested; those builds do not establish distribution readiness):
+A light release may change only release metadata: the synchronized version across all four host plugin manifests (`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), its pinned validation expectation, and the CHANGELOG heading's publication state without changing entry text. Validate only that release delta locally (when requested, running `$use-gaori` `test-release` / `make test-release` and deterministic `-dev.<sha12>` per-host candidate reproducibility checks via `tests/vm/candidate_artifact.py`; those builds do not establish distribution readiness):
 
 ```bash
 python3 -B plugins/aquarium/tools/aquarium-status/plugin_manifest.py plugins/aquarium >/dev/null
