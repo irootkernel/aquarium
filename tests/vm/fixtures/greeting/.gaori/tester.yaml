@@ -1,0 +1,45 @@
+version: 2
+commands:
+  full:
+    command: ["make", "test"]
+    tags: [full, make]
+    parser: generic
+    timeout_sec: 1200
+  prepare:
+    command: ["make", "test-prepare"]
+    tags: [make, prepare]
+    parser: generic
+    timeout_sec: 300
+  unit:
+    command: ["make", "test-unit"]
+    tags: [unit, python]
+    parser: pytest
+    timeout_sec: 300
+  int:
+    command: ["make", "test-int"]
+    tags: [integration, python]
+    parser: pytest
+    timeout_sec: 300
+  e2e:
+    command: ["make", "test-e2e"]
+    tags: [e2e, python]
+    parser: pytest
+    timeout_sec: 300
+  deploy:
+    command: ["make", "test-deploy"]
+    tags: [deploy, make]
+    parser: generic
+    timeout_sec: 300
+  test-release:
+    command: ["make", "test-release"]
+    tags: [release, test]
+    parser: generic
+    timeout_sec: 300
+redaction:
+  patterns:
+    - name: credential-assignment
+      regex: '(?i)\b(authorization|api[_-]?key|token|secret|password)=\S+'
+      replace: '$1=<redacted>'
+    - name: bearer-token
+      regex: '(?i)(Bearer)\s+\S+'
+      replace: '$1 <redacted>'

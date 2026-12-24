@@ -3,4 +3,6 @@ __pycache__/
 /.pytest_cache/
 /.ruff_cache/
 /.podway/runtime/
-/.gaori/runs/
+/.gaori/*
+!.gaori/tester.yaml
+/release/

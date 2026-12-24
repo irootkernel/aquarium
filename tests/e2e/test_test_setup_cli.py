@@ -11,7 +11,7 @@ SCRIPT = ROOT / "plugins/aquarium/skills/test-setup/scripts/inspect_testing.py"
 
 def run_inspector(repository: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), "--repository", str(repository)],
+        [sys.executable, "-I", str(SCRIPT), "--repository", str(repository)],
         check=False,
         capture_output=True,
         text=True,
@@ -21,12 +21,13 @@ def run_inspector(repository: Path) -> subprocess.CompletedProcess[str]:
 def write_conforming_repository(repository: Path) -> None:
     repository.joinpath("Makefile").write_text(
         """\
-.PHONY: test test-prepare test-unit test-int test-e2e
+.NOTPARALLEL:
+.PHONY: test test-prepare test-unit test-int test-e2e test-deploy test-release fmt
 test:
-\t$(MAKE) test-prepare
-\t$(MAKE) test-unit
-\t$(MAKE) test-int
-\t$(MAKE) test-e2e
+\t@$(MAKE) --no-print-directory test-prepare
+\t@$(MAKE) --no-print-directory test-unit
+\t@$(MAKE) --no-print-directory test-int
+\t@$(MAKE) --no-print-directory test-e2e
 test-prepare:
 \t@true
 test-unit:
@@ -35,6 +36,12 @@ test-int:
 \tpython3 -m pytest tests/integration
 test-e2e:
 \tpython3 -m pytest tests/e2e
+test-deploy:
+\t@echo "not applicable"
+test-release:
+\t@echo "not applicable"
+fmt:
+\t@true
 """,
         encoding="utf-8",
     )
@@ -44,7 +51,7 @@ test-e2e:
 
 ## Contract
 
-Contract: aquarium-test-contract/v1
+Contract: aquarium-test-contract/v2
 Profile: make
 
 ## Canonical Commands
@@ -61,7 +68,7 @@ Fixture frameworks.
 
 ## Gaori Mapping
 
-Not configured.
+Tracked `.gaori/tester.yaml` v2.
 
 ## E2E Environment
 
@@ -85,6 +92,59 @@ None.
         "pytest==9.1.1\n",
         encoding="utf-8",
     )
+    gaori_dir = repository / ".gaori"
+    gaori_dir.mkdir(exist_ok=True)
+    gaori_dir.joinpath("tester.yaml").write_text(
+        """\
+version: 2
+commands:
+  full:
+    command: ["make", "test"]
+    tags: [full, make]
+    parser: generic
+    timeout_sec: 1200
+  prepare:
+    command: ["make", "test-prepare"]
+    tags: [make, prepare]
+    parser: generic
+    timeout_sec: 300
+  unit:
+    command: ["make", "test-unit"]
+    tags: [unit]
+    parser: pytest
+    timeout_sec: 300
+  int:
+    command: ["make", "test-int"]
+    tags: [integration]
+    parser: pytest
+    timeout_sec: 300
+  e2e:
+    command: ["make", "test-e2e"]
+    tags: [e2e]
+    parser: pytest
+    timeout_sec: 300
+  deploy:
+    command: ["make", "test-deploy"]
+    tags: [deploy]
+    parser: generic
+    timeout_sec: 300
+  test-release:
+    command: ["make", "test-release"]
+    tags: [release]
+    parser: generic
+    timeout_sec: 300
+redaction:
+  patterns:
+    - name: token
+      regex: 'token=\\S+'
+      replace: 'token=<redacted>'
+""",
+        encoding="utf-8",
+    )
+    repository.joinpath(".gitignore").write_text(
+        "/.gaori/*\n!.gaori/tester.yaml\n/release/\n",
+        encoding="utf-8",
+    )
 
 
 def test_cli_reports_a_conforming_python_repository(tmp_path: Path) -> None:
@@ -95,12 +155,17 @@ def test_cli_reports_a_conforming_python_repository(tmp_path: Path) -> None:
 
     assert completed.returncode == 0
     assert completed.stderr == ""
-    assert payload["schema_version"] == "aquarium-test-setup-inspection.v1"
+    assert payload["schema_version"] == "aquarium-test-setup-inspection.v2"
+    assert payload["contract_state"] == "v2"
     assert payload["selected_profile"] == "make"
     assert payload["detected_languages"] == ["python"]
     assert payload["structural_status"] == "conforming"
     assert payload["findings"] == []
+    assert payload["make"]["not_parallel"] is True
     assert payload["make"]["output_unverifiable"] is False
+    assert payload["gaori_config"]["version"] == 2
+    assert payload["gaori_config"]["gitignore_gaori_ok"] is True
+    assert payload["gaori_config"]["gitignore_release_ok"] is True
     assert all(
         definition["execution_unverifiable"] is False
         for target in payload["make"]["targets"].values()
@@ -131,7 +196,11 @@ def test_cli_does_not_evaluate_make_expansions(tmp_path: Path) -> None:
     makefile = tmp_path / "Makefile"
     marker = tmp_path / "inspector-must-not-create"
     makefile.write_text(f"PROBE := $(shell touch {marker})\n" + makefile.read_text())
-    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    before = {
+        path.relative_to(tmp_path): path.read_bytes()
+        for path in tmp_path.rglob("*")
+        if path.is_file()
+    }
 
     completed = run_inspector(tmp_path)
     payload = json.loads(completed.stdout)
@@ -139,7 +208,11 @@ def test_cli_does_not_evaluate_make_expansions(tmp_path: Path) -> None:
     assert completed.returncode == 0
     assert payload["semantic_scope"] == "not_evaluated"
     assert payload["make"]["output_unverifiable"] is True
-    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
+    assert {
+        path.relative_to(tmp_path): path.read_bytes()
+        for path in tmp_path.rglob("*")
+        if path.is_file()
+    } == before
     assert not marker.exists()
 
 
@@ -155,7 +228,11 @@ def test_cli_reports_missing_contract_entrypoints_without_mutation(
     codes = {item["code"] for item in payload["findings"]}
     assert completed.returncode == 0
     assert payload["structural_status"] == "nonconforming"
-    assert {"makefile_missing", "testing_document_missing"} <= codes
+    assert {
+        "makefile_missing",
+        "testing_document_missing",
+        "gaori_config_missing",
+    } <= codes
     assert after == before
 
 
@@ -170,6 +247,7 @@ def test_cli_rejects_symlinked_repository_root(tmp_path: Path) -> None:
     payload = json.loads(completed.stdout)
 
     assert completed.returncode == 2
+    assert payload["schema_version"] == "aquarium-test-setup-inspection-error.v1"
     assert payload["error"]["code"] == "repository_symlinked"
 
 
@@ -201,3 +279,42 @@ def test_cli_rejects_symlink_ancestor_before_dotdot(tmp_path: Path) -> None:
 
     assert completed.returncode == 2
     assert payload["error"]["code"] == "repository_symlinked"
+
+
+def test_cli_mutation_sentinels_reject_v2_violations(tmp_path: Path) -> None:
+    write_conforming_repository(tmp_path)
+    mk = tmp_path / "Makefile"
+    orig_mk = mk.read_text()
+
+    mk.write_text(orig_mk.replace(".NOTPARALLEL:\n", ""))
+    assert "make_notparallel_missing" in {
+        f["code"] for f in json.loads(run_inspector(tmp_path).stdout)["findings"]
+    }
+
+    mk.write_text(orig_mk + "\ndist:\n\t@true\n")
+    assert "prohibited_legacy_dist_target" in {
+        f["code"] for f in json.loads(run_inspector(tmp_path).stdout)["findings"]
+    }
+
+    mk.write_text(orig_mk + "\ntest-offline:\n\t@true\n")
+    assert "prohibited_test_offline_target" in {
+        f["code"] for f in json.loads(run_inspector(tmp_path).stdout)["findings"]
+    }
+
+    mk.write_text(
+        orig_mk.replace(
+            "test-prepare:\n\t@true", "test-prepare:\n\t$(RUFF) format plugins tests"
+        )
+    )
+    assert "prepare_mutating_command" in {
+        f["code"] for f in json.loads(run_inspector(tmp_path).stdout)["findings"]
+    }
+
+    mk.write_text(
+        orig_mk.replace(
+            'test-deploy:\n\t@echo "not applicable"', "test-deploy:\n\tgaori run unit"
+        )
+    )
+    assert "gaori_in_makefile_recipe" in {
+        f["code"] for f in json.loads(run_inspector(tmp_path).stdout)["findings"]
+    }

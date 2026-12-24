@@ -15,9 +15,10 @@ import tomllib
 from pathlib import Path
 from typing import Any, NamedTuple
 
-SCHEMA_VERSION = "aquarium-test-setup-inspection.v1"
+SCHEMA_VERSION = "aquarium-test-setup-inspection.v2"
 ERROR_SCHEMA_VERSION = "aquarium-test-setup-inspection-error.v1"
-CONTRACT_MARKER = "aquarium-test-contract/v1"
+CONTRACT_MARKER = "aquarium-test-contract/v2"
+LEGACY_CONTRACT_MARKER = "aquarium-test-contract/v1"
 TESTING_HEADINGS = (
     "Contract",
     "Canonical Commands",
@@ -28,10 +29,56 @@ TESTING_HEADINGS = (
     "Language Diagnostics",
     "Legacy Waivers",
 )
-MAKE_TARGETS = ("test", "test-prepare", "test-unit", "test-int", "test-e2e")
-MAKE_STAGES = MAKE_TARGETS[1:]
-BUN_SCRIPTS = ("test", "test:prepare", "test:unit", "test:int", "test:e2e")
-BUN_STAGES = BUN_SCRIPTS[1:]
+MAKE_STAGES = ("test-prepare", "test-unit", "test-int", "test-e2e")
+MAKE_TARGETS = ("test", *MAKE_STAGES, "test-deploy", "test-release")
+
+
+def _words(text: str) -> frozenset[str]:
+    return frozenset(text.split())
+
+
+PROHIBITED_OFFLINE_TARGETS = _words("test-offline test-online")
+PROHIBITED_DIST_TARGETS = _words(
+    "dist dist-patch dist-preflight patch-release-preflight release-prepare"
+)
+PROHIBITED_GAORI_IDS = _words("offline online test-offline integration")
+EXCLUDED_TREE_DIRS = _words(
+    ".git .venv venv .tox node_modules vendor generated dist build target "
+    "coverage _workspace fixtures testdata tests test docs documentation"
+)
+PYTEST_VALUE_OPTS = _words(
+    "--assert --basetemp --capture --color --confcutdir --debug --deselect "
+    "--doctest-glob --doctest-report --durations --durations-min --import-mode "
+    "--ignore --ignore-glob --junitxml --junit-xml --junitprefix --junit-prefix "
+    "--lfnf --last-failed-no-failures --log-auto-indent --log-cli-date-format "
+    "--log-cli-format --log-cli-level --log-date-format --log-disable --log-file "
+    "--log-file-date-format --log-file-format --log-file-level --log-file-mode "
+    "--log-format --log-level --max-warnings --maxfail --override-ini --pastebin "
+    "--pdbcls --pythonwarnings --report-chars --rootdir --show-capture --tb "
+    "--verbosity -c -k -m -o -p -r -W"
+)
+PYTEST_FLAG_OPTS = _words(
+    "--cache-clear --collect-in-virtualenv --continue-on-collection-errors "
+    "--disable-plugin-autoload --disable-warnings --doctest-continue-on-failure "
+    "--doctest-ignore-import-errors --doctest-modules --failed-first --ff "
+    "--full-trace --keep-duplicates --last-failed --lf --new-first --nf "
+    "--no-fold-skipped --no-header --no-showlocals --no-summary --noconftest "
+    "--pdb --pyargs --quiet --runxfail --setup-show --showlocals --stepwise "
+    "--stepwise-reset --stepwise-skip --strict --strict-config --strict-markers "
+    "--trace --trace-config --verbose --xfail-tb -l -q -s -v -x"
+)
+REQUIRED_GAORI_IDS = {
+    k: "test" if k == "full" else (k if k == "test-release" else f"test-{k}")
+    for k in ("full", "prepare", "unit", "int", "e2e", "deploy", "test-release")
+}
+CONDITIONAL_GAORI_IDS = {
+    k: k if k == "release" else f"test-{k}"
+    for k in _words(
+        "release e2e-system e2e-ui deploy-unit deploy-int deploy-e2e "
+        "deploy-e2e-system deploy-e2e-ui test-release-unit test-release-int "
+        "test-release-e2e"
+    )
+}
 TARGET_PATTERN = re.compile(r"^([^\s:#=][^:=]*?):(?![=])(.*)$")
 PINNED_BUN_PATTERN = re.compile(r"^bun@\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
 GO_GINKGO_MODULE = "github.com/onsi/ginkgo/v2"
@@ -74,33 +121,59 @@ class JsonArgumentParser(argparse.ArgumentParser):
 
 
 def strict_json_loads(content: str) -> Any:
-    def object_from_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        result: dict[str, Any] = {}
-        for key, value in pairs:
-            if key in result:
+    def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        res: dict[str, Any] = {}
+        for k, v in pairs:
+            if k in res:
                 raise ValueError("duplicate JSON key")
-            result[key] = value
-        return result
+            res[k] = v
+        return res
 
-    def reject_constant(_value: str) -> None:
-        raise ValueError("invalid JSON constant")
-
-    def finite_float(value: str) -> float:
-        parsed = float(value)
-        if not math.isfinite(parsed):
+    def _float(v: str) -> float:
+        f = float(v)
+        if not math.isfinite(f):
             raise ValueError("non-finite JSON number")
-        return parsed
+        return f
 
     return json.loads(
         content,
-        object_pairs_hook=object_from_pairs,
-        parse_constant=reject_constant,
-        parse_float=finite_float,
+        object_pairs_hook=_pairs,
+        parse_constant=lambda _: (_ for _ in ()).throw(
+            ValueError("invalid JSON constant")
+        ),
+        parse_float=_float,
     )
 
 
 def finding(code: str, severity: str, message: str) -> dict[str, str]:
     return {"code": code, "severity": severity, "message": message}
+
+
+def _err(findings: list[dict[str, str]], code: str, message: str) -> None:
+    findings.append(finding(code, "error", message))
+
+
+def _unv(findings: list[dict[str, str]], code: str, message: str) -> None:
+    findings.append(finding(code, "unverifiable", message))
+
+
+def _stages_run_canonical(
+    commands: dict[str, list[str]], int_na: bool, pattern: str, extra: Any = None
+) -> bool:
+    return bool(commands["test-unit"]) and all(
+        (stage == "test-int" and int_na)
+        or (
+            bool(commands[stage])
+            and any(
+                command_preserves_failure(c)
+                and command_executes_tests(c)
+                and command_has_runner(pattern, c)
+                and (extra is None or extra(c))
+                for c in commands[stage]
+            )
+        )
+        for stage in ("test-unit", "test-int")
+    )
 
 
 def sensitive_relative_path(path: Path, repository: Path) -> bool:
@@ -145,39 +218,28 @@ def detect_languages(repository: Path, package: dict[str, Any] | None) -> list[s
     if typescript_manifest:
         languages.add("typescript")
     if python_authority:
-        python_product = False
+        py_prod = False
         try:
-            config = tomllib.loads(
+            cfg = tomllib.loads(
                 read_optional_text(repository / "pyproject.toml", repository)
             )
-            tool = config.get("tool", {})
-            python_product = (
-                python_product
-                or isinstance(config.get("project"), dict)
-                or (isinstance(tool, dict) and isinstance(tool.get("poetry"), dict))
+            tool = cfg.get("tool", {})
+            py_prod = isinstance(cfg.get("project"), dict) or (
+                isinstance(tool, dict) and isinstance(tool.get("poetry"), dict)
             )
         except (ValueError, RecursionError):
             pass
-        setup_config = configparser.ConfigParser(interpolation=None)
+        ini = _read_ini(repository, "setup.cfg")
+        py_prod = py_prod or bool(ini and ini.has_section("metadata"))
         try:
-            setup_config.read_string(
-                read_optional_text(repository / "setup.cfg", repository)
-            )
-            python_product = python_product or setup_config.has_section("metadata")
-        except configparser.Error:
-            pass
-        try:
-            setup_tree = ast.parse(
-                read_optional_text(repository / "setup.py", repository)
-            )
-            python_product = python_product or any(
-                isinstance(node, ast.Call)
-                and any(keyword.arg == "name" for keyword in node.keywords)
-                for node in ast.walk(setup_tree)
+            tree = ast.parse(read_optional_text(repository / "setup.py", repository))
+            py_prod = py_prod or any(
+                isinstance(n, ast.Call) and any(kw.arg == "name" for kw in n.keywords)
+                for n in ast.walk(tree)
             )
         except (SyntaxError, ValueError, RecursionError):
             pass
-        if not languages or python_product:
+        if not languages or py_prod:
             languages.add("python")
     if "python" not in languages:
         executable_authority = read_optional_text(repository / "Makefile", repository)
@@ -212,103 +274,6 @@ def detect_languages(repository: Path, package: dict[str, Any] | None) -> list[s
                     None,
                 )
                 if pytest_index is not None:
-                    pytest_options_with_values = {
-                        "--assert",
-                        "--basetemp",
-                        "--capture",
-                        "--color",
-                        "--confcutdir",
-                        "--debug",
-                        "--deselect",
-                        "--doctest-glob",
-                        "--doctest-report",
-                        "--durations",
-                        "--durations-min",
-                        "--import-mode",
-                        "--ignore",
-                        "--ignore-glob",
-                        "--junitxml",
-                        "--junit-xml",
-                        "--junitprefix",
-                        "--junit-prefix",
-                        "--lfnf",
-                        "--last-failed-no-failures",
-                        "--log-auto-indent",
-                        "--log-cli-date-format",
-                        "--log-cli-format",
-                        "--log-cli-level",
-                        "--log-date-format",
-                        "--log-disable",
-                        "--log-file",
-                        "--log-file-date-format",
-                        "--log-file-format",
-                        "--log-file-level",
-                        "--log-file-mode",
-                        "--log-format",
-                        "--log-level",
-                        "--max-warnings",
-                        "--maxfail",
-                        "--override-ini",
-                        "--pastebin",
-                        "--pdbcls",
-                        "--pythonwarnings",
-                        "--report-chars",
-                        "--rootdir",
-                        "--show-capture",
-                        "--tb",
-                        "--verbosity",
-                        "-c",
-                        "-k",
-                        "-m",
-                        "-o",
-                        "-p",
-                        "-r",
-                        "-W",
-                    }
-                    pytest_options_without_values = {
-                        "--cache-clear",
-                        "--collect-in-virtualenv",
-                        "--continue-on-collection-errors",
-                        "--disable-plugin-autoload",
-                        "--disable-warnings",
-                        "--doctest-continue-on-failure",
-                        "--doctest-ignore-import-errors",
-                        "--doctest-modules",
-                        "--failed-first",
-                        "--ff",
-                        "--full-trace",
-                        "--keep-duplicates",
-                        "--last-failed",
-                        "--lf",
-                        "--new-first",
-                        "--nf",
-                        "--no-fold-skipped",
-                        "--no-header",
-                        "--no-showlocals",
-                        "--no-summary",
-                        "--noconftest",
-                        "--pdb",
-                        "--pyargs",
-                        "--quiet",
-                        "--runxfail",
-                        "--setup-show",
-                        "--showlocals",
-                        "--stepwise",
-                        "--stepwise-reset",
-                        "--stepwise-skip",
-                        "--strict",
-                        "--strict-config",
-                        "--strict-markers",
-                        "--trace",
-                        "--trace-config",
-                        "--verbose",
-                        "--xfail-tb",
-                        "-l",
-                        "-q",
-                        "-s",
-                        "-v",
-                        "-x",
-                    }
                     skip_value = False
                     ambiguous_option = False
                     for token in tokens[pytest_index + 1 :]:
@@ -320,11 +285,11 @@ def detect_languages(repository: Path, package: dict[str, Any] | None) -> list[s
                         option = token.split("=", 1)[0]
                         if token == "--":
                             continue
-                        if option in pytest_options_with_values:
+                        if option in PYTEST_VALUE_OPTS:
                             skip_value = "=" not in token
                             continue
                         if token.startswith("-"):
-                            if option not in pytest_options_without_values:
+                            if option not in PYTEST_FLAG_OPTS:
                                 ambiguous_option = True
                                 break
                             continue
@@ -353,27 +318,11 @@ def detect_languages(repository: Path, package: dict[str, Any] | None) -> list[s
             safe_repository_file(path, repository)
             and not sensitive_relative_path(path, repository)
             for path in repository.rglob("*.py")
-            if not any(
-                part
-                in {
-                    ".git",
-                    ".tox",
-                    ".venv",
-                    "node_modules",
-                    "vendor",
-                    "venv",
-                    "tests",
-                    "test",
-                    "fixtures",
-                    "docs",
-                    "tools",
-                    "scripts",
-                    "generated",
-                    "dist",
-                    "build",
-                }
-                for part in path.relative_to(repository).parts
-            )
+            if not (
+                EXCLUDED_TREE_DIRS
+                | {"tools", "scripts"}
+                - {"coverage", "_workspace", "testdata", "documentation"}
+            ).intersection(path.relative_to(repository).parts)
             and path != repository / "setup.py"
             and not typescript_owned_e2e_source(path)
         )
@@ -384,120 +333,82 @@ def detect_languages(repository: Path, package: dict[str, Any] | None) -> list[s
 
 def product_workspaces(repository: Path) -> dict[str, Any]:
     """Discover bounded product module facts without evaluating workspace code."""
-    excluded = {
-        ".git",
-        ".venv",
-        "venv",
-        ".tox",
-        "node_modules",
-        "vendor",
-        "generated",
-        "dist",
-        "build",
-        "target",
-        "coverage",
-        "_workspace",
-        "fixtures",
-        "testdata",
-        "tests",
-        "test",
-        "docs",
-        "documentation",
-    }
+    ext_map = dict(
+        p.split(":")
+        for p in _words(
+            ".csproj:csharp .java:java .kt:kotlin .swift:swift .c:c .cpp:cpp .rb:ruby .js:javascript"
+        )
+    )
+    js_cfg = _words(
+        "eslint.config.js .eslintrc.js prettier.config.js .prettierrc.js vite.config.js vitest.config.js rollup.config.js webpack.config.js postcss.config.js tailwind.config.js"
+    )
     modules: list[dict[str, Any]] = []
-    pending = [repository]
-    gaps: list[str] = []
-    unsupported: set[str] = set()
+    pending, gaps, unsupported = [repository], [], set()
     while pending:
-        directory = pending.pop()
+        d = pending.pop()
+        rel = str(d.relative_to(repository))
         try:
-            children = list(directory.iterdir())
+            children = list(d.iterdir())
         except OSError:
-            gaps.append(str(directory.relative_to(repository)) or ".")
+            gaps.append(rel or ".")
             continue
-        for child in children:
-            if sensitive_relative_path(child, repository):
+        for c in children:
+            if sensitive_relative_path(c, repository):
                 continue
-            if child.is_symlink():
-                gaps.append(str(child.relative_to(repository)))
+            if c.is_symlink():
+                gaps.append(str(c.relative_to(repository)))
                 continue
             if (
-                child.is_dir()
-                and child.name not in excluded
-                and not child.name.startswith(".")
+                c.is_dir()
+                and c.name not in EXCLUDED_TREE_DIRS
+                and not c.name.startswith(".")
             ):
-                pending.append(child)
-            unsupported_suffixes = {
-                ".csproj": "csharp",
-                ".java": "java",
-                ".kt": "kotlin",
-                ".swift": "swift",
-                ".c": "c",
-                ".cpp": "cpp",
-                ".rb": "ruby",
-                ".js": "javascript",
-            }
-            javascript_config = child.name in {
-                "eslint.config.js",
-                ".eslintrc.js",
-                "prettier.config.js",
-                ".prettierrc.js",
-                "vite.config.js",
-                "vitest.config.js",
-                "rollup.config.js",
-                "webpack.config.js",
-                "postcss.config.js",
-                "tailwind.config.js",
-            }
-            if (
-                child.suffix in unsupported_suffixes
-                and child.is_file()
-                and not javascript_config
-            ):
-                unsupported.add(unsupported_suffixes[child.suffix])
-        if directory == repository:
+                pending.append(c)
+            if c.suffix in ext_map and c.is_file() and c.name not in js_cfg:
+                unsupported.add(ext_map[c.suffix])
+        if d == repository:
             continue
-        languages: set[str] = set()
-        for name, language in (
-            ("go.mod", "go"),
-            ("Cargo.toml", "rust"),
-            ("pubspec.yaml", "dart"),
-        ):
-            if safe_repository_file(directory / name, repository):
-                languages.add(language)
-        if safe_repository_file(directory / "pyproject.toml", repository):
+        langs = {
+            l
+            for n, l in (
+                ("go.mod", "go"),
+                ("Cargo.toml", "rust"),
+                ("pubspec.yaml", "dart"),
+            )
+            if safe_repository_file(d / n, repository)
+        }
+        if safe_repository_file(d / "pyproject.toml", repository):
             try:
-                config = tomllib.loads((directory / "pyproject.toml").read_text())
-                tool = config.get("tool", {})
+                cfg = tomllib.loads((d / "pyproject.toml").read_text())
+                tool = cfg.get("tool", {})
                 if not isinstance(tool, dict):
-                    gaps.append(str(directory.relative_to(repository)))
-                if isinstance(config.get("project"), dict) or (
+                    gaps.append(rel)
+                if isinstance(cfg.get("project"), dict) or (
                     isinstance(tool, dict) and isinstance(tool.get("poetry"), dict)
                 ):
-                    languages.add("python")
+                    langs.add("python")
             except (OSError, UnicodeError, ValueError, RecursionError):
-                gaps.append(str(directory.relative_to(repository)))
-        package, package_result = read_package(directory)
-        if package_result.get("error"):
-            gaps.append(str(directory.relative_to(repository)))
-        if "typescript" in package_dependencies(package) or any(
-            safe_repository_file(path, repository)
-            for path in directory.glob("tsconfig*.json")
+                gaps.append(rel)
+        pkg, pkg_res = read_package(d)
+        if pkg_res.get("error"):
+            gaps.append(rel)
+        if "typescript" in package_dependencies(pkg) or any(
+            safe_repository_file(p, repository) for p in d.glob("tsconfig*.json")
         ):
-            languages.add("typescript")
-        if languages:
+            langs.add("typescript")
+        if langs:
             modules.append(
                 {
-                    "path": str(directory.relative_to(repository)),
-                    "languages": sorted(languages),
+                    "path": rel,
+                    "languages": sorted(langs),
                     "handlers": "requires-source-inspection",
                 }
             )
     return {
-        "modules": sorted(modules, key=lambda row: row["path"]),
+        "modules": sorted(modules, key=lambda r: r["path"]),
         "unverified_paths": sorted(set(gaps)),
         "unsupported_languages": sorted(unsupported),
-        "excluded_tree_names": sorted(excluded),
+        "excluded_tree_names": sorted(EXCLUDED_TREE_DIRS),
         "classification": "manifest-candidates-require-product-role-inspection",
         "discovery_complete": False,
     }
@@ -532,49 +443,31 @@ def nonempty_repository_file(path: Path, repository: Path) -> bool:
 
 
 def unsafe_root_authorities(repository: Path) -> list[str]:
+    names = _words(
+        "go.mod Cargo.toml pyproject.toml setup.py setup.cfg pytest.ini tox.ini "
+        "pubspec.yaml package.json bun.lock bun.lockb package-lock.json "
+        "npm-shrinkwrap.json pnpm-lock.yaml yarn.lock TESTING.md Makefile"
+    )
     candidates = [
-        repository / name
-        for name in (
-            "go.mod",
-            "Cargo.toml",
-            "pyproject.toml",
-            "setup.py",
-            "setup.cfg",
-            "pytest.ini",
-            "tox.ini",
-            "pubspec.yaml",
-            "package.json",
-            "bun.lock",
-            "bun.lockb",
-            "package-lock.json",
-            "npm-shrinkwrap.json",
-            "pnpm-lock.yaml",
-            "yarn.lock",
-            "TESTING.md",
-            "Makefile",
-        )
+        *(repository / name for name in names),
+        *repository.glob("requirements*.txt"),
+        *repository.glob("tsconfig*.json"),
     ]
-    candidates.extend(repository.glob("requirements*.txt"))
-    candidates.extend(repository.glob("tsconfig*.json"))
     return sorted(
-        str(path.relative_to(repository))
-        for path in candidates
-        if (path.exists() or path.is_symlink())
-        and not safe_repository_file(path, repository)
+        str(p.relative_to(repository))
+        for p in candidates
+        if (p.exists() or p.is_symlink()) and not safe_repository_file(p, repository)
     )
 
 
 def lexical_path_symlinked(path: Path) -> bool:
-    lexical = path if path.is_absolute() else Path.cwd() / path
-    current = Path(lexical.anchor)
-    for part in lexical.parts[1:]:
-        if part == "..":
-            current = current.parent
-            continue
+    lex = path if path.is_absolute() else Path.cwd() / path
+    cur = Path(lex.anchor)
+    for part in lex.parts[1:]:
         if part == ".":
             continue
-        current = current / part
-        if current.is_symlink():
+        cur = cur.parent if part == ".." else cur / part
+        if part != ".." and cur.is_symlink():
             return True
     return False
 
@@ -595,14 +488,15 @@ def read_optional_text(path: Path, repository: Path) -> str:
 
 
 def package_dependencies(package: dict[str, Any] | None) -> set[str]:
-    dependencies: set[str] = set()
     if package is None:
-        return dependencies
-    for key in ("dependencies", "devDependencies", "peerDependencies"):
-        value = package.get(key)
-        if isinstance(value, dict):
-            dependencies.update(name for name in value if isinstance(name, str))
-    return dependencies
+        return set()
+    return {
+        k
+        for sec in ("dependencies", "devDependencies", "peerDependencies")
+        if isinstance(m := package.get(sec), dict)
+        for k in m
+        if isinstance(k, str)
+    }
 
 
 def framework_entry(
@@ -631,31 +525,42 @@ def stage_commands(
         read_optional_text(repository / "Makefile", repository)
     )
     variables = make_variable_values(repository)
-    scripts_value = package.get("scripts") if package else None
-    scripts = scripts_value if isinstance(scripts_value, dict) else {}
+    scripts = (
+        package.get("scripts")
+        if package and isinstance(package.get("scripts"), dict)
+        else {}
+    )
     commands: dict[str, list[str]] = {}
-    for stage in ("test-unit", "test-int", "test-e2e"):
+    for stage in ("test-unit", "test-int", "test-e2e", "test-deploy", "test-release"):
         reachable = make_stage_commands(targets, stage)
-        commands[stage] = []
+        expanded: list[str] = []
         for command in reachable or []:
             sequence = recipe_sequence(command)
             if not sequence or not command_preserves_failure(command):
-                commands[stage].append(command)
+                expanded.append(command)
                 continue
             for words in sequence:
+                if words[0] in {"$(MAKE)", "${MAKE}"}:
+                    args = (
+                        words[2:]
+                        if words[1:2] == ["--no-print-directory"]
+                        else words[1:]
+                    )
+                    if len(args) == 1 and args[0] != stage:
+                        sub = make_stage_commands(targets, args[0]) or []
+                        expanded.extend(sub)
+                        continue
                 script_name = stage.replace("test-", "test:")
                 if (
                     words
-                    in (
-                        [runner, "run", script_name]
-                        for runner in ("bun", "$(BUN)", "${BUN}")
-                    )
+                    in ([r, "run", script_name] for r in ("bun", "$(BUN)", "${BUN}"))
                     and runner_variable_is(command, "BUN", "bun", variables)
                     and isinstance(scripts.get(script_name), str)
                 ):
-                    commands[stage].append(scripts[script_name])
+                    expanded.append(scripts[script_name])
                 else:
-                    commands[stage].append(shlex.join(words))
+                    expanded.append(shlex.join(words))
+        commands[stage] = expanded
     return commands
 
 
@@ -735,39 +640,36 @@ def command_preserves_failure(command: str) -> bool:
 
 
 def command_executes_tests(command: str) -> bool:
-    sequence = recipe_sequence(command)
-    if sequence is None:
+    seq = recipe_sequence(command)
+    if seq is None:
         return False
-    for words in sequence:
-        normalized = " ".join(words)
-        without_runner = re.sub(
-            r"^\$[({][A-Za-z_][A-Za-z0-9_]*[)}]\s+", "", normalized, count=1
-        )
+    for words in seq:
+        norm = " ".join(unwrap_command_words(words))
+        wo_runner = re.sub(r"^\$[({][A-Za-z_][A-Za-z0-9_]*[)}]\s+", "", norm, count=1)
         if (
-            INFORMATION_ONLY_ARGUMENT.search(normalized)
-            or INFORMATION_ONLY_SUBCOMMAND.search(normalized)
-            or OPAQUE_SHELL_EXPANSION.search(without_runner)
+            INFORMATION_ONLY_ARGUMENT.search(norm)
+            or INFORMATION_ONLY_SUBCOMMAND.search(norm)
+            or OPAQUE_SHELL_EXPANSION.search(wo_runner)
         ):
             return False
     return True
 
 
 def command_has_runner(pattern: str, command: str) -> bool:
-    sequence = recipe_sequence(command)
-    return bool(sequence) and any(
-        re.search(pattern, " ".join(words)) for words in sequence
+    seq = recipe_sequence(command)
+    return bool(seq) and any(
+        re.search(pattern, " ".join(unwrap_command_words(w))) for w in seq
     )
 
 
 def literal_logging(command: str) -> bool:
-    sequence = recipe_sequence(command)
+    seq = recipe_sequence(command)
     return (
-        bool(sequence)
+        bool(seq)
         and command_preserves_failure(command)
         and all(
-            words[0] in {"echo", "printf"}
-            and not any("$" in word or "`" in word for word in words[1:])
-            for words in sequence
+            w[0] in {"echo", "printf"} and not any("$" in x or "`" in x for x in w[1:])
+            for w in seq
         )
     )
 
@@ -918,31 +820,41 @@ def make_variable_values(repository: Path) -> dict[str, set[str]]:
     }
 
 
+def _read_ini(repository: Path, name: str) -> configparser.ConfigParser | None:
+    content = read_optional_text(repository / name, repository)
+    if not content:
+        return None
+    parser = configparser.ConfigParser(interpolation=None)
+    try:
+        parser.read_string(content)
+    except configparser.Error:
+        return None
+    return parser
+
+
 def pytest_control_only_configuration(
     repository: Path, make_variables: dict[str, set[str]]
 ) -> bool:
+    def _info_only(v: str) -> bool:
+        return bool(INFORMATION_ONLY_ARGUMENT.search(normalize_shell_token_joins(v)))
+
     if any(
-        INFORMATION_ONLY_ARGUMENT.search(normalize_shell_token_joins(value))
-        or OPAQUE_SHELL_EXPANSION.search(value)
-        for value in make_variables.get("PYTEST_ADDOPTS", set())
+        _info_only(v) or OPAQUE_SHELL_EXPANSION.search(v)
+        for v in make_variables.get("PYTEST_ADDOPTS", set())
     ):
         return True
-    pyproject_content = read_optional_text(repository / "pyproject.toml", repository)
-    if pyproject_content:
+    py = read_optional_text(repository / "pyproject.toml", repository)
+    if py:
         try:
-            pyproject = tomllib.loads(pyproject_content)
-            addopts = (
-                pyproject.get("tool", {})
+            ao = (
+                tomllib.loads(py)
+                .get("tool", {})
                 .get("pytest", {})
                 .get("ini_options", {})
                 .get("addopts")
             )
-            values = addopts if isinstance(addopts, list) else [addopts]
-            if any(
-                isinstance(value, str)
-                and INFORMATION_ONLY_ARGUMENT.search(normalize_shell_token_joins(value))
-                for value in values
-            ):
+            vals = ao if isinstance(ao, list) else [ao]
+            if any(isinstance(v, str) and _info_only(v) for v in vals):
                 return True
         except (tomllib.TOMLDecodeError, AttributeError):
             pass
@@ -951,115 +863,97 @@ def pytest_control_only_configuration(
         ("setup.cfg", ("tool:pytest", "pytest")),
         ("tox.ini", ("pytest", "tool:pytest")),
     ):
-        content = read_optional_text(repository / name, repository)
-        parser = configparser.ConfigParser(interpolation=None)
-        try:
-            parser.read_string(content)
-        except configparser.Error:
-            continue
-        if any(
-            parser.has_option(section, "addopts")
-            and INFORMATION_ONLY_ARGUMENT.search(
-                normalize_shell_token_joins(parser.get(section, "addopts"))
-            )
-            for section in sections
+        p = _read_ini(repository, name)
+        if p and any(
+            p.has_option(s, "addopts") and _info_only(p.get(s, "addopts"))
+            for s in sections
         ):
             return True
     return False
 
 
 def invalid_python_config_authorities(repository: Path) -> set[str]:
-    invalid: set[str] = set()
-    for name in ("pytest.ini", "setup.cfg", "tox.ini"):
-        content = read_optional_text(repository / name, repository)
-        if not content:
-            continue
-        parser = configparser.ConfigParser(interpolation=None)
+    bad = {
+        n
+        for n in ("pytest.ini", "setup.cfg", "tox.ini")
+        if read_optional_text(repository / n, repository)
+        and _read_ini(repository, n) is None
+    }
+    sc = read_optional_text(repository / "setup.py", repository)
+    if sc:
         try:
-            parser.read_string(content)
-        except configparser.Error:
-            invalid.add(name)
-    setup_content = read_optional_text(repository / "setup.py", repository)
-    if setup_content:
-        try:
-            ast.parse(setup_content, filename="setup.py")
+            ast.parse(sc, filename="setup.py")
         except SyntaxError:
-            invalid.add("setup.py")
+            bad.add("setup.py")
+    spec = r"pytest(?:\[[0-9A-Za-z_.-]+(?:,[0-9A-Za-z_.-]+)*\])?"
     for path in sorted(repository.glob("requirements*.txt")):
-        content = read_optional_text(path, repository)
-        pytest_lines = [
-            line.split("#", 1)[0].strip()
-            for line in content.splitlines()
+        lines = [
+            ln.split("#", 1)[0].strip()
+            for ln in read_optional_text(path, repository).splitlines()
+        ]
+        py_lines = [
+            ln
+            for ln in lines
             if re.match(
-                r"^pytest(?:\[|\s*(?:===|==|~=|!=|<=|>=|<|>|@))",
-                line.split("#", 1)[0].strip(),
-                re.IGNORECASE,
+                r"^pytest(?:\[|\s*(?:===|==|~=|!=|<=|>=|<|>|@))", ln, re.IGNORECASE
             )
         ]
         if any(
-            re.fullmatch(
-                r"pytest(?:\[[0-9A-Za-z_.-]+(?:,[0-9A-Za-z_.-]+)*\])?"
-                r"(?:==|>=)[0-9A-Za-z][0-9A-Za-z.+-]*",
-                line,
-                re.IGNORECASE,
+            not re.fullmatch(
+                rf"{spec}(?:==|>=)[0-9A-Za-z][0-9A-Za-z.+-]*", ln, re.IGNORECASE
             )
-            is None
-            for line in pytest_lines
+            for ln in py_lines
         ):
-            invalid.add(path.name)
-    return invalid
+            bad.add(path.name)
+    return bad
 
 
 def pytest_requirement(value: str) -> bool:
+    pat = r"^pytest(?:\[[0-9A-Za-z_.-]+(?:,[0-9A-Za-z_.-]+)*\])?(?:\s*(?:===|==|~=|!=|<=|>=|<|>|@)\s*|$)"
+    return re.match(pat, value.strip(), re.IGNORECASE) is not None
+
+
+def requirement_values(v: Any) -> list[str]:
     return (
-        re.match(
-            r"^pytest(?:\[[0-9A-Za-z_.-]+(?:,[0-9A-Za-z_.-]+)*\])?"
-            r"(?:\s*(?:===|==|~=|!=|<=|>=|<|>|@)\s*|$)",
-            value.strip(),
-            re.IGNORECASE,
+        [v]
+        if isinstance(v, str)
+        else (
+            [x for x in v if isinstance(x, str)]
+            if isinstance(v, list)
+            else ([str(k) for k in v] if isinstance(v, dict) else [])
         )
-        is not None
     )
 
 
-def requirement_values(value: Any) -> list[str]:
-    if isinstance(value, str):
-        return [value]
-    if isinstance(value, list):
-        return [item for item in value if isinstance(item, str)]
-    if isinstance(value, dict):
-        return [str(name) for name in value]
-    return []
-
-
 def pyproject_declares_pytest(pyproject: dict[str, Any]) -> bool:
-    candidates: list[str] = []
-    project = pyproject.get("project")
-    if isinstance(project, dict):
-        candidates.extend(requirement_values(project.get("dependencies")))
-        optional = project.get("optional-dependencies")
-        if isinstance(optional, dict):
-            for requirements in optional.values():
-                candidates.extend(requirement_values(requirements))
-
+    c: list[str] = []
+    proj = pyproject.get("project")
+    if isinstance(proj, dict):
+        c += requirement_values(proj.get("dependencies"))
+        opt = proj.get("optional-dependencies")
+        if isinstance(opt, dict):
+            for reqs in opt.values():
+                c += requirement_values(reqs)
     tool = pyproject.get("tool")
     poetry = tool.get("poetry") if isinstance(tool, dict) else None
     if isinstance(poetry, dict):
-        candidates.extend(requirement_values(poetry.get("dependencies")))
-        candidates.extend(requirement_values(poetry.get("dev-dependencies")))
-        groups = poetry.get("group")
-        if isinstance(groups, dict):
-            for group in groups.values():
-                if isinstance(group, dict):
-                    candidates.extend(requirement_values(group.get("dependencies")))
-    return any(pytest_requirement(value) for value in candidates)
+        for k in ("dependencies", "dev-dependencies"):
+            c += requirement_values(poetry.get(k))
+        for g in (
+            (poetry.get("group") or {}).values()
+            if isinstance(poetry.get("group"), dict)
+            else ()
+        ):
+            if isinstance(g, dict):
+                c += requirement_values(g.get("dependencies"))
+    return any(pytest_requirement(v) for v in c)
 
 
 def python_authority_declares_pytest(path: Path, repository: Path) -> bool:
     content = read_optional_text(path, repository)
     if path.name.startswith("requirements") and path.suffix == ".txt":
         return any(
-            pytest_requirement(line.split("#", 1)[0]) for line in content.splitlines()
+            pytest_requirement(ln.split("#", 1)[0]) for ln in content.splitlines()
         )
     if path.name == "setup.py":
         try:
@@ -1067,71 +961,58 @@ def python_authority_declares_pytest(path: Path, repository: Path) -> bool:
         except SyntaxError:
             return False
 
-        def ast_dependency_values(value: ast.AST) -> list[str]:
-            if isinstance(value, ast.Constant) and isinstance(value.value, str):
-                return [value.value]
-            if isinstance(value, (ast.List, ast.Tuple, ast.Set)):
-                return [
-                    item
-                    for child in value.elts
-                    for item in ast_dependency_values(child)
-                ]
-            if isinstance(value, ast.Dict):
-                return [
-                    item
-                    for child in value.values
-                    for item in ast_dependency_values(child)
-                ]
-            return []
+        def _vals(node: ast.AST) -> list[str]:
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                return [node.value]
+            children = (
+                node.elts
+                if isinstance(node, (ast.List, ast.Tuple, ast.Set))
+                else (node.values if isinstance(node, ast.Dict) else ())
+            )
+            return [item for ch in children for item in _vals(ch)]
 
-        candidates: list[str] = []
-        for node in ast.walk(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            for keyword in node.keywords:
-                if keyword.arg not in {
-                    "install_requires",
-                    "tests_require",
-                    "extras_require",
-                }:
-                    continue
-                candidates.extend(ast_dependency_values(keyword.value))
-        return any(pytest_requirement(value) for value in candidates)
-    parser = configparser.ConfigParser(interpolation=None)
-    try:
-        parser.read_string(content)
-    except configparser.Error:
-        return False
-    candidates = []
-    for section in parser.sections():
-        for option, value in parser.items(section):
-            if option in {"install_requires", "tests_require"} or section.startswith(
-                "options.extras_require"
-            ):
-                candidates.extend(value.splitlines())
-    return any(pytest_requirement(value) for value in candidates)
+        keys = {"install_requires", "tests_require", "extras_require"}
+        return any(
+            pytest_requirement(v)
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Call)
+            for kw in n.keywords
+            if kw.arg in keys
+            for v in _vals(kw.value)
+        )
+    p = _read_ini(repository, path.name)
+    return bool(
+        p
+        and any(
+            pytest_requirement(v)
+            for s in p.sections()
+            for opt, val in p.items(s)
+            if opt in {"install_requires", "tests_require"}
+            or s.startswith("options.extras_require")
+            for v in val.splitlines()
+        )
+    )
 
 
 def command_matches_python_runner(
     command: str, pattern: re.Pattern[str], variables: dict[str, set[str]]
 ) -> bool:
-    sequence = recipe_sequence(command)
-    if sequence is None or len(sequence) != 1:
+    seq = recipe_sequence(command)
+    if seq is None or len(seq) != 1:
         return False
-    match = pattern.search(" ".join(sequence[0]))
+    m = pattern.search(" ".join(unwrap_command_words(seq[0])))
     if (
-        not match
+        not m
         or not command_preserves_failure(command)
         or not command_executes_tests(command)
     ):
         return False
-    runner = match.group("runner")
+    runner = m.group("runner")
     if not runner or not runner.startswith("$"):
         return True
-    name = runner[2:-1]
-    values = variables.get(name, set())
-    return bool(values) and all(
-        re.fullmatch(r"(?:\S*/)?python(?:\d+(?:\.\d+)*)?", value) for value in values
+    vals = variables.get(runner[2:-1], set())
+    return bool(vals) and all(
+        re.fullmatch(r"(?:\S*/)?python(?:\d+(?:\.\d+)*)?", v) for v in vals
     )
 
 
@@ -1162,25 +1043,55 @@ def runner_variable_is(
 def python_stage_parser(
     commands: list[str], variables: dict[str, set[str]]
 ) -> str | None:
-    has_pytest = any(
-        command_contains_python_runner(command, PYTEST_COMMAND_PATTERN, variables)
-        for command in commands
+    def _has(pat: re.Pattern[str]) -> bool:
+        return any(command_contains_python_runner(c, pat, variables) for c in commands)
+
+    has_pytest = _has(PYTEST_COMMAND_PATTERN)
+    has_other = _has(UNITTEST_COMMAND_PATTERN) or _has(LEGACY_PYTHON_COMMAND_PATTERN)
+    return (
+        "pytest" if has_pytest and not has_other else ("generic" if has_other else None)
     )
-    has_unittest = any(
-        command_contains_python_runner(command, UNITTEST_COMMAND_PATTERN, variables)
-        for command in commands
-    )
-    has_legacy = any(
-        command_contains_python_runner(
-            command, LEGACY_PYTHON_COMMAND_PATTERN, variables
-        )
-        for command in commands
-    )
-    if has_pytest and not has_unittest and not has_legacy:
-        return "pytest"
-    if has_unittest or has_legacy:
-        return "generic"
-    return None
+
+
+def unwrap_command_words(words: list[str]) -> list[str]:
+    """Strip leading env/run_prepared.py/mise exec wrappers before runner matching."""
+    env_rx = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+    i = 0
+    while i < len(words):
+        tok, base = words[i], Path(words[i]).name
+        if env_rx.fullmatch(tok) or tok in {"$(RUN_PREPARED)", "${RUN_PREPARED}"}:
+            i += 1
+        elif tok == "env":
+            i += 1
+            while i < len(words) and (
+                words[i] in {"-i", "-0"} or env_rx.fullmatch(words[i])
+            ):
+                i += 1
+        elif base in {"python", "python3"} or re.fullmatch(r"python3(?:\.\d+)+", base):
+            scan = i + 1
+            while (
+                scan < len(words)
+                and words[scan].startswith("-")
+                and words[scan] != "--"
+            ):
+                scan += 1
+            if (
+                scan < len(words)
+                and words[scan].endswith("run_prepared.py")
+                and "--" in words[scan + 1 :]
+            ):
+                i = words.index("--", scan + 1) + 1
+            else:
+                break
+        elif (
+            base == "mise"
+            and words[i + 1 : i + 2] == ["exec"]
+            and "--" in words[i + 2 :]
+        ):
+            i = words.index("--", i + 2) + 1
+        else:
+            break
+    return words[i:] if i < len(words) else words
 
 
 def stage_output_parser(commands: list[str], variables: dict[str, set[str]]) -> str:
@@ -1190,6 +1101,7 @@ def stage_output_parser(commands: list[str], variables: dict[str, set[str]]) -> 
         if not sequence or not command_executes_tests(command):
             return "generic"
         for words in sequence:
+            words = unwrap_command_words(words)
             text = shlex.join(words)
             if command_matches_python_runner(text, PYTEST_COMMAND_PATTERN, variables):
                 families.add("pytest")
@@ -1202,6 +1114,11 @@ def stage_output_parser(commands: list[str], variables: dict[str, set[str]]) -> 
                 words = [words[0], *words[2:]]
             if words[:2] == ["bun", "run"]:
                 words = words[2:]
+                if words[:1] == ["--no-install"]:
+                    words = words[1:]
+            if words[:2] == ["go", "test"] and "-json" not in words[2:]:
+                families.add("go-test")
+                continue
             family = next(
                 (
                     label
@@ -1209,6 +1126,7 @@ def stage_output_parser(commands: list[str], variables: dict[str, set[str]]) -> 
                         (["ginkgo"], "ginkgo"),
                         (["cargo", "test"], "cargo-test"),
                         (["vitest"], "vitest"),
+                        (["playwright", "test"], "playwright"),
                         (["flutter", "test"], "flutter-test"),
                         (["dart", "test"], "dart-test"),
                         (["patrol", "test"], "patrol"),
@@ -1222,24 +1140,32 @@ def stage_output_parser(commands: list[str], variables: dict[str, set[str]]) -> 
 
 
 def source_contains(repository: Path, suffix: str, patterns: tuple[str, ...]) -> bool:
-    ignored = {".git", ".tox", ".venv", "node_modules", "vendor", "venv"}
-    for path in repository.rglob(f"*{suffix}"):
-        if any(part in ignored for part in path.relative_to(repository).parts):
-            continue
-        if sensitive_relative_path(path, repository):
+    ignored = _words(".git .tox .venv node_modules vendor venv")
+    for p in repository.rglob(f"*{suffix}"):
+        if ignored.intersection(
+            p.relative_to(repository).parts
+        ) or sensitive_relative_path(p, repository):
             continue
         try:
-            if (
-                not safe_repository_file(path, repository)
-                or path.stat().st_size > 1_000_000
-            ):
+            if not safe_repository_file(p, repository) or p.stat().st_size > 1_000_000:
                 continue
         except OSError:
             continue
-        content = read_optional_text(path, repository)
-        if any(re.search(pattern, content) for pattern in patterns):
+        if any(re.search(pat, read_optional_text(p, repository)) for pat in patterns):
             return True
     return False
+
+
+def _is_not_applicable_int(
+    targets: dict[str, list[dict[str, Any]]], cmds: list[str]
+) -> bool:
+    defs = targets.get("test-int", [])
+    if len(defs) != 1:
+        return bool(cmds) and all(literal_logging(c) for c in cmds)
+    if not (set(defs[0]["prerequisites"]) <= {"|", "test-requirements"}):
+        return False
+    recipe = defs[0]["recipe"]
+    return bool(recipe) and all(literal_logging(c) for c in recipe)
 
 
 def inspect_frameworks(
@@ -1251,69 +1177,56 @@ def inspect_frameworks(
     entries: list[dict[str, Any]] = []
     findings: list[dict[str, str]] = []
     commands = stage_commands(repository, package)
+    make_targets, _, _ = parse_makefile(
+        read_optional_text(repository / "Makefile", repository)
+    )
+    int_na = _is_not_applicable_int(make_targets, commands["test-int"])
     make_variables = make_variable_values(repository)
 
     if "go" in languages:
         go_mod = read_optional_text(repository / "go.mod", repository)
         go_sum = read_optional_text(repository / "go.sum", repository)
-        go_mod_dependencies = {
-            fields[0]
-            for line in go_mod.splitlines()
-            if (stripped := line.strip()) and not stripped.startswith("//")
-            if len(fields := stripped.split()) >= 2
-            if fields[0] != "require"
+        go_mod_deps = {
+            f[0]
+            for ln in go_mod.splitlines()
+            if (s := ln.strip())
+            and not s.startswith("//")
+            and len(f := s.split()) >= 2
+            and f[0] != "require"
         } | {
-            fields[1]
-            for line in go_mod.splitlines()
-            if (stripped := line.strip()).startswith("require ")
-            if len(fields := stripped.split()) >= 3
+            f[1]
+            for ln in go_mod.splitlines()
+            if (s := ln.strip()).startswith("require ") and len(f := s.split()) >= 3
         }
-        go_sum_dependencies = {
-            fields[0]
-            for line in go_sum.splitlines()
-            if (stripped := line.strip()) and not stripped.startswith("//")
-            if len(fields := stripped.split()) >= 2
+        go_sum_deps = {
+            f[0]
+            for ln in go_sum.splitlines()
+            if (s := ln.strip()) and not s.startswith("//") and len(f := s.split()) >= 2
         }
-        go_commands = "\n".join(
-            command
-            for stage in ("test-unit", "test-int")
-            for command in commands[stage]
-        )
-        has_ginkgo_command = all(
-            commands[stage]
-            and any(
-                command_preserves_failure(command)
-                and command_executes_tests(command)
-                and command_has_runner(r"^ginkgo(?:\s|$)", command)
-                for command in commands[stage]
-            )
-            for stage in ("test-unit", "test-int")
-        )
-        has_ginkgo_sources = all(
+        go_cmds = "\n".join(c for st in ("test-unit", "test-int") for c in commands[st])
+        has_ginkgo_cmd = _stages_run_canonical(commands, int_na, r"^ginkgo(?:\s|$)")
+        has_ginkgo_src = all(
             source_contains(
                 repository,
                 "_test.go",
                 (
-                    rf'(?m)^\s*(?:import\s+)?(?:[._A-Za-z][A-Za-z0-9_]*\s+)?"{re.escape(name)}(?:/[^"]*)?"',
+                    rf'(?m)^\s*(?:import\s+)?(?:[._A-Za-z][A-Za-z0-9_]*\s+)?"{re.escape(n)}(?:/[^"]*)?"',
                 ),
             )
-            for name in (GO_GINKGO_MODULE, GO_GOMEGA_MODULE)
+            for n in (GO_GINKGO_MODULE, GO_GOMEGA_MODULE)
         )
         detected = [
-            name
-            for name in (GO_GINKGO_MODULE, GO_GOMEGA_MODULE)
-            if name in go_mod_dependencies
-            or name in go_sum_dependencies
-            or name in go_commands
-            or has_ginkgo_sources
+            n
+            for n in (GO_GINKGO_MODULE, GO_GOMEGA_MODULE)
+            if n in go_mod_deps or n in go_sum_deps or n in go_cmds or has_ginkgo_src
         ]
-        dependencies_pinned = all(
-            name in go_mod_dependencies and name in go_sum_dependencies
-            for name in (GO_GINKGO_MODULE, GO_GOMEGA_MODULE)
+        pinned = all(
+            n in go_mod_deps and n in go_sum_deps
+            for n in (GO_GINKGO_MODULE, GO_GOMEGA_MODULE)
         )
         status = (
             "canonical"
-            if dependencies_pinned and has_ginkgo_command and has_ginkgo_sources
+            if pinned and has_ginkgo_cmd and has_ginkgo_src
             else "waiver_required"
         )
         entries.append(
@@ -1342,29 +1255,17 @@ def inspect_frameworks(
     if "python" in languages or python_harness_stages:
         invalid_configs = invalid_python_config_authorities(repository)
         for name in sorted(invalid_configs):
-            findings.append(
-                finding(
-                    "python_config_invalid",
-                    "error",
-                    f"{name} is invalid and cannot prove pytest configuration.",
-                )
-            )
-        pyproject_path = repository / "pyproject.toml"
-        pyproject_content = read_optional_text(pyproject_path, repository)
-        pyproject_valid = True
-        pyproject: dict[str, Any] = {}
+            _err(findings, "python_config_invalid", f"Invalid {name} config.")
+        pyproject_content = read_optional_text(
+            repository / "pyproject.toml", repository
+        )
+        pyproject_valid, pyproject = True, {}
         if pyproject_content:
             try:
                 pyproject = tomllib.loads(pyproject_content)
             except tomllib.TOMLDecodeError:
                 pyproject_valid = False
-                findings.append(
-                    finding(
-                        "pyproject_invalid",
-                        "error",
-                        "pyproject.toml is invalid and cannot prove pytest configuration.",
-                    )
-                )
+                _err(findings, "pyproject_invalid", "Invalid pyproject.toml config.")
         authority_paths = [
             repository / "setup.cfg",
             repository / "setup.py",
@@ -1378,10 +1279,11 @@ def inspect_frameworks(
             if path.name not in invalid_configs
             and not sensitive_relative_path(path, repository)
         )
+        required_py_stages = ("test-unit",) if int_na else ("test-unit", "test-int")
         stage_parsers = {
             stage: python_stage_parser(commands[stage], make_variables)
             for stage in (
-                ("test-unit", "test-int")
+                required_py_stages
                 if "python" in languages
                 else sorted(python_harness_stages)
             )
@@ -1391,20 +1293,20 @@ def inspect_frameworks(
         )
         if pytest_control_only:
             stage_parsers = {stage: None for stage in stage_parsers}
+
+        def _py_has(pat: re.Pattern[str], stages: tuple[str, ...]) -> bool:
+            return any(
+                command_contains_python_runner(c, pat, make_variables)
+                for s in stages
+                for c in commands[s]
+            )
+
         has_pytest_command = "pytest" in stage_parsers.values()
-        has_unittest_command = any(
-            command_contains_python_runner(
-                command, UNITTEST_COMMAND_PATTERN, make_variables
-            )
-            for stage in ("test-unit", "test-int", "test-e2e")
-            for command in commands[stage]
+        has_unittest_command = _py_has(
+            UNITTEST_COMMAND_PATTERN, ("test-unit", "test-int", "test-e2e")
         )
-        has_legacy_runner = any(
-            command_contains_python_runner(
-                command, LEGACY_PYTHON_COMMAND_PATTERN, make_variables
-            )
-            for stage in ("test-unit", "test-int", "test-e2e")
-            for command in commands[stage]
+        has_legacy_runner = _py_has(
+            LEGACY_PYTHON_COMMAND_PATTERN, ("test-unit", "test-int", "test-e2e")
         )
         has_unittest = has_unittest_command or source_contains(
             repository,
@@ -1412,281 +1314,230 @@ def inspect_frameworks(
             (r"(?m)^\s*(?:from\s+unittest\s+import|import\s+unittest\b)",),
         )
         detected = [
-            name
-            for name, present in (
+            n
+            for n, ok in (
                 ("pytest", has_pytest_declaration or has_pytest_command),
                 ("unittest", has_unittest),
                 ("legacy-python-runner", has_legacy_runner),
             )
-            if present
+            if ok
         ]
         status = (
             "canonical"
             if pyproject_valid
             and not invalid_configs
             and has_pytest_declaration
-            and all(parser == "pytest" for parser in stage_parsers.values())
+            and all(p == "pytest" for p in stage_parsers.values())
             and not has_unittest
             and not has_legacy_runner
             else "waiver_required"
         )
-        entries.append(
-            framework_entry(
-                "python",
-                ["pytest"],
-                detected,
-                status,
-                "pytest"
-                if status == "canonical"
-                and any(stage in {"test-unit", "test-int"} for stage in stage_parsers)
-                else "generic",
-            )
+        py_parser = (
+            "pytest"
+            if status == "canonical"
+            and any(s in {"test-unit", "test-int"} for s in stage_parsers)
+            else "generic"
         )
-
-        entries[-1]["stages"] = sorted(set(stage_parsers) | python_harness_stages)
+        py_entry = framework_entry("python", ["pytest"], detected, status, py_parser)
+        py_entry["stages"] = sorted(set(stage_parsers) | python_harness_stages)
         if "test-e2e" in python_harness_stages and not pytest_control_only:
-            entries[-1]["e2e_parser"] = stage_output_parser(
+            py_entry["e2e_parser"] = stage_output_parser(
                 commands["test-e2e"], make_variables
             )
-        entries[-1]["legacy_stages"] = sorted(
-            stage
-            for stage, values in commands.items()
+        py_entry["legacy_stages"] = sorted(
+            s
+            for s, vals in commands.items()
             if any(
-                command_contains_python_runner(command, pattern, make_variables)
-                for command in values
-                for pattern in (UNITTEST_COMMAND_PATTERN, LEGACY_PYTHON_COMMAND_PATTERN)
+                command_contains_python_runner(c, p, make_variables)
+                for c in vals
+                for p in (UNITTEST_COMMAND_PATTERN, LEGACY_PYTHON_COMMAND_PATTERN)
             )
         )
+        entries.append(py_entry)
 
     if "typescript" in languages:
-        unit_int_scripts = [
-            command
-            for stage in ("test-unit", "test-int")
-            for command in commands[stage]
+        scripts_ui = [c for s in ("test-unit", "test-int") for c in commands[s]]
+        joined_ui = "\n".join(v for v in scripts_ui if isinstance(v, str))
+        deps = package_dependencies(package)
+        detected = (
+            ["bun-test"]
+            if any(
+                isinstance(c, str)
+                and command_preserves_failure(c)
+                and command_executes_tests(c)
+                and command_has_runner(r"^bun\s+test(?:\s|$)", c)
+                for c in scripts_ui
+            )
+            else []
+        )
+        detected += [
+            lbl
+            for dep, lbl in (
+                ("vitest", "vitest"),
+                ("jest", "jest"),
+                ("node:test", "node-test"),
+            )
+            if dep in deps or re.search(rf"(?:^|\s){re.escape(dep)}(?:\s|$)", joined_ui)
         ]
-        unit_int_commands = "\n".join(
-            value for value in unit_int_scripts if isinstance(value, str)
-        )
-        dependencies = package_dependencies(package)
-        detected: list[str] = []
-        if any(
-            isinstance(command, str)
-            and command_preserves_failure(command)
-            and command_executes_tests(command)
-            and command_has_runner(r"^bun\s+test(?:\s|$)", command)
-            for command in unit_int_scripts
-        ):
-            detected.append("bun-test")
-        for dependency, label in (
-            ("vitest", "vitest"),
-            ("jest", "jest"),
-            ("node:test", "node-test"),
-        ):
-            if dependency in dependencies or re.search(
-                rf"(?:^|\s){re.escape(dependency)}(?:\s|$)", unit_int_commands
-            ):
-                detected.append(label)
-        runs_vitest = all(
-            commands[stage]
-            and any(
-                command_preserves_failure(command)
+
+        def _vitest_stage(s: str) -> bool:
+            if s == "test-int" and int_na:
+                return True
+            cs = commands[s]
+            return (
+                bool(cs)
                 and any(
-                    command_executes_tests(shlex.join(words))
-                    and command_has_runner(
-                        r"^(?:bun\s+run\s+)?vitest(?:\s|$)", shlex.join(words)
+                    command_preserves_failure(c)
+                    and any(
+                        command_executes_tests(shlex.join(w))
+                        and command_has_runner(
+                            r"^(?:bun\s+run\s+)?vitest(?:\s|$)", shlex.join(w)
+                        )
+                        for w in recipe_sequence(c) or []
                     )
-                    for words in recipe_sequence(command) or []
+                    for c in cs
                 )
-                for command in commands[stage]
-            )
-            and all(
-                command_preserves_failure(command)
                 and all(
-                    literal_logging(shlex.join(words))
-                    or stage_output_parser([shlex.join(words)], make_variables)
-                    != "generic"
-                    for words in recipe_sequence(command) or []
-                )
-                for command in commands[stage]
-            )
-            for stage in ("test-unit", "test-int")
-        )
-        unsupported_python_unit_int = any(
-            isinstance(command, str)
-            and (
-                command_contains_python_runner(
-                    command, UNITTEST_COMMAND_PATTERN, make_variables
-                )
-                or command_contains_python_runner(
-                    command, LEGACY_PYTHON_COMMAND_PATTERN, make_variables
+                    command_preserves_failure(c)
+                    and all(
+                        literal_logging(shlex.join(w))
+                        or stage_output_parser([shlex.join(w)], make_variables)
+                        != "generic"
+                        for w in recipe_sequence(c) or []
+                    )
+                    for c in cs
                 )
             )
-            for command in unit_int_scripts
+
+        bad_py = any(
+            isinstance(c, str)
+            and any(
+                command_contains_python_runner(c, p, make_variables)
+                for p in (UNITTEST_COMMAND_PATTERN, LEGACY_PYTHON_COMMAND_PATTERN)
+            )
+            for c in scripts_ui
         )
-        status = (
-            "canonical"
-            if detected == ["vitest"]
-            and "vitest" in dependencies
-            and runs_vitest
-            and not unsupported_python_unit_int
-            else "waiver_required"
+        ok = (
+            detected == ["vitest"]
+            and "vitest" in deps
+            and bool(commands["test-unit"])
+            and all(_vitest_stage(s) for s in ("test-unit", "test-int"))
+            and not bad_py
         )
+        st = "canonical" if ok else "waiver_required"
         entries.append(
             framework_entry(
                 "typescript",
                 ["vitest"],
                 sorted(set(detected)),
-                status,
-                "vitest" if status == "canonical" else "generic",
+                st,
+                "vitest" if ok else "generic",
             )
         )
 
     if "rust" in languages:
-        runs_cargo_test = all(
-            commands[stage]
-            and any(
-                command_has_runner(
-                    r"^\s*[@+]*\s*(?:cargo|\$\(CARGO\)|\$\{CARGO\})(?:\s+\+\S+)?\s+test(?:\s|$)",
-                    command,
-                )
-                and command_preserves_failure(command)
-                and command_executes_tests(command)
-                and runner_variable_is(command, "CARGO", "cargo", make_variables)
-                for command in commands[stage]
-            )
-            for stage in ("test-unit", "test-int")
+        pat = (
+            r"^\s*[@+]*\s*(?:cargo|\$\(CARGO\)|\$\{CARGO\})(?:\s+\+\S+)?\s+test(?:\s|$)"
         )
-        status = "canonical" if runs_cargo_test else "waiver_required"
+        ok = _stages_run_canonical(
+            commands,
+            int_na,
+            pat,
+            lambda c: runner_variable_is(c, "CARGO", "cargo", make_variables),
+        )
+        st, p = ("canonical", "cargo-test") if ok else ("waiver_required", "generic")
         entries.append(
-            framework_entry(
-                "rust",
-                ["cargo-test"],
-                ["cargo-test"] if runs_cargo_test else [],
-                status,
-                "cargo-test" if status == "canonical" else "generic",
-            )
+            framework_entry("rust", ["cargo-test"], ["cargo-test"] if ok else [], st, p)
         )
 
     if "dart" in languages:
-        pubspec = read_optional_text(repository / "pubspec.yaml", repository)
-        is_flutter = (
-            bool(re.search(r"(?m)^\s*flutter:\s*$", pubspec))
-            or "sdk: flutter" in pubspec
-        )
-        if is_flutter:
-            detected = [
-                name
-                for name in ("flutter_test", "patrol")
-                if re.search(rf"(?m)^\s*{name}:\s*", pubspec)
+        pub = read_optional_text(repository / "pubspec.yaml", repository)
+        if re.search(r"(?m)^\s*flutter:\s*$", pub) or "sdk: flutter" in pub:
+            det = [
+                n
+                for n in ("flutter_test", "patrol")
+                if re.search(rf"(?m)^\s*{n}:\s*", pub)
             ]
-            runs_flutter_test = all(
-                commands[stage]
-                and any(
-                    command_preserves_failure(command)
-                    and command_executes_tests(command)
-                    and command_has_runner(r"^flutter\s+test(?:\s|$)", command)
-                    for command in commands[stage]
-                )
-                for stage in ("test-unit", "test-int")
+            ok = "flutter_test" in det and _stages_run_canonical(
+                commands, int_na, r"^flutter\s+test(?:\s|$)"
             )
-            status = (
-                "canonical"
-                if "flutter_test" in detected and runs_flutter_test
-                else "waiver_required"
+            st, p = (
+                ("canonical", "flutter-test") if ok else ("waiver_required", "generic")
             )
-            entry = framework_entry(
-                "flutter",
-                ["flutter_test", "patrol-e2e"],
-                detected,
-                status,
-                "flutter-test" if status == "canonical" else "generic",
-            )
-            entry["e2e_parser"] = (
+            ep = (
                 "patrol"
-                if "patrol" in detected
+                if "patrol" in det
                 and commands_use_only_runner(commands["test-e2e"], "patrol test")
                 else "generic"
             )
-            entry["e2e_parser_support"] = (
-                "experimental" if entry["e2e_parser"] == "patrol" else "supported"
+            entry = framework_entry(
+                "flutter", ["flutter_test", "patrol-e2e"], det, st, p
+            )
+            entry.update(
+                e2e_parser=ep,
+                e2e_parser_support="experimental" if ep == "patrol" else "supported",
             )
             entries.append(entry)
         else:
-            has_test = bool(re.search(r"(?m)^\s*test:\s*", pubspec))
-            runs_dart_test = all(
-                commands[stage]
-                and any(
-                    command_preserves_failure(command)
-                    and command_executes_tests(command)
-                    and command_has_runner(r"^dart\s+test(?:\s|$)", command)
-                    for command in commands[stage]
-                )
-                for stage in ("test-unit", "test-int")
-            )
-            status = "canonical" if has_test and runs_dart_test else "waiver_required"
-            dart_parser = (
+            ht = bool(re.search(r"(?m)^\s*test:\s*", pub))
+            ok = ht and _stages_run_canonical(commands, int_na, r"^dart\s+test(?:\s|$)")
+            st = "canonical" if ok else "waiver_required"
+            dp = (
                 "dart-test"
-                if status == "canonical"
+                if ok
                 and all(
-                    commands_use_only_runner(commands[stage], "dart test")
-                    for stage in ("test-unit", "test-int")
+                    commands_use_only_runner(commands[s], "dart test")
+                    for s in ("test-unit", "test-int")
                 )
                 else "generic"
             )
+            sup = "experimental" if dp == "dart-test" else "supported"
             entries.append(
                 framework_entry(
                     "dart",
                     ["package:test"],
-                    ["package:test"] if has_test else [],
-                    status,
-                    dart_parser,
-                    "experimental" if dart_parser == "dart-test" else "supported",
+                    ["package:test"] if ht else [],
+                    st,
+                    dp,
+                    sup,
                 )
             )
 
     for entry in entries:
         if entry["status"] == "waiver_required":
-            findings.append(
-                finding(
-                    "framework_waiver_required",
-                    "unverifiable",
-                    f"{entry['language']} framework evidence needs source inspection for {', '.join(entry.get('legacy_stages') or entry.get('stages', ['test-unit', 'test-int']))}; inspect the affected layer and any approved AQTEST-009 waiver.",
-                )
+            layers = ", ".join(
+                entry.get("legacy_stages")
+                or entry.get("stages", ["test-unit", "test-int"])
+            )
+            _unv(
+                findings,
+                "framework_waiver_required",
+                f"{entry['language']} AQTEST-009: {layers}.",
             )
 
     unproven_stages: set[str] = set()
     output_commands = dict(commands)
     if make_result["present"]:
-        targets, _, _ = parse_makefile(
-            read_optional_text(repository / "Makefile", repository)
-        )
         for stage in commands:
-            definitions = (
-                make_result.get("targets", {}).get(stage, {}).get("definitions", [])
-            )
+            defs = make_result.get("targets", {}).get(stage, {}).get("definitions", [])
             if (
                 make_result.get("global_shell_semantics", True)
                 or make_result.get("authority_includes_unresolved", True)
-                or len(definitions) != 1
-                or not definitions[0]["recipe_command_count"]
-                or definitions[0]["execution_unverifiable"]
+                or len(defs) != 1
+                or not defs[0]["recipe_command_count"]
+                or defs[0]["execution_unverifiable"]
                 or make_result.get("output_unverifiable", True)
+                or make_stage_commands(make_targets, stage) is None
             ):
-                unproven_stages.add(stage)
-                continue
-            reachable = make_stage_commands(targets, stage)
-            if reachable is None:
                 unproven_stages.add(stage)
 
     specialized = [entry["unit_int_parser"] for entry in entries]
     unit_int_parser = specialized[0] if len(specialized) == 1 else "generic"
     for entry in entries:
         if unproven_stages & {"test-unit", "test-int"}:
-            entry["unit_int_parser"] = "generic"
-            entry["parser_support"] = "supported"
+            entry.update(unit_int_parser="generic", parser_support="supported")
         if "test-e2e" in unproven_stages and "e2e_parser" in entry:
-            entry["e2e_parser"] = "generic"
-            entry["e2e_parser_support"] = "supported"
+            entry.update(e2e_parser="generic", e2e_parser_support="supported")
 
     stage_parser_defaults = {
         "test": "generic",
@@ -1695,15 +1546,6 @@ def inspect_frameworks(
         "test-int": unit_int_parser,
         "test-e2e": "inspect_e2e_runner",
     }
-    if (
-        len(entries) == 1
-        and entries[0]["language"] == "python"
-        and not pytest_control_only
-    ):
-        for stage in ("test-unit", "test-int"):
-            detected_parser = python_stage_parser(commands[stage], make_variables)
-            if detected_parser is not None:
-                stage_parser_defaults[stage] = detected_parser
     for stage in ("test-unit", "test-int"):
         stage_parser_defaults[stage] = stage_output_parser(
             output_commands[stage], make_variables
@@ -1764,68 +1606,59 @@ def read_package(repository: Path) -> tuple[dict[str, Any] | None, dict[str, Any
 
 
 def make_logical_lines(content: str) -> list[tuple[int, str]]:
-    lines = content.splitlines()
-    logical: list[tuple[int, str]] = []
-    index = 0
-    while index < len(lines):
-        number = index + 1
-        line = lines[index]
-        recipe = line.startswith("\t")
-        while line.endswith("\\") and index + 1 < len(lines):
-            index += 1
-            following = lines[index]
-            if recipe:
-                line += "\n" + following.removeprefix("\t")
-            else:
-                line = line[:-1].rstrip() + " " + following.lstrip()
-        logical.append((number, line))
-        index += 1
-    return logical
+    lines, out, i = content.splitlines(), [], 0
+    while i < len(lines):
+        num, ln, rec = i + 1, lines[i], lines[i].startswith("\t")
+        while ln.endswith("\\") and i + 1 < len(lines):
+            i += 1
+            nxt = lines[i]
+            ln = (
+                ln + "\n" + nxt.removeprefix("\t")
+                if rec
+                else ln[:-1].rstrip() + " " + nxt.lstrip()
+            )
+        out.append((num, ln))
+        i += 1
+    return out
 
 
 def parse_makefile(
     content: str,
 ) -> tuple[dict[str, list[dict[str, Any]]], set[str], list[str]]:
     targets: dict[str, list[dict[str, Any]]] = {}
-    phony: set[str] = set()
-    conditional_phony: set[str] = set()
-    includes: list[str] = []
-    scoped_variables: list[str] = []
+    phony, cond_phony, includes, scoped = set(), set(), [], []
     active: dict[str, Any] | None = None
-    conditional_depth = 0
-    define_depth = 0
+    cdepth = ddepth = 0
     for number, line in make_logical_lines(content):
         stripped = line.split("#", 1)[0].strip()
-        if define_depth:
-            if stripped == "endef":
-                define_depth -= 1
-            elif re.match(r"(?:override\s+)?define\b", stripped):
-                define_depth += 1
+        if ddepth:
+            ddepth += (
+                1
+                if re.match(r"(?:override\s+)?define\b", stripped)
+                else (-1 if stripped == "endef" else 0)
+            )
             continue
         if re.match(r"(?:override\s+)?define\b", stripped):
-            define_depth += 1
-            active = None
+            ddepth, active = ddepth + 1, None
             continue
         if not stripped or stripped.startswith("#"):
             continue
         if line.startswith("\t"):
             if active is not None:
                 active["recipe"].append(line[1:].strip())
-                active["execution_unverifiable"] |= conditional_depth > 0
+                active["execution_unverifiable"] |= cdepth > 0
             continue
         if re.match(r"(?:ifeq|ifneq|ifdef|ifndef)\b", stripped):
-            conditional_depth += 1
+            cdepth += 1
             continue
         if re.match(r"(?:else|endif)\b", stripped):
-            if stripped == "endif":
-                conditional_depth = max(0, conditional_depth - 1)
+            cdepth = max(0, cdepth - 1) if stripped == "endif" else cdepth
             continue
         active = None
-        if not line.startswith("\t") and re.match(r"^-?include\s+", stripped):
+        if re.match(r"^-?include\s+", stripped):
             includes.append(stripped)
-        if not line.startswith("\t") and stripped.startswith(".PHONY:"):
-            destination = conditional_phony if conditional_depth else phony
-            destination.update(stripped.split(":", 1)[1].split())
+        if stripped.startswith(".PHONY:"):
+            (cond_phony if cdepth else phony).update(stripped.split(":", 1)[1].split())
             continue
         match = TARGET_PATTERN.match(line)
         if not match:
@@ -1834,35 +1667,27 @@ def parse_makefile(
             r"\s*(?:(?:override|export)\s+)*[A-Za-z_.][A-Za-z0-9_.]*\s*[:?+]?=",
             match.group(2),
         ):
-            scoped_variables.extend(match.group(1).split())
+            scoped.extend(match.group(1).split())
             continue
-        names = [name for name in match.group(1).split() if "%" not in name]
-        prerequisites = match.group(2).split(";", 1)[0].split("#", 1)[0].strip()
-        recipe: list[str] = []
-        if ";" in match.group(2).split("#", 1)[0]:
-            inline = match.group(2).split(";", 1)[1].strip()
-            if inline:
-                recipe.append(inline)
+        names = [n for n in match.group(1).split() if "%" not in n]
+        raw_rest = match.group(2).split("#", 1)[0]
+        prereq = raw_rest.split(";", 1)[0].strip()
+        inline = raw_rest.split(";", 1)[1].strip() if ";" in raw_rest else ""
         active = {
             "line": number,
-            "prerequisites": prerequisites.split() if prerequisites else [],
-            "recipe": recipe,
-            "execution_unverifiable": conditional_depth > 0,
+            "prerequisites": prereq.split() if prereq else [],
+            "recipe": [inline] if inline else [],
+            "execution_unverifiable": cdepth > 0,
         }
         for name in names:
             targets.setdefault(name, []).append(active)
-    for name, definitions in targets.items():
-        definitions = [dict(definition) for definition in definitions]
-        targets[name] = definitions
-        for definition in definitions:
-            definition["phony_unverifiable"] = name in conditional_phony - phony
-            definition["execution_unverifiable"] |= definition["phony_unverifiable"]
-        if any(
-            fnmatch.fnmatchcase(name, pattern.replace("%", "*"))
-            for pattern in scoped_variables
-        ):
-            for definition in definitions:
-                definition["execution_unverifiable"] = True
+    for name, defs in targets.items():
+        defs = [dict(d) for d in defs]
+        targets[name] = defs
+        is_scoped = any(fnmatch.fnmatchcase(name, p.replace("%", "*")) for p in scoped)
+        for d in defs:
+            d["phony_unverifiable"] = name in cond_phony - phony
+            d["execution_unverifiable"] |= d["phony_unverifiable"] or is_scoped
     return targets, phony, includes
 
 
@@ -1890,17 +1715,81 @@ def make_stage_commands(
     return commands + definition["recipe"]
 
 
-def bun_adapter_matches(
-    recipe: list[str], script: str, variables: dict[str, set[str]]
+def _parse_recursive_calls(recipe: list[str]) -> tuple[list[str], bool]:
+    calls: list[str] = []
+    only_ok = True
+    for cmd in recipe:
+        seq = recipe_sequence(cmd)
+        if seq is None:
+            return calls, False
+        for w in seq:
+            if w[0] in {"$(MAKE)", "${MAKE}"}:
+                args = w[2:] if w[1:2] == ["--no-print-directory"] else w[1:]
+                if len(args) == 1 and not args[0].startswith("-"):
+                    calls.append(args[0])
+                    continue
+            if w[0] not in {"echo", "printf"} or any(
+                "$" in x or "`" in x for x in w[1:]
+            ):
+                only_ok = False
+    return calls, only_ok
+
+
+def _prepare_is_mutating(
+    commands: list[str],
+    targets: dict[str, list[dict[str, Any]]] | None = None,
+    _depth: int = 0,
 ) -> bool:
-    return (
-        len(recipe) == 1
-        and command_preserves_failure(recipe[0])
-        and command_executes_tests(recipe[0])
-        and recipe_sequence(recipe[0])
-        in ([[runner, "run", script]] for runner in ("bun", "$(BUN)", "${BUN}"))
-        and runner_variable_is(recipe[0], "BUN", "bun", variables)
+    for cmd in commands:
+        for words in recipe_sequence(cmd) or []:
+            w = unwrap_command_words(words)
+            if targets and _depth < 1 and w[:1] and w[0] in {"$(MAKE)", "${MAKE}"}:
+                args = w[2:] if w[1:2] == ["--no-print-directory"] else w[1:]
+                if len(args) == 1 and _prepare_is_mutating(
+                    make_stage_commands(targets, args[0]) or [], targets, _depth + 1
+                ):
+                    return True
+            is_py = w and (
+                Path(w[0]).name.startswith("python")
+                or w[0] in {"$(PYTHON)", "${PYTHON}"}
+            )
+            if is_py and w[1:3] == ["-m", "ruff"]:
+                w = w[2:]
+            if (
+                len(w) >= 2
+                and w[0] in {"ruff", "$(RUFF)", "${RUFF}"}
+                and w[1] == "format"
+                and "--check" not in w
+                and "--diff" not in w
+            ):
+                return True
+            if w[:1] == ["gofmt"] and "-w" in w:
+                return True
+            if (
+                len(w) >= 2
+                and w[0] in {"cargo", "$(CARGO)", "${CARGO}"}
+                and w[1] == "fmt"
+                and "--check" not in w
+            ):
+                return True
+    return False
+
+
+def _uses_gaori_binary(commands: list[str]) -> bool:
+    rx = re.compile(
+        r"(?:^|[;&|()]\s*|^\s*[@+-]*\s*)(?:\S*/)?(?:gaori|\$[({]GAORI[)}])(?:\s|$)"
     )
+    for cmd in commands:
+        seq = recipe_sequence(cmd)
+        if seq is None:
+            if rx.search(cmd.lstrip()):
+                return True
+            continue
+        for words in seq:
+            w = unwrap_command_words(words)
+            if w and (Path(w[0]).name == "gaori" or w[0] in {"$(GAORI)", "${GAORI}"}):
+                return True
+    return False
 
 
 def inspect_makefile(
@@ -1913,17 +1802,13 @@ def inspect_makefile(
     }
     findings: list[dict[str, str]] = []
     if not result["present"]:
-        findings.append(
-            finding("makefile_missing", "error", "Root Makefile is missing.")
-        )
+        _err(findings, "makefile_missing", "Root Makefile is missing.")
         return result, findings
     try:
         content = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:
         result["read_error"] = type(error).__name__
-        findings.append(
-            finding("makefile_unreadable", "error", "Root Makefile is unreadable.")
-        )
+        _err(findings, "makefile_unreadable", "Root Makefile is unreadable.")
         return result, findings
 
     targets, phony, includes = parse_makefile(content)
@@ -1939,97 +1824,91 @@ def inspect_makefile(
         )
     ) and make_variables.get("PYTEST_ADDOPTS") != {""}
     result["include_count"] = len(includes)
+    result["not_parallel"] = bool(re.search(r"(?m)^\s*\.NOTPARALLEL\s*:", declarations))
+    result["declared_targets"] = sorted(targets)
+    if not result["not_parallel"]:
+        _err(
+            findings, "make_notparallel_missing", "Makefile must declare .NOTPARALLEL:."
+        )
+    special = r"(?:SHELL|\.SHELLFLAGS|MAKE|MAKEFLAGS|MFLAGS|GNUMAKEFLAGS)"
     result["global_shell_semantics"] = bool(
         re.search(r"(?m)^\s*\.(?:ONESHELL|IGNORE)\s*:", content)
         or re.search(r"(?m)^\s*\.RECIPEPREFIX\s*[:?+]?=", content)
         or re.search(r"(?m)^\s*\$\((?:eval|call|foreach|if)\b", declarations)
+        or any(re.search(r"[:!]=.*\$\(eval\b", ln) for ln in declarations.splitlines())
         or any(
-            re.search(r"[:!]=.*\$\(eval\b", line) for line in declarations.splitlines()
+            re.search(r"\$[({]eval\b", c)
+            for n in MAKE_TARGETS
+            for c in (make_stage_commands(targets, n) or [])
         )
-        # Recipe expansion can change global execution settings before the shell runs.
-        or any(
-            re.search(r"\$[({]eval\b", command)
-            for name in MAKE_TARGETS
-            for command in (make_stage_commands(targets, name) or [])
-        )
+        or re.search(rf"(?m)^\s*(?:override\s+)?define\s+{special}\b", content)
         or re.search(
-            r"(?m)^\s*(?:override\s+)?define\s+(?:SHELL|\.SHELLFLAGS|MAKE|MAKEFLAGS|MFLAGS|GNUMAKEFLAGS)\b",
-            content,
-        )
-        or re.search(
-            r"(?m)^\s*(?:(?:export|unexport|undefine)\s+)+(?:SHELL|\.SHELLFLAGS|MAKE|MAKEFLAGS|MFLAGS|GNUMAKEFLAGS)\s*$",
-            content,
+            rf"(?m)^\s*(?:(?:export|unexport|undefine)\s+)+{special}\s*$", content
         )
         or pytest_addopts_bare_export
         or re.search(
-            r"(?m)^\s*(?:override\s+)?(?:export\s+)?(?:SHELL|\.SHELLFLAGS|MAKE|MAKEFLAGS|MFLAGS|GNUMAKEFLAGS)\s*[:?+]?=",
-            content,
+            rf"(?m)^\s*(?:override\s+)?(?:export\s+)?{special}\s*[:?+]?=", content
         )
     )
     result["authority_includes_unresolved"] = bool(includes)
     result["output_unverifiable"] = any(
-        re.search(r"\$[({](?:info|warning|error|shell)\b", line)
-        and (line.lstrip().startswith("$") or re.search(r"[:!]=", line))
-        for line in declarations.splitlines()
+        re.search(r"\$[({](?:info|warning|error|shell)\b", ln)
+        and (ln.lstrip().startswith("$") or re.search(r"[:!]=", ln))
+        for ln in declarations.splitlines()
     )
+    prohibited_offline = sorted(set(targets) & PROHIBITED_OFFLINE_TARGETS)
+    if prohibited_offline:
+        bad = ", ".join(prohibited_offline)
+        _err(findings, "prohibited_test_offline_target", f"Retired target: {bad}.")
+    if (set(targets) & PROHIBITED_DIST_TARGETS) or re.search(
+        r"(?m)\bDIST_DIR\b", declarations
+    ):
+        _err(findings, "prohibited_legacy_dist_target", "Use release / RELEASE_DIR.")
+    for tname, defs in targets.items():
+        if any(_uses_gaori_binary(d["recipe"]) for d in defs):
+            _err(findings, "gaori_in_makefile_recipe", f"{tname} invokes gaori.")
+    if "test-prepare" in targets and _prepare_is_mutating(
+        make_stage_commands(targets, "test-prepare") or [], targets
+    ):
+        _err(findings, "prepare_mutating_command", "test-prepare must be read-only.")
+    required_targets = list(MAKE_TARGETS)
+    if "release" in targets:
+        required_targets.extend(["release", "release-preflight"])
     result["targets"] = {}
-    missing = []
-    duplicates = []
-    for name in MAKE_TARGETS:
+    missing: list[str] = []
+    duplicates: list[str] = []
+    for name in required_targets:
         definitions = targets.get(name, [])
-        public_definitions = [
-            {
-                "line": definition["line"],
-                "prerequisite_count": len(definition["prerequisites"]),
-                "recipe_command_count": len(definition["recipe"]),
-                "execution_unverifiable": definition["execution_unverifiable"],
-            }
-            for definition in definitions
-        ]
         result["targets"][name] = {
             "present": bool(definitions),
             "phony": name in phony,
-            "definitions": public_definitions,
+            "definitions": [
+                {
+                    "line": d["line"],
+                    "prerequisite_count": len(d["prerequisites"]),
+                    "recipe_command_count": len(d["recipe"]),
+                    "execution_unverifiable": d["execution_unverifiable"],
+                }
+                for d in definitions
+            ],
         }
-        if any(definition["execution_unverifiable"] for definition in definitions):
-            findings.append(
-                finding(
-                    "make_target_execution_unverifiable",
-                    "unverifiable",
-                    f"{name} has conditional execution, conditional phony status, or unresolved target-specific variables.",
-                )
+        if any(d["execution_unverifiable"] for d in definitions):
+            _unv(
+                findings, "make_target_execution_unverifiable", f"{name} unverifiable."
             )
         if not definitions:
             missing.append(name)
         elif len(definitions) > 1:
             duplicates.append(name)
-        if name not in phony and not any(
-            definition["phony_unverifiable"] for definition in definitions
-        ):
-            findings.append(
-                finding(
-                    "make_target_not_phony", "error", f"{name} is not declared phony."
-                )
-            )
-
+        if name not in phony and not any(d["phony_unverifiable"] for d in definitions):
+            _err(findings, "make_target_not_phony", f"{name} is not declared phony.")
     if missing:
-        severity = "unverifiable" if includes else "error"
+        sev = "unverifiable" if includes else "error"
         findings.append(
-            finding(
-                "make_targets_missing",
-                severity,
-                f"Missing literal targets: {', '.join(missing)}.",
-            )
+            finding("make_targets_missing", sev, f"Missing: {', '.join(missing)}.")
         )
     if duplicates:
-        findings.append(
-            finding(
-                "make_targets_ambiguous",
-                "unverifiable",
-                f"Multiple definitions: {', '.join(duplicates)}.",
-            )
-        )
-
+        _unv(findings, "make_targets_ambiguous", f"Duplicate: {', '.join(duplicates)}.")
     if not missing and not duplicates:
         if (
             result["global_shell_semantics"]
@@ -2037,107 +1916,117 @@ def inspect_makefile(
             or targets["test"][0]["execution_unverifiable"]
         ):
             result["aggregate_mode"] = "unverifiable"
-            findings.append(
-                finding(
-                    "make_authority_unverifiable",
-                    "unverifiable",
-                    "Included or custom global Make semantics prevent fail-fast proof.",
-                )
+            _unv(
+                findings,
+                "make_authority_unverifiable",
+                "Global Make semantics unverifiable.",
             )
-        elif bun_adapter_matches(
-            targets["test"][0]["recipe"], "test", make_variables
-        ) or any(
-            (words := recipe_sequence(command))
-            and any(
-                row[:1] in (["bun"], ["$(BUN)"], ["${BUN}"])
-                and row[1:] == ["run", "test"]
-                for row in words
-            )
-            for command in targets["test"][0]["recipe"]
-        ):
-            adapter_map = {
-                "test": "test",
-                "test-prepare": "test:prepare",
-                "test-unit": "test:unit",
-                "test-int": "test:int",
-                "test-e2e": "test:e2e",
-            }
-            adapter_ok = True
-            for target, script in adapter_map.items():
-                definition = targets[target][0]
-                matches = (
-                    not definition["prerequisites"]
-                    and bun_adapter_matches(
-                        definition["recipe"], script, make_variables
-                    )
-                    and not definition["execution_unverifiable"]
-                )
-                result["targets"][target]["bun_adapter"] = matches
-                adapter_ok = adapter_ok and matches
-            result["aggregate_mode"] = (
-                "bun_adapter" if adapter_ok else "invalid_bun_adapter"
-            )
-            if not adapter_ok:
-                findings.append(
-                    finding(
-                        "bun_make_adapter_invalid",
-                        "error",
-                        "Make targets must delegate one-way to their matching Bun scripts.",
-                    )
-                )
         else:
-            aggregate = targets["test"][0]
-            recursive_calls = []
-            only_recursive_calls = True
-            for command in aggregate["recipe"]:
-                sequence = recipe_sequence(command)
-                if sequence is None:
-                    only_recursive_calls = False
-                    continue
-                for words in sequence:
-                    if words[0] in {"$(MAKE)", "${MAKE}"}:
-                        arguments = words[1:]
-                        if arguments[:1] == ["--no-print-directory"]:
-                            arguments = arguments[1:]
-                        if len(arguments) == 1 and arguments[0] in MAKE_STAGES:
-                            recursive_calls.append(arguments[0])
-                            continue
-                    if words[0] not in {"echo", "printf"} or any(
-                        "$" in word or "`" in word for word in words[1:]
-                    ):
-                        only_recursive_calls = False
+            agg = targets["test"][0]
+            recursive_calls, only_ok = _parse_recursive_calls(agg["recipe"])
             result["aggregate_recursive_calls"] = recursive_calls
-            if aggregate["prerequisites"]:
+            if agg["prerequisites"]:
                 result["aggregate_mode"] = "prerequisites"
-                findings.append(
-                    finding(
-                        "make_aggregate_parallel_unsafe",
-                        "error",
-                        "test uses prerequisites, which do not preserve stage order under make -j.",
-                    )
+                _err(
+                    findings,
+                    "make_aggregate_parallel_unsafe",
+                    "test has prerequisites.",
                 )
-            elif only_recursive_calls and recursive_calls == list(MAKE_STAGES):
+            elif only_ok and recursive_calls == list(MAKE_STAGES):
                 result["aggregate_mode"] = "recursive_recipe"
             else:
                 result["aggregate_mode"] = "unverifiable"
-                findings.append(
-                    finding(
-                        "make_aggregate_order_unverifiable",
-                        "unverifiable",
-                        "Cannot establish serial, fail-fast execution of the four stages.",
-                    )
+                _unv(
+                    findings,
+                    "make_aggregate_order_unverifiable",
+                    "test order unverifiable.",
                 )
+        for agg, kids in (
+            ("test-e2e", ("test-e2e-system", "test-e2e-ui")),
+            ("test-deploy", ("test-deploy-unit", "test-deploy-int", "test-deploy-e2e")),
+            (
+                "test-release",
+                ("test-release-unit", "test-release-int", "test-release-e2e"),
+            ),
+        ):
+            if agg not in targets or len(targets[agg]) != 1:
+                continue
+            d = targets[agg][0]
+            calls, ok = _parse_recursive_calls(d["recipe"])
+            rx = r"\b(?:" + "|".join(re.escape(t) for t in kids) + r")\b"
+            split = bool(
+                ((set(d["prerequisites"]) | set(calls)) & set(kids))
+                or re.search(rx, "\n".join(d["recipe"]))
+            )
+            if split and (
+                d["prerequisites"]
+                or not ok
+                or not calls
+                or calls != [t for t in kids if t in calls]
+            ):
+                _err(findings, "make_aggregate_parallel_unsafe", f"{agg} order/prereq.")
+        for rn, pn in (
+            ("release", "release-preflight"),
+            ("release-patch", "release-patch-preflight"),
+        ):
+            if rn in targets and len(targets[rn]) == 1:
+                d = targets[rn][0]
+                calls, ok = _parse_recursive_calls(d["recipe"])
+                if (
+                    d["prerequisites"]
+                    or not ok
+                    or calls[:4] != [pn, "test", "test-deploy", "test-release"]
+                ):
+                    _err(findings, "release_aggregate_invalid", f"{rn} order/prereq.")
+
+    def _tier_leaves(
+        root: str, seen: frozenset[str] = frozenset()
+    ) -> tuple[set[str], set[str]]:
+        defs = targets.get(root, [])
+        if (
+            root in seen
+            or root == "test-requirements"
+            or len(defs) != 1
+            or defs[0]["execution_unverifiable"]
+        ):
+            return set(), set()
+        d, sub, cmds, nxt = defs[0], {root}, set(), seen | {root}
+        for pre in d["prerequisites"]:
+            if pre not in {"|", "test-requirements"}:
+                st, sc = _tier_leaves(pre, nxt)
+                sub |= st
+                cmds |= sc
+        for cmd in d["recipe"]:
+            if literal_logging(cmd):
+                continue
+            calls, _ = _parse_recursive_calls([cmd])
+            for c in calls:
+                if c != "test-requirements":
+                    st, sc = _tier_leaves(c, nxt)
+                    sub |= st
+                    cmds |= sc
+            if not calls:
+                cmds.add(cmd)
+        return sub, cmds
+
+    tmap = {
+        t: _tier_leaves(t)
+        for t in ("test", "test-deploy", "test-release")
+        if t in targets
+    }
+    tnames = list(tmap)
+    for i, a in enumerate(tnames):
+        for b in tnames[i + 1 :]:
+            sa, ca, sb, cb = *tmap[a], *tmap[b]
+            if ((sa - {a}) & (sb - {b})) | (sa & {b}) | (sb & {a}) | (ca & cb):
+                _err(findings, "make_tiers_not_disjoint", f"Tiers {a} and {b} overlap.")
 
     def reenters_stage(name: str, seen: frozenset[str] = frozenset()) -> bool:
-        if name in seen:
-            return True
-        for definition in targets.get(name, []):
-            for prerequisite in definition["prerequisites"]:
-                if prerequisite in MAKE_TARGETS or reenters_stage(
-                    prerequisite, seen | {name}
-                ):
-                    return True
-        return False
+        return name in seen or any(
+            p in MAKE_TARGETS or reenters_stage(p, seen | {name})
+            for d in targets.get(name, [])
+            for p in d["prerequisites"]
+        )
 
     result["bun_stage_delegation"] = False
     for stage in MAKE_STAGES:
@@ -2155,18 +2044,17 @@ def inspect_makefile(
                     words[1:]
                 ) & set(MAKE_TARGETS):
                     if changed_directory or any(
-                        word.startswith(("-C", "--directory=")) or word == "--directory"
-                        for word in words[1:]
+                        w.startswith(("-C", "--directory=")) or w == "--directory"
+                        for w in words[1:]
                     ):
                         directory_delegation = True
                     else:
                         repeated = True
                 if (
                     not changed_directory
-                    and words[:2]
-                    in ([runner, "run"] for runner in ("bun", "$(BUN)", "${BUN}"))
+                    and words[:2] in ([r, "run"] for r in ("bun", "$(BUN)", "${BUN}"))
                     and len(words) >= 3
-                    and words[2] in BUN_SCRIPTS
+                    and (words[2] == "test" or words[2].startswith("test:"))
                 ):
                     if words[2] != stage.replace("test-", "test:"):
                         repeated = True
@@ -2174,21 +2062,9 @@ def inspect_makefile(
         if matching_bun_calls:
             result["bun_stage_delegation"] = True
         if directory_delegation:
-            findings.append(
-                finding(
-                    "make_stage_directory_unverifiable",
-                    "unverifiable",
-                    f"{stage} changes handler directories; inspect the delegated workspace and exactly-once coverage.",
-                )
-            )
+            _unv(findings, "make_stage_directory_unverifiable", f"{stage} changes dir.")
         if repeated or matching_bun_calls > 1:
-            findings.append(
-                finding(
-                    "make_stage_reentry",
-                    "error",
-                    f"{stage} repeats or reenters a common stage or aggregate; keep the root aggregate above distinct leaf handlers.",
-                )
-            )
+            _err(findings, "make_stage_reentry", f"{stage} reenters a common stage.")
     return result, findings
 
 
@@ -2197,172 +2073,312 @@ def inspect_bun(
     package: dict[str, Any] | None,
     package_result: dict[str, Any],
     required: bool,
-    aggregate_required: bool = True,
     check_edges: bool = False,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     result = dict(package_result)
     findings: list[dict[str, str]] = []
     if not package_result["present"]:
         if required:
-            findings.append(
-                finding(
-                    "package_json_missing",
-                    "error",
-                    "TypeScript root lacks package.json.",
-                )
-            )
+            _err(findings, "package_json_missing", "Missing package.json.")
         return result, findings
     if package is None:
-        findings.append(
-            finding("package_json_invalid", "error", "package.json is invalid.")
-        )
+        _err(findings, "package_json_invalid", "package.json is invalid.")
         return result, findings
+    scripts = package.get("scripts") if isinstance(package.get("scripts"), dict) else {}
 
-    scripts_value = package.get("scripts")
-    scripts = scripts_value if isinstance(scripts_value, dict) else {}
-    script_status: dict[str, dict[str, Any]] = {}
-    missing = []
-    for name in BUN_SCRIPTS:
-        value = scripts.get(name)
-        present = isinstance(value, str) and bool(value.strip())
-        script_status[name] = {
-            "present": present,
-            "command_redacted": present,
-        }
-        if not present:
-            missing.append(name)
-    result["scripts"] = script_status
-    aggregate = scripts.get("test") if isinstance(scripts.get("test"), str) else ""
-    result["aggregate_serial"] = [
-        bun_run_words(words) for words in shell_sequence(aggregate) or []
-    ] == [["bun", "run", name] for name in BUN_STAGES]
-
-    def calls_make(value: str) -> bool:
-        normalized_shell_words = normalize_shell_token_joins(value)
+    def _calls_make(val: str) -> bool:
+        n = normalize_shell_token_joins(val)
         return bool(
             re.search(
                 r"(?:^|[\s;&|()\"'])(?:(?:\S*/)?g?make|\$\(MAKE\)|\$\{MAKE\})(?:\s|[\"']|$)",
-                normalized_shell_words,
+                n,
             )
-            or MAKE_ALIAS_PATTERN.search(normalized_shell_words)
-            or OPAQUE_PARAMETER_DEFAULT.search(normalized_shell_words)
-            or OPAQUE_SHELL_EXPANSION.search(normalized_shell_words)
+            or MAKE_ALIAS_PATTERN.search(n)
+            or OPAQUE_PARAMETER_DEFAULT.search(n)
+            or OPAQUE_SHELL_EXPANSION.search(n)
         )
 
     make_cycles = sorted(
-        name
-        for name, value in scripts.items()
-        if isinstance(value, str) and calls_make(value)
+        k
+        for k, v in scripts.items()
+        if isinstance(v, str)
+        and not (k == "test" and v.strip() == "make test")
+        and _calls_make(v)
     )
-    result["make_cycles"] = [name for name in make_cycles if name in BUN_SCRIPTS]
-    result["make_cycle_count"] = len(make_cycles)
+    result["make_cycles"] = make_cycles
+    bun_stages = ("test:prepare", "test:unit", "test:int", "test:e2e")
 
-    def stage_reentry(name: str, seen: frozenset[str] = frozenset()) -> bool:
+    def _stage_reentry(name: str, seen: frozenset[str] = frozenset()) -> bool:
+        val = scripts.get(name)
         if name in seen:
             return True
-        value = scripts.get(name)
-        if not isinstance(value, str):
-            return False
-        for words in recipe_sequence(value) or []:
-            if (
-                words[:2] == ["bun", "run"]
-                and len(words) >= 3
-                and words[2] in scripts
-                and (words[2] in BUN_SCRIPTS or stage_reentry(words[2], seen | {name}))
-            ):
-                return True
-        return False
-
-    if (required or check_edges) and any(stage_reentry(stage) for stage in BUN_STAGES):
-        findings.append(
-            finding(
-                "bun_stage_reentry",
-                "error",
-                "Bun stage scripts reenter common stages or form a cycle; keep the aggregate above the leaf handlers.",
-            )
+        return isinstance(val, str) and any(
+            w[:2] == ["bun", "run"]
+            and len(w) >= 3
+            and w[2] in scripts
+            and (w[2] in ("test", *bun_stages) or _stage_reentry(w[2], seen | {name}))
+            for w in recipe_sequence(val) or []
         )
-    package_manager = package.get("packageManager")
-    result["package_manager_present"] = isinstance(package_manager, str)
-    result["bun_version_pinned"] = isinstance(package_manager, str) and bool(
-        PINNED_BUN_PATTERN.fullmatch(package_manager)
-    )
-    engines = package.get("engines")
-    result["bun_engine_present"] = bool(
-        isinstance(engines, dict) and isinstance(engines.get("bun"), str)
+
+    if (required or check_edges) and any(_stage_reentry(s) for s in bun_stages):
+        _err(findings, "bun_stage_reentry", "Bun stage scripts reenter stages.")
+    pm = package.get("packageManager")
+    result["bun_version_pinned"] = isinstance(pm, str) and bool(
+        PINNED_BUN_PATTERN.fullmatch(pm)
     )
     result["lockfile"] = {
-        "bun.lock": nonempty_repository_file(repository / "bun.lock", repository),
-        "bun.lockb": nonempty_repository_file(repository / "bun.lockb", repository),
+        k: nonempty_repository_file(repository / k, repository)
+        for k in ("bun.lock", "bun.lockb")
     }
-    result["legacy_package_manager_files"] = [
-        name
-        for name in (
+    legacy_pm = [
+        n
+        for n in (
             "package-lock.json",
             "npm-shrinkwrap.json",
             "pnpm-lock.yaml",
             "yarn.lock",
         )
-        if safe_repository_file(repository / name, repository)
+        if safe_repository_file(repository / n, repository)
     ]
-
+    result["legacy_package_manager_files"] = legacy_pm
     if (required or check_edges) and make_cycles:
-        findings.append(
-            finding(
-                "bun_make_cycle",
-                "error",
-                "Bun test scripts call Make and create a reverse edge.",
-            )
-        )
+        _err(findings, "bun_make_cycle", "Bun leaf scripts call Make.")
     if required:
-        if missing and aggregate_required:
-            findings.append(
-                finding(
-                    "bun_scripts_missing",
-                    "error",
-                    f"Missing Bun scripts: {', '.join(missing)}.",
-                )
-            )
-        if aggregate_required and not result["aggregate_serial"]:
-            findings.append(
-                finding(
-                    "bun_aggregate_invalid",
-                    "error",
-                    "test must call the four Bun stage scripts once with serial && operators.",
-                )
-            )
         if not result["bun_version_pinned"]:
-            findings.append(
-                finding(
-                    "bun_version_unpinned",
-                    "error",
-                    "packageManager must pin an exact Bun version.",
-                )
-            )
+            _err(findings, "bun_version_unpinned", "packageManager must pin Bun.")
         if not result["lockfile"]["bun.lock"]:
-            findings.append(
-                finding(
-                    "bun_lock_missing", "error", "Tracked-format bun.lock is missing."
-                )
-            )
+            _err(findings, "bun_lock_missing", "Tracked bun.lock is missing.")
         if result["lockfile"]["bun.lockb"]:
-            findings.append(
-                finding(
-                    "bun_legacy_lock_waiver_required",
-                    "unverifiable",
-                    "bun.lockb requires an approved AQTEST-008 legacy waiver.",
-                )
+            _unv(
+                findings, "bun_legacy_lock_waiver_required", "bun.lockb waiver needed."
             )
-        if result["legacy_package_manager_files"]:
-            findings.append(
-                finding(
-                    "typescript_package_manager_waiver_required",
-                    "unverifiable",
-                    "Legacy package-manager files require an approved AQTEST-008 waiver: "
-                    + ", ".join(result["legacy_package_manager_files"])
-                    + ".",
-                )
+        if legacy_pm:
+            _unv(
+                findings,
+                "typescript_package_manager_waiver_required",
+                f"Legacy PM: {', '.join(legacy_pm)}.",
             )
     return result, findings
+
+
+def _parse_yaml_scalar(raw: str) -> Any:
+    v = raw.strip()
+    if not v:
+        return None
+    if v[0] == "[" and v[-1] == "]":
+        inner = v[1:-1].strip()
+        return (
+            [
+                _parse_yaml_scalar(p)
+                for p in re.split(r",(?=(?:[^\"']*[\"'][^\"']*[\"'])*[^\"']*$)", inner)
+            ]
+            if inner
+            else []
+        )
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in {"'", '"'}:
+        return v[1:-1]
+    return int(v) if re.fullmatch(r"-?\d+", v) else v
+
+
+def _strip_yaml_comment(raw: str) -> str:
+    quote = ""
+    for idx, ch in enumerate(raw):
+        if quote:
+            if ch == quote and (idx == 0 or raw[idx - 1] != "\\"):
+                quote = ""
+        elif ch in {"'", '"'}:
+            quote = ch
+        elif ch == "#" and (idx == 0 or raw[idx - 1].isspace()):
+            return raw[:idx]
+    return raw
+
+
+def parse_gaori_tester_yaml(content: str) -> dict[str, Any]:
+    """Stdlib-only parser for the closed .gaori/tester.yaml v2 subset."""
+    data: dict[str, Any] = {"version": None, "commands": {}, "redaction_patterns": 0}
+    sec = cmd = key = ""
+    in_pat = False
+    for raw in content.splitlines():
+        clean = _strip_yaml_comment(raw).rstrip()
+        if not clean.strip():
+            continue
+        ind, ln = len(clean) - len(clean.lstrip(" ")), clean.strip()
+        if ind == 0 and ":" in ln:
+            sec, v = (p.strip() for p in ln.split(":", 1))
+            cmd = key = ""
+            in_pat = False
+            if sec == "version":
+                data["version"] = _parse_yaml_scalar(v)
+        elif sec == "commands" and ind == 2 and ":" in ln:
+            cmd, key = ln.split(":", 1)[0].strip(), ""
+            data["commands"][cmd] = {}
+        elif sec == "commands" and ind >= 4 and cmd:
+            entry = data["commands"][cmd]
+            if ln.startswith("-") and key == "command":
+                entry.setdefault("command", []).append(_parse_yaml_scalar(ln[1:]))
+            elif ":" in ln:
+                k, v = ln.split(":", 1)
+                key = k.strip()
+                p = _parse_yaml_scalar(v)
+                entry[key] = [] if key == "command" and p is None else p
+        elif sec == "redaction":
+            if ind == 2 and ln.startswith("patterns:"):
+                in_pat = True
+            elif in_pat and ind >= 2 and ln.startswith("-"):
+                data["redaction_patterns"] += 1
+    return data
+
+
+def inspect_gaori_and_gitignore(
+    repository: Path, make_result: dict[str, Any]
+) -> tuple[dict[str, Any], list[dict[str, str]]]:
+    findings: list[dict[str, str]] = []
+    cfg_path = repository / ".gaori/tester.yaml"
+    cfg_present = safe_repository_file(cfg_path, repository)
+    info: dict[str, Any] = {
+        "config_present": cfg_present,
+        "version": None,
+        "command_ids": [],
+    }
+    if not cfg_present:
+        _err(findings, "gaori_config_missing", ".gaori/tester.yaml v2 is required.")
+    else:
+        parsed = parse_gaori_tester_yaml(read_optional_text(cfg_path, repository))
+        cmds: dict[str, Any] = parsed["commands"]
+        info.update(version=parsed["version"], command_ids=sorted(cmds))
+        if parsed["version"] != 2:
+            _err(findings, "gaori_config_version_invalid", "Must declare version: 2.")
+        bad = [
+            c for c in sorted(cmds) if c in PROHIBITED_GAORI_IDS or c.startswith("dist")
+        ]
+        if bad:
+            _err(findings, "gaori_prohibited_command_id", f"Bad: {', '.join(bad)}.")
+        declared = set(make_result.get("declared_targets", []))
+        miss = [c for c in sorted(REQUIRED_GAORI_IDS) if c not in cmds]
+        miss += [
+            c
+            for c, t in CONDITIONAL_GAORI_IDS.items()
+            if t in declared and c not in cmds
+        ]
+        if miss:
+            _err(findings, "gaori_required_ids_missing", f"Missing: {', '.join(miss)}.")
+        timeouts: dict[str, int] = {}
+        for cid, entry in cmds.items():
+            cmd, tsec = entry.get("command"), entry.get("timeout_sec")
+            exp = REQUIRED_GAORI_IDS.get(cid) or CONDITIONAL_GAORI_IDS.get(cid)
+            if exp and cmd != ["make", exp]:
+                _err(findings, "gaori_make_parity_mismatch", f"{cid} != make {exp}.")
+            elif (
+                isinstance(cmd, list)
+                and len(cmd) == 2
+                and cmd[0] == "make"
+                and declared
+                and cmd[1] not in declared
+            ):
+                _err(findings, "gaori_make_parity_mismatch", f"{cid}: no {cmd[1]}.")
+            if not isinstance(entry.get("parser"), str) or not entry["parser"].strip():
+                _err(findings, "gaori_parser_missing", f"{cid} missing parser.")
+            if isinstance(tsec, int) and tsec > 0:
+                timeouts[cid] = tsec
+            else:
+                _err(findings, "gaori_timeout_invalid", f"{cid} timeout <= 0.")
+        rules = (
+            ("full", ("prepare", "unit", "int", "e2e")),
+            ("e2e", ("e2e-system", "e2e-ui")),
+            ("deploy", ("deploy-unit", "deploy-int", "deploy-e2e")),
+            (
+                "test-release",
+                ("test-release-unit", "test-release-int", "test-release-e2e"),
+            ),
+            ("release", ("full", "deploy", "test-release")),
+        )
+        for parent, kids in rules:
+            present = [c for c in kids if c in timeouts]
+            ok = (
+                len(present) == len(kids)
+                if parent in {"full", "release"}
+                else bool(present)
+            )
+            if (
+                parent in timeouts
+                and ok
+                and timeouts[parent] < sum(timeouts[c] for c in present)
+            ):
+                _err(
+                    findings,
+                    "gaori_timeout_hierarchy_invalid",
+                    f"{parent} timeout low.",
+                )
+        if parsed["redaction_patterns"] < 1:
+            _err(findings, "gaori_redaction_missing", "Missing redaction.patterns.")
+    gi_rules = [
+        ln.strip()
+        for ln in read_optional_text(repository / ".gitignore", repository).splitlines()
+        if ln.strip() and not ln.lstrip().startswith("#")
+    ]
+
+    def _is_ignored(target: str) -> bool:
+        ignored = False
+        parent = target.rsplit("/", 1)[0] + "/" if "/" in target else ""
+        parent_ignored = False
+        for rule in gi_rules:
+            neg = rule.startswith("!")
+            pat = rule[1:] if neg else rule
+            norm = pat.lstrip("/")
+            if norm in {".gaori/", ".gaori"} and target.startswith(".gaori/"):
+                parent_ignored = not neg
+                if not neg:
+                    ignored = True
+            elif (
+                fnmatch.fnmatchcase(target, norm)
+                or (norm.endswith("/") and target.startswith(norm))
+                or (parent and norm == parent)
+            ):
+                ignored = False if (neg and not parent_ignored) else (not neg)
+        return ignored or parent_ignored
+
+    info["gitignore_gaori_ok"] = (
+        not _is_ignored(".gaori/tester.yaml")
+        and _is_ignored(".gaori/runs/x")
+        and _is_ignored(".gaori/stats/x")
+    )
+    info["gitignore_release_ok"] = _is_ignored("release/x")
+    if not info["gitignore_gaori_ok"]:
+        _err(findings, "gitignore_gaori_invalid", ".gitignore .gaori rules invalid.")
+    if not info["gitignore_release_ok"]:
+        _err(findings, "gitignore_release_missing", ".gitignore must ignore /release/.")
+    return info, findings
+
+
+def pyramid_summary(repository: Path) -> dict[str, int]:
+    """Purely informational file-count summary across verification layers."""
+    counts = {"unit": 0, "int": 0, "e2e": 0, "deploy": 0, "release": 0}
+    skip = _words(".git .venv venv node_modules vendor target fixtures testdata")
+    exts = (
+        "_test.py",
+        "_test.go",
+        "_test.dart",
+        ".test.ts",
+        ".test.tsx",
+        ".spec.ts",
+        ".spec.tsx",
+    )
+    for p in repository.rglob("*"):
+        parts, n = set(p.relative_to(repository).parts), p.name
+        is_t = (n.startswith("test_") and n.endswith(".py")) or n.endswith(exts)
+        if parts & skip or not p.is_file() or not is_t:
+            continue
+        if "deploy" in parts or "test-deploy" in n:
+            counts["deploy"] += 1
+        elif "release" in parts or "test-release" in n:
+            counts["release"] += 1
+        elif "e2e" in parts:
+            counts["e2e"] += 1
+        elif parts & {"int", "integration"}:
+            counts["int"] += 1
+        elif "unit" in parts:
+            counts["unit"] += 1
+    return counts
 
 
 def inspect_testing_document(
@@ -2370,25 +2386,20 @@ def inspect_testing_document(
     expected_profile: str,
 ) -> tuple[dict[str, Any], list[dict[str, str]]]:
     path = repository / "TESTING.md"
-    result = {
+    result: dict[str, Any] = {
         "path": str(path),
         "present": safe_repository_file(path, repository),
         "contract_registered": False,
+        "contract_state": "absent_or_invalid",
         "profile": None,
         "sections": {heading: False for heading in TESTING_HEADINGS},
     }
     findings: list[dict[str, str]] = []
     if not result["present"]:
-        findings.append(
-            finding("testing_document_missing", "error", "Root TESTING.md is missing.")
-        )
+        _err(findings, "testing_document_missing", "Root TESTING.md is missing.")
         return result, findings
     try:
-        content = path.read_text(encoding="utf-8")
-        content = re.sub(r"(?s)<!--.*?-->", "", content)
-        # Fenced examples remain opaque to declaration parsing. A placeholder keeps
-        # section presence observable, while list-nested examples remain indented and
-        # cannot match direct declarations.
+        content = re.sub(r"(?s)<!--.*?-->", "", path.read_text(encoding="utf-8"))
         visible_lines: list[str] = []
         fence = ""
         for line in content.splitlines():
@@ -2401,10 +2412,9 @@ def inspect_testing_document(
                 ):
                     fence = ""
                 continue
-            if not fence:
-                visible_lines.append(line)
-            elif line.strip():
-                visible_lines.append("    [code example]")
+            visible_lines.append(
+                line if not fence else ("    [code example]" if line.strip() else "")
+            )
         content = "\n".join(visible_lines)
         section_content: dict[str, str] = {}
         result["sections"] = {}
@@ -2421,74 +2431,54 @@ def inspect_testing_document(
             for line in section_content["Contract"].splitlines()
         ]
         contract_values = {
-            match.group(1)
+            m.group(1)
             for line in contract_lines
             if (
-                match := re.fullmatch(
+                m := re.fullmatch(
                     r" {0,3}(?:[-+*][ \t]+)?Contract:[ \t]*(\S+)\s*",
                     line,
                     re.IGNORECASE,
                 )
             )
         }
-        result["contract_registered"] = contract_values == {CONTRACT_MARKER}
+        if contract_values == {CONTRACT_MARKER}:
+            result["contract_registered"] = True
+            result["contract_state"] = "v2"
+        elif contract_values == {LEGACY_CONTRACT_MARKER}:
+            result["contract_state"] = "legacy_v1_migration_required"
         profile_values = {
-            match.group(1).lower()
+            m.group(1).lower()
             for line in contract_lines
             if (
-                match := re.fullmatch(
-                    r" {0,3}(?:[-+*][ \t]+)?Profile:[ \t]*(\S+)\s*",
-                    line,
-                    re.IGNORECASE,
+                m := re.fullmatch(
+                    r" {0,3}(?:[-+*][ \t]+)?Profile:[ \t]*(\S+)\s*", line, re.IGNORECASE
                 )
             )
         }
         if len(profile_values) == 1:
-            declared_profile = next(iter(profile_values))
-            if declared_profile in {"make", "typescript-bun", "polyglot-make"}:
-                result["profile"] = declared_profile
+            declared = next(iter(profile_values))
+            if declared in {"make", "polyglot-make", "typescript-bun"}:
+                result["profile"] = declared
     except (OSError, UnicodeError):
-        findings.append(
-            finding(
-                "testing_document_unreadable", "error", "Root TESTING.md is unreadable."
-            )
-        )
+        _err(findings, "testing_document_unreadable", "Root TESTING.md is unreadable.")
         return result, findings
-    if not result["contract_registered"]:
-        findings.append(
-            finding(
-                "testing_contract_unregistered",
-                "error",
-                f"TESTING.md does not declare one unambiguous Contract: {CONTRACT_MARKER} field.",
-            )
-        )
-    if result["profile"] is None:
-        findings.append(
-            finding(
-                "testing_profile_missing",
-                "error",
-                "TESTING.md does not declare one unambiguous supported Profile field.",
-            )
-        )
+    if result["contract_state"] == "legacy_v1_migration_required":
+        _err(findings, "contract_v1_upgrade_required", f"Upgrade to {CONTRACT_MARKER}.")
+    elif not result["contract_registered"]:
+        _err(findings, "testing_contract_unregistered", f"Missing {CONTRACT_MARKER}.")
+    if result["profile"] == "typescript-bun":
+        _err(findings, "retired_profile_migration_required", "Profile retired in v2.")
+    elif result["profile"] is None:
+        _err(findings, "testing_profile_missing", "Missing supported Profile.")
     elif result["profile"] != expected_profile:
-        findings.append(
-            finding(
-                "testing_profile_mismatch",
-                "error",
-                f"TESTING.md declares {result['profile']} but executable authorities select {expected_profile}.",
-            )
+        _err(
+            findings,
+            "testing_profile_mismatch",
+            f"{result['profile']} != {expected_profile}.",
         )
-    missing_sections = [
-        heading for heading, present in result["sections"].items() if not present
-    ]
-    if missing_sections:
-        findings.append(
-            finding(
-                "testing_sections_missing",
-                "error",
-                f"TESTING.md lacks required non-empty sections: {', '.join(missing_sections)}.",
-            )
-        )
+    miss_sec = [h for h, ok in result["sections"].items() if not ok]
+    if miss_sec:
+        _err(findings, "testing_sections_missing", f"Missing: {', '.join(miss_sec)}.")
     return result, findings
 
 
@@ -2505,10 +2495,7 @@ def inspect_repository(repository: Path) -> dict[str, Any]:
     declared_document, _ = inspect_testing_document(repository, profile)
     declared_profile = declared_document["profile"]
     make_result, make_findings = inspect_makefile(repository, profile)
-    mode = make_result.get("aggregate_mode")
-    if mode == "bun_adapter" and declared_profile not in {"make", "polyglot-make"}:
-        profile = "typescript-bun"
-    elif declared_profile == "make" or (
+    if declared_profile == "make" or (
         declared_profile == "polyglot-make" and len(languages) > 1
     ):
         profile = declared_profile
@@ -2516,74 +2503,53 @@ def inspect_repository(repository: Path) -> dict[str, Any]:
         repository,
         package,
         package_result,
-        required="typescript" in root_languages
-        or mode in {"bun_adapter", "invalid_bun_adapter"},
-        aggregate_required=make_result.get("aggregate_mode")
-        in {"bun_adapter", "invalid_bun_adapter"},
+        required="typescript" in root_languages,
         check_edges=make_result.get("bun_stage_delegation", False),
     )
     framework_result, framework_findings = inspect_frameworks(
         repository, root_languages, package, make_result
     )
-    for module in workspaces["modules"]:
-        framework_findings.append(
-            finding(
-                "workspace_handlers_unverified",
-                "unverifiable",
-                "Inspect product workspace handlers, framework evidence and coverage without repeating the root aggregate: "
-                + module["path"],
-            )
-        )
+    for m in workspaces["modules"]:
+        _unv(framework_findings, "workspace_handlers_unverified", f"Check {m['path']}.")
     if (
         not languages
         or workspaces["unsupported_languages"]
         or workspaces["unverified_paths"]
     ):
-        framework_findings.append(
-            finding(
-                "product_discovery_unverified",
-                "unverifiable",
-                "No supported product language was established, or unsupported, unreadable or symlinked candidates require source inspection.",
-            )
+        _unv(
+            framework_findings, "product_discovery_unverified", "Discovery incomplete."
         )
+    gaori_v2, gaori_findings = inspect_gaori_and_gitignore(repository, make_result)
     document_result, document_findings = inspect_testing_document(repository, profile)
-    if (declared_profile == "typescript-bun" and mode != "bun_adapter") or (
-        declared_profile in {"make", "polyglot-make"} and mode == "bun_adapter"
-    ):
-        document_findings.append(
-            finding(
-                "testing_profile_mismatch",
-                "error",
-                "Profile disagrees with aggregate ownership: declare typescript-bun for an existing Bun adapter, or make/polyglot-make for recursive Make.",
-            )
-        )
-    findings = make_findings + bun_findings + framework_findings + document_findings
-    unsafe_authorities = unsafe_root_authorities(repository)
-    if unsafe_authorities:
-        findings.append(
-            finding(
-                "root_authority_symlinked",
-                "error",
-                "Root test authorities must be regular non-symlink files: "
-                + ", ".join(unsafe_authorities),
-            )
-        )
-    if any(item["severity"] == "error" for item in findings):
-        status = "nonconforming"
-    elif any(item["severity"] == "unverifiable" for item in findings):
-        status = "unverifiable"
-    else:
-        status = "conforming"
+    findings = (
+        make_findings
+        + bun_findings
+        + framework_findings
+        + gaori_findings
+        + document_findings
+    )
+    unsafe = unsafe_root_authorities(repository)
+    if unsafe:
+        _err(findings, "root_authority_symlinked", f"Symlinked: {', '.join(unsafe)}")
+    sevs = {i["severity"] for i in findings}
+    status = (
+        "nonconforming"
+        if "error" in sevs
+        else ("unverifiable" if "unverifiable" in sevs else "conforming")
+    )
     return {
         "schema_version": SCHEMA_VERSION,
         "repository": str(repository),
         "detected_languages": languages,
         "product_workspaces": workspaces,
         "selected_profile": profile,
+        "contract_state": document_result["contract_state"],
         "structural_status": status,
         "make": make_result,
         "bun": bun_result,
         "frameworks": framework_result,
+        "gaori_config": gaori_v2,
+        "pyramid_summary": pyramid_summary(repository),
         "testing_document": document_result,
         "findings": findings,
         "semantic_scope": "not_evaluated",
@@ -2591,33 +2557,34 @@ def inspect_repository(repository: Path) -> dict[str, Any]:
     }
 
 
-def parse_arguments(arguments: list[str]) -> argparse.Namespace:
-    parser = JsonArgumentParser(description=__doc__)
-    parser.add_argument("--repository", required=True)
-    return parser.parse_args(arguments)
-
-
 def main(arguments: list[str] | None = None) -> int:
     try:
-        options = parse_arguments(arguments if arguments is not None else sys.argv[1:])
-        requested_repository = Path(options.repository).expanduser()
-        if lexical_path_symlinked(requested_repository):
+        parser = JsonArgumentParser(description=__doc__)
+        parser.add_argument("--repository", required=True)
+        req = Path(
+            parser.parse_args(
+                sys.argv[1:] if arguments is None else arguments
+            ).repository
+        ).expanduser()
+        if lexical_path_symlinked(req):
             raise InspectionError(
-                "repository_symlinked",
-                "repository and its lexical ancestors must not be symlinks",
+                "repository_symlinked", "repository and ancestors must not be symlinks"
             )
-        if not requested_repository.is_dir():
+        if not req.is_dir():
             raise InspectionError(
                 "repository_not_found", "repository must be an existing directory"
             )
-        repository = requested_repository.resolve()
-        payload = inspect_repository(repository)
-    except InspectionError as error:
-        payload = {
-            "schema_version": ERROR_SCHEMA_VERSION,
-            "error": {"code": error.code, "message": str(error)},
-        }
-        print(json.dumps(payload, sort_keys=True))
+        payload = inspect_repository(req.resolve())
+    except InspectionError as err:
+        print(
+            json.dumps(
+                {
+                    "schema_version": ERROR_SCHEMA_VERSION,
+                    "error": {"code": err.code, "message": str(err)},
+                },
+                sort_keys=True,
+            )
+        )
         return 2
     print(json.dumps(payload, indent=2, sort_keys=True))
     return 0

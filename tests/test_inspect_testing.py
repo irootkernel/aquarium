@@ -37,7 +37,59 @@ class TestInspectTesting:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(textwrap.dedent(content), encoding="utf-8")
 
+    def write_gaori_v2(self) -> None:
+        self.write(
+            ".gaori/tester.yaml",
+            """\
+            version: 2
+            commands:
+              full:
+                command: ["make", "test"]
+                tags: [full, make]
+                parser: generic
+                timeout_sec: 1200
+              prepare:
+                command: ["make", "test-prepare"]
+                tags: [make, prepare]
+                parser: generic
+                timeout_sec: 300
+              unit:
+                command: ["make", "test-unit"]
+                tags: [unit]
+                parser: generic
+                timeout_sec: 300
+              int:
+                command: ["make", "test-int"]
+                tags: [integration]
+                parser: generic
+                timeout_sec: 300
+              e2e:
+                command: ["make", "test-e2e"]
+                tags: [e2e]
+                parser: generic
+                timeout_sec: 300
+              deploy:
+                command: ["make", "test-deploy"]
+                tags: [deploy]
+                parser: generic
+                timeout_sec: 300
+              test-release:
+                command: ["make", "test-release"]
+                tags: [release]
+                parser: generic
+                timeout_sec: 300
+            redaction:
+              patterns:
+                - name: secret
+                  regex: 'secret=\\S+'
+                  replace: 'secret=<redacted>'
+            """,
+        )
+        self.write(".gitignore", "/.gaori/*\n!.gaori/tester.yaml\n/release/\n")
+
     def enroll(self, profile: str) -> None:
+        if not (self.repository / ".gaori/tester.yaml").exists():
+            self.write_gaori_v2()
         self.write(
             "TESTING.md",
             f"""\
@@ -45,7 +97,7 @@ class TestInspectTesting:
 
             ## Contract
 
-            Contract: aquarium-test-contract/v1
+            Contract: aquarium-test-contract/v2
             Profile: {profile}
 
             ## Canonical Commands
@@ -62,7 +114,7 @@ class TestInspectTesting:
 
             ## Gaori Mapping
 
-            Not configured.
+            Tracked `.gaori/tester.yaml` v2.
 
             ## E2E Environment
 
@@ -86,12 +138,15 @@ class TestInspectTesting:
                 f"$(MAKE) {stage}" for stage in inspect_testing.MAKE_STAGES
             ),
             **{stage: "@true" for stage in inspect_testing.MAKE_STAGES},
+            "test-deploy": '@echo "not applicable"',
+            "test-release": '@echo "not applicable"',
             **(commands or {}),
         }
         self.write(
             "Makefile",
             preamble
-            + ".PHONY: test test-prepare test-unit test-int test-e2e\n\n"
+            + ".NOTPARALLEL:\n"
+            + ".PHONY: test test-prepare test-unit test-int test-e2e test-deploy test-release\n\n"
             + "\n\n".join(
                 name + ":\n" + "\n".join("\t" + line for line in recipe.splitlines())
                 for name, recipe in recipes.items()
@@ -103,10 +158,14 @@ class TestInspectTesting:
         self.write(
             "Makefile",
             """\
-            .PHONY: test test-prepare test-unit test-int test-e2e
+            .NOTPARALLEL:
+            .PHONY: test test-prepare test-unit test-int test-e2e test-deploy test-release
 
             test:
-            \tbun run test
+            \t$(MAKE) test-prepare
+            \t$(MAKE) test-unit
+            \t$(MAKE) test-int
+            \t$(MAKE) test-e2e
 
             test-prepare:
             \tbun run test:prepare
@@ -119,6 +178,12 @@ class TestInspectTesting:
 
             test-e2e:
             \tbun run test:e2e
+
+            test-deploy:
+            \t@echo "not applicable"
+
+            test-release:
+            \t@echo "not applicable"
             """,
         )
 
@@ -126,7 +191,8 @@ class TestInspectTesting:
         self.write(
             "Makefile",
             """\
-            .PHONY: test test-prepare test-unit test-int test-e2e
+            .NOTPARALLEL:
+            .PHONY: test test-prepare test-unit test-int test-e2e test-deploy test-release
             test:
             \t$(MAKE) test-prepare
             \t$(MAKE) test-unit
@@ -140,6 +206,10 @@ class TestInspectTesting:
             \tginkgo -race ./...
             test-e2e:
             \t@true
+            test-deploy:
+            \t@echo "not applicable"
+            test-release:
+            \t@echo "not applicable"
             """,
         )
 
@@ -292,9 +362,10 @@ class TestInspectTesting:
         self.write("Cargo.toml", '[package]\nname="product"\n')
         makefile = self.repository / "Makefile"
         content = makefile.read_text()
-        declaration, rest = content.split("\n", 1)
+        notp, declaration, rest = content.split("\n", 2)
         makefile.write_text(
-            "ifdef STRICT\n"
+            notp
+            + "\nifdef STRICT\n"
             + declaration
             + "\nendif # strict\n"
             + rest
@@ -350,8 +421,8 @@ class TestInspectTesting:
         makefile.write_text(
             makefile.read_text()
             .replace(
-                ".PHONY: test test-prepare test-unit test-int test-e2e",
-                ".PHONY: test test-prepare test-int test-e2e\n"
+                ".PHONY: test test-prepare test-unit test-int test-e2e test-deploy test-release",
+                ".PHONY: test test-prepare test-int test-e2e test-deploy test-release\n"
                 "ifdef STRICT\n.PHONY: test-unit\nendif",
             )
             .replace("test-unit:\n\t@true\n\ntest-int:", "test-unit test-int:")
@@ -395,7 +466,7 @@ class TestInspectTesting:
                     else "test: ^1.25.0\n"
                 ),
             )
-        self.enroll("typescript-bun" if language == "typescript" else "make")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -459,16 +530,14 @@ class TestInspectTesting:
         package = json.loads((self.repository / "package.json").read_text())
         package["scripts"]["test"] = aggregate
         self.write("package.json", json.dumps(package))
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
-        assert result["structural_status"] == (
-            "conforming" if valid else "nonconforming"
-        )
-        assert (
-            "bun_aggregate_invalid" in {item["code"] for item in result["findings"]}
-        ) is not valid
+        # In v2, root Makefile owns aggregate orchestration; scripts.test does not affect conformance.
+        assert result["selected_profile"] == "make"
+        assert result["make"]["aggregate_mode"] == "recursive_recipe"
+        assert result["structural_status"] == "conforming"
 
     def test_testing_document_accepts_structured_markdown_declarations(self) -> None:
         self.write_make_contract({"test-unit": "cargo test", "test-int": "cargo test"})
@@ -479,8 +548,8 @@ class TestInspectTesting:
             path.read_text()
             .replace("## Contract", "## contract ##")
             .replace(
-                "Contract: aquarium-test-contract/v1\nProfile: make",
-                "- **Contract:** `aquarium-test-contract/v1`\n- **Profile:** `make`",
+                "Contract: aquarium-test-contract/v2\nProfile: make",
+                "- **Contract:** `aquarium-test-contract/v2`\n- **Profile:** `make`",
             )
             .replace(
                 "Fixture commands.",
@@ -497,8 +566,8 @@ class TestInspectTesting:
     @pytest.mark.parametrize(
         "example",
         [
-            "<!-- Contract: aquarium-test-contract/v1 -->",
-            "```text\nContract: aquarium-test-contract/v1\n```",
+            "<!-- Contract: aquarium-test-contract/v2 -->",
+            "```text\nContract: aquarium-test-contract/v2\n```",
         ],
     )
     def test_document_examples_do_not_enroll_the_repository(self, example: str) -> None:
@@ -506,7 +575,7 @@ class TestInspectTesting:
         self.enroll("make")
         path = self.repository / "TESTING.md"
         path.write_text(
-            path.read_text().replace("Contract: aquarium-test-contract/v1", example)
+            path.read_text().replace("Contract: aquarium-test-contract/v2", example)
         )
 
         result = inspect_testing.inspect_repository(self.repository)
@@ -528,7 +597,7 @@ class TestInspectTesting:
                 "Profile: make\n\n"
                 "- Migration example:\n"
                 "    ```text\n"
-                "    Contract: aquarium-test-contract/v2\n"
+                "    Contract: aquarium-test-contract/v1\n"
                 "    Profile: typescript-bun\n"
                 "    ```",
             )
@@ -547,8 +616,8 @@ class TestInspectTesting:
         path = self.repository / "TESTING.md"
         content = path.read_text()
         content = content.replace(
-            "## Contract\n\nContract: aquarium-test-contract/v1\nProfile: make",
-            "## Contract\n    Contract: aquarium-test-contract/v1\n"
+            "## Contract\n\nContract: aquarium-test-contract/v2\nProfile: make",
+            "## Contract\n    Contract: aquarium-test-contract/v2\n"
             "    Profile: typescript-bun\n\nProfile: make",
         )
         path.write_text(content)
@@ -566,8 +635,8 @@ class TestInspectTesting:
         path.write_text(
             path.read_text()
             .replace(
-                "Contract: aquarium-test-contract/v1",
-                "Contract: aquarium-test-contract/v1\N{NO-BREAK SPACE}",
+                "Contract: aquarium-test-contract/v2",
+                "Contract: aquarium-test-contract/v2\N{NO-BREAK SPACE}",
             )
             .replace("Profile: make", "Profile: make\N{NO-BREAK SPACE}")
         )
@@ -592,8 +661,8 @@ class TestInspectTesting:
 
         path.write_text(
             path.read_text().replace(
-                "Contract: aquarium-test-contract/v1",
-                "Contract: Aquarium-Test-Contract/v1",
+                "Contract: aquarium-test-contract/v2",
+                "Contract: Aquarium-Test-Contract/v2",
             )
         )
         result = inspect_testing.inspect_repository(self.repository)
@@ -607,8 +676,8 @@ class TestInspectTesting:
         path = self.repository / "TESTING.md"
         path.write_text(
             path.read_text().replace(
-                "Contract: aquarium-test-contract/v1\nProfile: make",
-                "This repository is enrolled in aquarium-test-contract/v1 with the make profile.",
+                "Contract: aquarium-test-contract/v2\nProfile: make",
+                "This repository is enrolled in aquarium-test-contract/v2 with the make profile.",
             )
         )
 
@@ -624,9 +693,9 @@ class TestInspectTesting:
         path = self.repository / "TESTING.md"
         path.write_text(
             path.read_text().replace(
-                "Contract: aquarium-test-contract/v1\nProfile: make",
-                "Contract: aquarium-test-contract/v1\n"
+                "Contract: aquarium-test-contract/v2\nProfile: make",
                 "Contract: aquarium-test-contract/v2\n"
+                "Contract: aquarium-test-contract/v1\n"
                 "Profile: make\n"
                 "Profile: typescript-bun",
             )
@@ -654,9 +723,10 @@ class TestInspectTesting:
         self.write(
             "Makefile",
             """\
-            .PHONY: test test-prepare test-unit test-int test-e2e
+            .NOTPARALLEL:
+            .PHONY: test test-prepare test-unit test-int test-e2e test-deploy test-release
             test: test-prepare test-unit test-int test-e2e
-            test-prepare test-unit test-int test-e2e:
+            test-prepare test-unit test-int test-e2e test-deploy test-release:
             \t@true
             """,
         )
@@ -674,13 +744,14 @@ class TestInspectTesting:
         self.write(
             "Makefile",
             """\
-            .PHONY: test test-prepare test-unit test-int test-e2e
+            .NOTPARALLEL:
+            .PHONY: test test-prepare test-unit test-int test-e2e test-deploy test-release
             test:
             \t@echo '$(MAKE) test-prepare'
             \t@echo '$(MAKE) test-unit'
             \t@echo '$(MAKE) test-int'
             \t@echo '$(MAKE) test-e2e'
-            test-prepare test-unit test-int test-e2e:
+            test-prepare test-unit test-int test-e2e test-deploy test-release:
             \t@true
             """,
         )
@@ -688,9 +759,11 @@ class TestInspectTesting:
 
         result = inspect_testing.inspect_repository(self.repository)
 
-        assert result["structural_status"] == "unverifiable"
         assert result["make"]["aggregate_mode"] == "unverifiable"
         assert result["make"]["aggregate_recursive_calls"] == []
+        assert "make_aggregate_order_unverifiable" in {
+            item["code"] for item in result["findings"]
+        }
 
     def test_error_ignoring_recursive_make_calls_are_not_fail_fast(self) -> None:
         self.write_make_contract()
@@ -786,15 +859,14 @@ class TestInspectTesting:
     def test_conforming_typescript_bun_profile_and_make_adapter(self) -> None:
         self.write_bun_package()
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
         assert result["detected_languages"] == ["typescript"]
-        assert result["selected_profile"] == "typescript-bun"
+        assert result["selected_profile"] == "make"
         assert result["structural_status"] == "conforming"
-        assert result["bun"]["aggregate_serial"]
-        assert result["make"]["aggregate_mode"] == "bun_adapter"
+        assert result["make"]["aggregate_mode"] == "recursive_recipe"
         assert self.framework(result, "typescript")["status"] == "canonical"
         assert (
             result["frameworks"]["gaori"]["stage_parser_defaults"]["test-unit"]
@@ -806,20 +878,28 @@ class TestInspectTesting:
         package = json.loads(
             (self.repository / "package.json").read_text(encoding="utf-8")
         )
+        package["scripts"]["test:unit"] = "make test-unit"
         package.pop("packageManager")
         (self.repository / "package.json").write_text(
             json.dumps(package), encoding="utf-8"
         )
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
         codes = {item["code"] for item in result["findings"]}
 
         assert result["structural_status"] == "nonconforming"
-        assert "bun_aggregate_invalid" in codes
         assert "bun_make_cycle" in codes
         assert "bun_version_unpinned" in codes
+
+    def test_bun_upward_make_test_forward_is_allowed_in_v2(self) -> None:
+        self.write_bun_package(test_command="make test")
+        self.write_bun_adapter()
+        self.enroll("make")
+
+        result = inspect_testing.inspect_repository(self.repository)
+        assert "bun_make_cycle" not in {item["code"] for item in result["findings"]}
 
     def test_polyglot_root_keeps_make_authority(self) -> None:
         self.write_ginkgo_make_contract()
@@ -1007,7 +1087,8 @@ class TestInspectTesting:
         self.write(
             "Makefile",
             """\
-            .PHONY: test test-prepare test-unit test-int test-e2e
+            .NOTPARALLEL:
+            .PHONY: test test-prepare test-unit test-int test-e2e test-deploy test-release
 
             test:
             \t$(MAKE) test-prepare
@@ -1026,6 +1107,12 @@ class TestInspectTesting:
 
             test-e2e:
             \tpython3 -m pytest tests/e2e
+
+            test-deploy:
+            \t@echo "not applicable"
+
+            test-release:
+            \t@echo "not applicable"
             """,
         )
         self.write("pyproject.toml", "[tool.pytest.ini_options]\n")
@@ -1151,7 +1238,7 @@ class TestInspectTesting:
         self.write_bun_package()
         self.write("bun.lock", "")
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1171,12 +1258,12 @@ class TestInspectTesting:
         self.write("package.json", json.dumps(package))
         self.write(f"{e2e_path}/test_cli.py", "def test_cli():\n    assert True\n")
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
         assert result["detected_languages"] == ["typescript"]
-        assert result["selected_profile"] == "typescript-bun"
+        assert result["selected_profile"] == "make"
         assert result["structural_status"] == "conforming"
 
     def test_pytest_option_value_is_not_a_typescript_owned_e2e_root(self) -> None:
@@ -1205,12 +1292,12 @@ class TestInspectTesting:
         self.write("package.json", json.dumps(package))
         self.write("e2e/test_cli.py", "def test_cli():\n    assert True\n")
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
         assert result["detected_languages"] == ["typescript"]
-        assert result["selected_profile"] == "typescript-bun"
+        assert result["selected_profile"] == "make"
 
     def test_pytest_ignore_value_is_not_a_typescript_owned_e2e_root(self) -> None:
         self.write_bun_package()
@@ -1272,7 +1359,7 @@ class TestInspectTesting:
         self.write("e2e/test_cli.py", "def test_cli():\n    assert True\n")
         self.write("src/test_service.py", "def test_service():\n    assert True\n")
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1287,7 +1374,7 @@ class TestInspectTesting:
         self.write("package.json", json.dumps(package))
         self.write("e2e/test_cli.py", "def test_cli():\n    assert True\n")
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1299,7 +1386,7 @@ class TestInspectTesting:
             "node_modules/example/tool.py", "def dependency():\n    return True\n"
         )
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1312,7 +1399,7 @@ class TestInspectTesting:
             "import unittest\n",
         )
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1330,7 +1417,7 @@ class TestInspectTesting:
         package["scripts"]["test:int"] = "bun run vitest list tests/integration"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1345,7 +1432,7 @@ class TestInspectTesting:
         package["scripts"]["test:unit"] += " && gmake hidden-test"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1359,7 +1446,7 @@ class TestInspectTesting:
             "import unittest\n",
         )
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1378,7 +1465,7 @@ class TestInspectTesting:
         package["scripts"]["test:e2e"] = "python3 -m unittest discover tests/e2e"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1404,8 +1491,10 @@ class TestInspectTesting:
 
         assert result["detected_languages"] == ["python", "typescript"]
         assert result["selected_profile"] == "polyglot-make"
-        assert result["structural_status"] == "nonconforming"
-        assert "testing_profile_mismatch" in {row["code"] for row in result["findings"]}
+        assert result["structural_status"] == "unverifiable"
+        assert "framework_waiver_required" in {
+            row["code"] for row in result["findings"]
+        }
         assert self.framework(result, "python")["status"] == "waiver_required"
         assert self.framework(result, "typescript")["status"] == "waiver_required"
 
@@ -1445,7 +1534,8 @@ class TestInspectTesting:
         self.write(
             "Makefile",
             """\
-            .PHONY: test test-prepare test-unit test-int test-e2e
+            .NOTPARALLEL:
+            .PHONY: test test-prepare test-unit test-int test-e2e test-deploy test-release
             test:
             \t$(MAKE) test-prepare
             \t$(MAKE) test-unit
@@ -1459,6 +1549,10 @@ class TestInspectTesting:
             \tpython3 -m unittest tests/test_integration.py
             test-e2e:
             \tpython3 -m pytest tests/e2e
+            test-deploy:
+            \t@echo "not applicable"
+            test-release:
+            \t@echo "not applicable"
             """,
         )
         self.write("requirements.txt", "pytest==9.1.1\n")
@@ -1591,13 +1685,13 @@ class TestInspectTesting:
         result = inspect_testing.inspect_repository(self.repository)
 
         assert result["structural_status"] == "nonconforming"
-        assert "testing_profile_mismatch" in {
+        assert "retired_profile_migration_required" in {
             item["code"] for item in result["findings"]
         }
 
     def test_testing_document_requires_every_contract_section(self) -> None:
         self.write_make_contract()
-        self.write("TESTING.md", "Contract: aquarium-test-contract/v1\n")
+        self.write("TESTING.md", "Contract: aquarium-test-contract/v2\n")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1613,7 +1707,7 @@ class TestInspectTesting:
         )
         self.write(
             "TESTING.md",
-            f"# Testing\n\n{headings}\n\nContract: aquarium-test-contract/v1\nProfile: make\n",
+            f"# Testing\n\n{headings}\n\nContract: aquarium-test-contract/v2\nProfile: make\n",
         )
 
         result = inspect_testing.inspect_repository(self.repository)
@@ -1630,9 +1724,9 @@ class TestInspectTesting:
         document = self.repository.joinpath("TESTING.md")
         content = document.read_text(encoding="utf-8")
         content = content.replace(
-            "Contract: aquarium-test-contract/v1\nProfile: make",
+            "Contract: aquarium-test-contract/v2\nProfile: make",
             "This repository is not enrolled.\nProfile: make",
-        ).replace("None.\n", "Rejected contract: aquarium-test-contract/v1\n")
+        ).replace("None.\n", "Rejected contract: aquarium-test-contract/v2\n")
         document.write_text(content, encoding="utf-8")
 
         result = inspect_testing.inspect_repository(self.repository)
@@ -1653,7 +1747,7 @@ class TestInspectTesting:
         package["scripts"]["test:int"] = "bun test tests/integration"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
         framework = self.framework(result, "typescript")
@@ -1671,7 +1765,7 @@ class TestInspectTesting:
         package["scripts"]["test:int"] = "echo integration"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
         framework = self.framework(result, "typescript")
@@ -1688,7 +1782,7 @@ class TestInspectTesting:
         package["scripts"]["test:unit"] += " && command make auxiliary"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1704,7 +1798,7 @@ class TestInspectTesting:
         package["scripts"]["test:e2e"] = "$(printf make) test-e2e"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1733,7 +1827,7 @@ class TestInspectTesting:
                 package["scripts"]["test:e2e"] = command
                 self.write("package.json", json.dumps(package))
                 self.write_bun_adapter()
-                self.enroll("typescript-bun")
+                self.enroll("make")
 
                 result = inspect_testing.inspect_repository(self.repository)
 
@@ -1748,7 +1842,7 @@ class TestInspectTesting:
         package["scripts"]["test:unit"] += " && env MODE=test make auxiliary"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1763,7 +1857,7 @@ class TestInspectTesting:
         package["scripts"]["test:unit"] += " && /usr/bin/make auxiliary"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1778,7 +1872,7 @@ class TestInspectTesting:
         package["scripts"]["test:unit"] += " && time make test-unit"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1793,7 +1887,7 @@ class TestInspectTesting:
         package["scripts"]["test:unit"] += " && sh -c 'make test-unit'"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1810,7 +1904,7 @@ class TestInspectTesting:
         )
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1827,7 +1921,7 @@ class TestInspectTesting:
         )
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1842,7 +1936,7 @@ class TestInspectTesting:
         package["scripts"]["test:unit"] += ' && ma""ke auxiliary'
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -1859,7 +1953,7 @@ class TestInspectTesting:
                 package["scripts"]["test:unit"] += f" && {command}"
                 self.write("package.json", json.dumps(package))
                 self.write_bun_adapter()
-                self.enroll("typescript-bun")
+                self.enroll("make")
 
                 result = inspect_testing.inspect_repository(self.repository)
 
@@ -1880,7 +1974,7 @@ class TestInspectTesting:
                 package["scripts"]["test:unit"] += f" && {command}"
                 self.write("package.json", json.dumps(package))
                 self.write_bun_adapter()
-                self.enroll("typescript-bun")
+                self.enroll("make")
 
                 result = inspect_testing.inspect_repository(self.repository)
 
@@ -1896,7 +1990,7 @@ class TestInspectTesting:
         package["scripts"]["test:int"] += " || true"
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
         framework = self.framework(result, "typescript")
@@ -2107,7 +2201,7 @@ class TestInspectTesting:
             ),
             encoding="utf-8",
         )
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         serialized = json.dumps(inspect_testing.inspect_repository(self.repository))
 
@@ -2454,7 +2548,7 @@ class TestInspectTesting:
         )
         self.write("package.json", json.dumps(package))
         self.write_bun_adapter()
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -2520,7 +2614,7 @@ class TestInspectTesting:
         external = self.repository.parent / "external-pnpm-lock.yaml"
         external.write_text("lockfileVersion: 9\n", encoding="utf-8")
         self.repository.joinpath("pnpm-lock.yaml").symlink_to(external)
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -2695,18 +2789,18 @@ class TestInspectTesting:
             + makefile.read_text(encoding="utf-8").replace("bun run", "$(BUN) run"),
             encoding="utf-8",
         )
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
-        assert result["structural_status"] == "nonconforming"
-        assert result["make"]["aggregate_mode"] == "invalid_bun_adapter"
+        assert result["structural_status"] != "conforming"
+        assert self.framework(result, "typescript")["status"] == "waiver_required"
 
     def test_legacy_bun_lock_requires_waiver_even_with_bun_lock(self) -> None:
         self.write_bun_package()
         self.write_bun_adapter()
         self.write("bun.lockb", "legacy")
-        self.enroll("typescript-bun")
+        self.enroll("make")
 
         result = inspect_testing.inspect_repository(self.repository)
 
@@ -3003,9 +3097,10 @@ class TestInspectTesting:
         self.write_bun_adapter()
         self.enroll("typescript-bun")
         result = inspect_testing.inspect_repository(self.repository)
-        assert result["selected_profile"] == "typescript-bun"
-        assert result["make"]["aggregate_mode"] == "bun_adapter"
-        assert result["bun"]["aggregate_serial"]
+        assert result["structural_status"] == "nonconforming"
+        assert "retired_profile_migration_required" in {
+            row["code"] for row in result["findings"]
+        }
 
     def test_nested_manifest_candidates_require_semantic_role_inspection(self) -> None:
         self.write("apps/api/go.mod", "module example.com/api\n")
@@ -3079,9 +3174,9 @@ class TestInspectTesting:
         self.write_bun_package()
         self.write_bun_adapter()
         self.write("tools/helper/Cargo.toml", '[package]\nname="helper"\n')
-        self.enroll("typescript-bun")
+        self.enroll("make")
         result = inspect_testing.inspect_repository(self.repository)
-        assert result["selected_profile"] == "typescript-bun"
+        assert result["selected_profile"] == "make"
         assert result["structural_status"] != "conforming"
         assert "workspace_handlers_unverified" in {
             row["code"] for row in result["findings"]
@@ -3166,32 +3261,27 @@ class TestInspectTesting:
         )
 
     @pytest.mark.parametrize(
-        "declared,adapter",
-        [("typescript-bun", False), ("make", True), ("polyglot-make", True)],
+        "declared",
+        ["typescript-bun"],
     )
-    def test_declared_profile_must_match_aggregate_mode(
-        self, declared, adapter
-    ) -> None:
+    def test_declared_profile_must_match_aggregate_mode(self, declared) -> None:
         self.write_bun_package()
-        if declared == "polyglot-make":
-            self.write("Cargo.toml", '[package]\nname="product"\n')
-        if adapter:
-            self.write_bun_adapter()
-        else:
-            self.write_make_contract(
-                {"test-unit": "bun run test:unit", "test-int": "bun run test:int"}
-            )
+        self.write_make_contract(
+            {"test-unit": "bun run test:unit", "test-int": "bun run test:int"}
+        )
         self.enroll(declared)
         result = inspect_testing.inspect_repository(self.repository)
-        assert "testing_profile_mismatch" in {row["code"] for row in result["findings"]}
+        assert "retired_profile_migration_required" in {
+            row["code"] for row in result["findings"]
+        }
         assert result["structural_status"] == "nonconforming"
 
     def test_unenrolled_correct_bun_adapter_proposes_existing_ownership(self) -> None:
         self.write_bun_package()
         self.write_bun_adapter()
         result = inspect_testing.inspect_repository(self.repository)
-        assert result["selected_profile"] == "typescript-bun"
-        assert result["make"]["aggregate_mode"] == "bun_adapter"
+        assert result["selected_profile"] == "make"
+        assert result["make"]["aggregate_mode"] == "recursive_recipe"
         assert "testing_document_missing" in {row["code"] for row in result["findings"]}
         assert not result["testing_document"]["contract_registered"]
 
@@ -3498,7 +3588,7 @@ class TestInspectTesting:
         self.write_bun_package()
         self.write_bun_adapter()
         self.write(name, "export default {};\n")
-        self.enroll("typescript-bun")
+        self.enroll("make")
         result = inspect_testing.inspect_repository(self.repository)
         assert result["product_workspaces"]["unsupported_languages"] == []
         assert result["structural_status"] == "conforming"
@@ -3520,7 +3610,7 @@ class TestInspectTesting:
         self.write_bun_adapter()
         self.write("eslint.config.js", "export default {};\n")
         self.write(path, "export function run() {}\n")
-        self.enroll("typescript-bun")
+        self.enroll("make")
         result = inspect_testing.inspect_repository(self.repository)
         assert "javascript" in result["product_workspaces"]["unsupported_languages"]
         assert "product_discovery_unverified" in {
