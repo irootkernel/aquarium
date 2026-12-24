@@ -78,7 +78,7 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 - **Compat & VM gates:** Disposable `/tmp` `GAORI_BIN=<extracted> make test-gaori-compat`. No dedicated VM suite (`—`): **any breaking `gaori` adoption Dossier MUST define a concrete installed UTM macOS VM verification plan** under `docs/ops/release-policy.md` before delivery approval.
 - **Tool-specific touchpoints:**
   - `inspectors`: `plugins/aquarium/skills/test-setup/scripts/inspect_testing.py`, `plugins/aquarium/tools/aquarium-status/status_contract.py`.
-  - `contracts_and_skills`: `plugins/aquarium/references/gaori-integration.md`, `plugins/aquarium/skills/test-setup/{SKILL.md,references/profiles.md}`.
+  - `contracts_and_skills`: `plugins/aquarium/references/gaori-integration.md`, `plugins/aquarium/skills/test-setup/{SKILL.md,references/{contract,profiles,optimization-and-seams}.md}`.
   - `canonical_and_public_docs`: `docs/architecture/verification.md`, `docs/specs/safety-and-evidence.md`.
   - `tests_and_compat`: `tests/verify_gaori_compatibility.py`, `tests/unit/test_verify_gaori_compatibility_unit.py`, `tests/test_inspect_testing.py`, `tests/unit/test_inspect_testing_unit.py`.
   - `vm_suites`: none mapped (`()`).

@@ -250,7 +250,11 @@ A changed reviewed target needs `applicability=preserved` and a digest-bound
 `applicability_evidence` artifact identifying `before`, `after`, passing outcome,
 `preserved_scope`, actual checks and `unknown_impact=false`. Unknown or unreadable
 applicability cannot pass. Check references have stable due IDs and complete
-original receipts with exact target, command and outcome. Follow
+original receipts with exact target, command and outcome. On
+`aquarium-test-contract/v2` repositories, route member checks through mandatory
+outer-layer `$use-gaori` (`full`/stage IDs; `deploy` only when modifying
+deploy/compat suites; zero `gaori` in `Makefile`) and require both `full` and
+`deploy` before Epic closeout readiness ([gaori-integration.md](gaori-integration.md#three-tier-v2-lifecycle-gate-matrix)). Follow
 [Haepari workflow verification routing](haepari-integration.md#workflow-verification-routing)
 for due installed checks, original-Job reconnect, independent outer cleanup and
 final-validation check reuse. Retain earlier failures

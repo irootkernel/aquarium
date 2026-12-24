@@ -47,10 +47,28 @@ CLI availability, connected MCP capability, and registration are independent.
 Use the paired skill's transport requirements; do not require unrelated tools or
 a PATH CLI for a usable MCP execution. A required global CLI or paired-skill gap
 routes to `$aquarium:dev-setup-global`; a required project MCP or repository
-configuration gap routes to `$aquarium:dev-setup`. If the integration is optional
-and unavailable, run the exact repository-owned command directly and report the
-missing evidence compression. If the command itself is unknown, return an
-evidence gap rather than inventing it.
+configuration gap routes to `$aquarium:dev-setup`. On repositories enrolled in
+`aquarium-test-contract/v2`, outer-layer `$use-gaori` execution is mandatory
+(fail closed and route missing `$use-gaori` to `$aquarium:dev-setup-global`
+except `irootkernel/gaori` self-bootstrap or explicit per-run Master
+authorization); `Makefile` recipes never invoke `gaori`. Unmigrated
+`aquarium-test-contract/v1` repositories retain direct `make test` fallback
+while emitting a `v1 -> v2 migration required ($aquarium:test-setup)` warning.
+If the integration is optional and unavailable, run the exact repository-owned
+command directly and report the missing evidence compression. If the command
+itself is unknown, return an evidence gap rather than inventing it.
+
+## Three-Tier `v2` Lifecycle Gate Matrix
+
+On `aquarium-test-contract/v2` repositories, route every verification gate
+through `$use-gaori` against the canonical `.gaori/tester.yaml` (`version: 2`)
+short command IDs:
+
+| Lifecycle Tier | Workflows | Required `$use-gaori` Command IDs |
+| --- | --- | --- |
+| Tier 1 (everyday dev & per-task loops) | `$aquarium:task-verify`, `$aquarium:task-handler`, `$aquarium:epic-handler` / `$aquarium:epic-squad` member tasks | Targeted stages (`prepare`, `unit`, `int`, `e2e`, `e2e-system`, `e2e-ui`) and `full` (`make test`); run `deploy` only when a task modifies deploy/compat suites |
+| Tier 2 (Epic & Initiative closeout gates) | `$aquarium:epic-validator`, `$aquarium:initiative-commander` | `full` (`make test`) and `deploy` (`make test-deploy`) |
+| Tier 3 (version-release verification & packaging) | `$aquarium:release-handler`, `$aquarium:release-qa` | Pre-QA: `full`, `deploy`, and `test-release`; final gate on repositories declaring `make release`: one unified `$use-gaori` `release` run (`release-preflight -> test -> test-deploy -> test-release -> package`, replacing legacy `make dist*`) rather than running the three tiers separately and immediately re-running them inside `make release` |
 
 Before an MCP start, `$use-gaori` verifies the attached connection's actual
 repository, required environment, selected config, and output-directory binding
@@ -153,19 +171,21 @@ enrichment under [planning-capabilities.md](planning-capabilities.md#track-1-rea
 whenever `.gaori/` defines known configured command IDs for the target
 repository and `$use-gaori-status` is installed:
 
-- **Verified connection-bound MCP `get_command_stats`:** Use attached MCP
-  `get_command_stats` **only** with explicit connection-bound host evidence that
-  the MCP server was launched against the exact target repository and selected
-  config. **Strictly exclude** any MCP server launched with `--output-dir`
-  (which cannot serve historical insights—use read-only CLI standalone history
-  instead).
-- **Read-only CLI standalone history:** Query
-  `gaori --json --repo <target-root> runs stats <command-id>` (applying I4
-  dual-read above). Canonically resolve any relative `--config` override and
-  propagate `--config` to every applicable CLI `runs stats` and `runs estimate`
-  query, explicitly disclosing that `--config` validates command ID existence
-  whereas historical samples select by repository + command ID and may include
-  runs executed under another config sharing that ID.
+- **CLI-first standalone history (default):** Query
+  `gaori --json --repo <target-root> runs stats <command-id>` (covering `full`,
+  `deploy`, and `test-release` as applicable, applying I4 dual-read above;
+  informational runtime observation only, zero wall-clock pass/fail gates).
+  Canonically resolve any relative `--config` override and propagate
+  `--config` to every applicable CLI `runs stats` and `runs estimate` query,
+  explicitly disclosing that `--config` validates command ID existence whereas
+  historical samples select by repository + command ID and may include runs
+  executed under another config sharing that ID.
+- **Verified connection-bound MCP `get_command_stats` (secondary):**
+  Use attached MCP `get_command_stats` **only** with explicit connection-bound
+  host evidence that the MCP server was launched against the exact target
+  repository and selected config. **Strictly exclude** any MCP server launched
+  with `--output-dir` (which cannot serve historical insights—use read-only CLI
+  standalone history instead).
 - **Caller-elapsed-only `runs estimate` projection:** Invoke CLI
   `gaori --json --repo <target-root> runs estimate <command-id> --elapsed-ms <1..86400000>`
   (with `--config` when overridden) **strictly** when a caller supplies actual

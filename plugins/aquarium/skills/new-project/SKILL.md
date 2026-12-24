@@ -27,7 +27,7 @@ rules remain with `$aquarium:dev-setup`.
 
 The PRD owns product intent; each created dossier owns temporary implementation scope and acceptance until closeout. Use the shared default `EPIC-NNN` and per-roadmap `TASK-NNN` contract. Do not add a repository-local Aquarium state file or documentation validator.
 
-Include a testing-foundation work unit that establishes `aquarium-test-contract/v1` through a later explicit `$aquarium:test-setup` invocation. Read the shared [setup prerequisites](../test-setup/references/contract.md#setup-prerequisites) and make the work unit depend on the implementation that supplies them. If `EPIC-001` delivers a testable walking skeleton, place this work unit as its final task. Otherwise place it immediately after the earliest vertical slice that supplies the prerequisites and before broader feature expansion.
+Include a testing-foundation work unit that establishes `aquarium-test-contract/v2` through a later explicit `$aquarium:test-setup` invocation (`Mode 1`). Read the shared [setup prerequisites](../test-setup/references/contract.md#setup-prerequisites) and make the work unit depend on the implementation that supplies them. If `EPIC-001` delivers a testable walking skeleton, place this work unit as its final task. Otherwise place it immediately after the earliest vertical slice that supplies the prerequisites and before broader feature expansion.
 
 Record the tasks that establish the prerequisites and the evidence required to accept them in the roadmap. Make subsequent feature expansion depend on the testing-foundation work unit. Planning documents alone do not satisfy those dependencies. Keep tests needed to verify the preceding implementation in its own tasks. A new project is not eligible for a legacy waiver.
 

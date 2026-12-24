@@ -43,6 +43,16 @@ directly.
   list means that language has no recognized version declaration.
 - Keep configuration freshness, release freshness, live root identity, and
   historical optional-component records independent. Preserve partial-report warnings. The compatible `enrollment` field reports `retired`; it performs no legacy filesystem observation and proves no host cleanup.
+- **Test Contract & Gaori Adoption summary (read-only, symlink-safe):** For each
+  returned ledger row where `root_state == "present"`, inspect only regular
+  non-symlink `<git_root>/TESTING.md` (`v2` when declaring
+  `aquarium-test-contract/v2`, `v1` when declaring `aquarium-test-contract/v1`,
+  else `absent`) and regular non-symlink `<git_root>/.gaori/tester.yaml`
+  (`present` vs `absent`), skipping symlinks or unreadable paths cleanly, and
+  render a compact **Test Contract & Gaori Adoption** summary table alongside
+  the ledger output (`git_root`, `test_contract`, `gaori_tester_config`). Do
+  not modify the `aquarium-status` ledger, runtime files, or any inspected
+  repository.
 
 ## Refresh Declared Languages
 

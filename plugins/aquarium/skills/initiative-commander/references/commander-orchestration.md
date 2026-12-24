@@ -23,7 +23,7 @@ Preserve existing `source == "user"` approval and provenance contracts across [A
 - Selecting/confirming `$aquarium:epic-squad` vs. `$aquarium:epic-handler` per child Epic.
 - Envelope-authorized launch of Class 1 child [epic-handler](../../epic-handler/SKILL.md) and [epic-squad](../../epic-squad/SKILL.md) sessions in their target repository checkouts via nested Herdr ([skill-invocation-gating.md](../../../references/skill-invocation-gating.md)).
 - Read-only cross-repo discovery and direct reads, plus **Level-1 Initiative Channel** participation (Master's approval of the `Initiative Execution Envelope` explicitly authorizes Level-1 Initiative Channel participation alongside any explicitly named Sorage Handoff/Exchange participation, per `ADR-0017` amending `ADR-0016` Decision 3 and Decision 6).
-- Tier-1 per-Epic local full-test gates, isolated Tier-2 cross-project verification, and mid-Initiative/stage/Sorage/Tier-2 disposable output cleanup under [artifact-cleanup.md](../../../references/artifact-cleanup.md).
+- Tier-1 per-Epic local full-test gates (`$use-gaori` `full` + `deploy` on `aquarium-test-contract/v2` repositories per [gaori-integration.md](../../../references/gaori-integration.md#three-tier-v2-lifecycle-gate-matrix)), isolated Tier-2 cross-project verification, and mid-Initiative/stage/Sorage/Tier-2 disposable output cleanup under [artifact-cleanup.md](../../../references/artifact-cleanup.md).
 - Dispatching scoped Tier-2 defect remediation into the owning child Epic via existing `pre-validation-remediation` Goal under an explicit correction grant.
 
 ### Always Escalate to Master (Zero Auto-Approval in v1)

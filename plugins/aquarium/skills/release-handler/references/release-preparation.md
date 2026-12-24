@@ -104,9 +104,12 @@ Retain original command outputs; cached tracking state is not a live observation
 No fetch, merge, switch, stash, clean or pre-QA push repairs a missing relationship.
 Behind, diverged, inaccessible or unprovable state stops as `INCOMPLETE`.
 
-Assign repository-required pre-QA checks to an authorized Executor. Its handoff
-retains exact command, artifact/checksum, candidate, environment, transport, exits,
-results and gaps. Load the paired tool skill and prove required environment values
+Assign repository-required pre-QA checks to an authorized Executor. On
+`aquarium-test-contract/v2` repositories, require all three disjoint tiers —
+`full`, `deploy`, and `test-release` — via mandatory outer-layer `$use-gaori`
+([gaori-integration.md](../../../references/gaori-integration.md#three-tier-v2-lifecycle-gate-matrix)).
+Its handoff retains exact command, artifact/checksum, candidate, environment,
+transport, exits, results and gaps. Load the paired tool skill and prove required environment values
 survive the chosen transport; do not infer an attached MCP server's environment
 from the agent shell. An ordinary development commit starts no distribution gate.
 Preserve [pre-QA rebinding](gate-convergence.md#rebind-pre-qa-evidence), separate

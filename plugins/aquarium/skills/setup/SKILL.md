@@ -26,7 +26,7 @@ This skill creates no project state, status scope or synthetic aggregate receipt
    authority now, after any development changes. Default to adoption preserving
    existing paths and IDs; bootstrap only missing authority. A migration requires
    an explicit selected migration proposal.
-4. Enter [test-setup](../test-setup/SKILL.md). Discover actual product modules,
+4. Enter [test-setup](../test-setup/SKILL.md) (defaulting to `Mode 1` `v2` infrastructure enrollment and reporting any deep production-seam or pyramid bloat as a non-blocking `Mode 2` follow-up recommendation). Discover actual product modules,
    implementation and test prerequisites now, using the established toolchain
    facts. A planning-only project can finish development and documentation setup;
    report missing testable implementation and its exact continuation instead of

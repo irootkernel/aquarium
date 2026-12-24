@@ -264,7 +264,9 @@ TOOL_SPECIFIC_TOUCHPOINTS: dict[str, dict[str, tuple[str, ...]]] = {
         "contracts_and_skills": (
             "plugins/aquarium/references/gaori-integration.md",
             "plugins/aquarium/skills/test-setup/SKILL.md",
+            "plugins/aquarium/skills/test-setup/references/contract.md",
             "plugins/aquarium/skills/test-setup/references/profiles.md",
+            "plugins/aquarium/skills/test-setup/references/optimization-and-seams.md",
         ),
         "canonical_and_public_docs": (
             "docs/architecture/verification.md",

@@ -28,7 +28,7 @@ Accept that opt-out only before the first managed-session mutation. Afterward cl
 
 Do not create a goal, edit files, invoke providers, stage, commit, or alter external state before approval.
 
-When a selected check uses Gaori, read [gaori-integration.md](../../../references/gaori-integration.md). Require the agent performing the check to load and follow the installed `$use-gaori` skill before transport selection or execution, then consume the exact command result and evidence through that contract, including prerequisite routing and optional direct-command fallback.
+When a selected check uses Gaori—or on any `aquarium-test-contract/v2` repository, where outer-layer `$use-gaori` is mandatory (`full` + `deploy` required before Epic closeout readiness; zero `gaori` in `Makefile`; `v1` emits a migration warning with `make test` fallback)—read [gaori-integration.md](../../../references/gaori-integration.md). Require the agent performing the check to load and follow the installed `$use-gaori` skill before transport selection or execution, then consume the exact command result and evidence through that contract, including prerequisite routing and optional direct-command fallback.
 
 ## Route Binding, Review Brief, and Ordinal Accounting
 

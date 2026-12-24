@@ -54,7 +54,7 @@ If host strict Plan Mode is active, treat any mode as strictly zero-write and st
    - Authority, status (`Planned` + `Target Release` + `non-breaking`/`breaking` classification), and non-authority statement.
    - Exact upstream release provenance (repository, tag, peeled commit SHA, checksums/assets, paired-skill tree SHA, optional Sorage Handoff ID).
    - Target architecture and touchpoint delta across inspectors, contracts/skills, four hosts (`agy`/`claude`/`codex`/`zcode`), docs/legal/CHANGELOG, compat targets, and VM suites.
-   - Ordered Task breakdown (`TASK-NNN`...) with **pinned tool-adoption acceptance criteria**: checkout-local `python3 -I -B plugins/aquarium/skills/tool-adoption/scripts/audit_tool_adoption.py --repository . --tool <tool> --mode post-change` (with `--base-ref <sha>` and `--previous-*` flags when applicable), repository-wide `rg` for retired versions and manual short-schema shorthand check, `make test` green on every Task commit, `AGENTS.md <= 12,288 B`, every `SKILL.md` body `< 24,000 B`, four-host native CLI validation (`AQUARIUM_VALIDATE_NATIVE_CLIS=1 ruby tests/validate.rb`), profile compat/VM verification, and honest `unverified` reporting for Master's manual four-host checks.
+   - Ordered Task breakdown (`TASK-NNN`...) with **pinned tool-adoption acceptance criteria**: checkout-local `python3 -I -B plugins/aquarium/skills/tool-adoption/scripts/audit_tool_adoption.py --repository . --tool <tool> --mode post-change` (with `--base-ref <sha>` and `--previous-*` flags when applicable), repository-wide `rg` for retired versions and manual short-schema shorthand check, `make test` green on every Task commit, `AGENTS.md <= 12,288 B`, every `SKILL.md` body `< 24,000 B`, four-host native CLI validation (`$use-gaori` `test-release` / `make test-release`), profile compat/VM verification, and honest `unverified` reporting for Master's manual four-host checks.
    - Non-breaking exclusions / breaking VM plan and explicit Dossier closeout contract (`EPIC-NNN` vs `EPIC-000`).
 4. **Validate, commit, and finalize Stage 1:**
    - Run `inspect_docs.py` and `ruby tests/validate.rb`.
@@ -93,7 +93,7 @@ Keep commit attribution 100% compatible with [commit-attribution.md](../../../re
 
 ### Four-Host Qualification and Manual Verification Boundary
 
-- Run local structural and native CLI checks across installed hosts: `make test`, `ruby tests/validate.rb`, `AQUARIUM_VALIDATE_NATIVE_CLIS=1 ruby tests/validate.rb`, `inspect_docs.py`, and `git --no-pager diff --check`.
+- Run local structural and native CLI checks across installed hosts: `make test`, `ruby tests/validate.rb`, `$use-gaori` `test-release` / `make test-release`, `inspect_docs.py`, and `git --no-pager diff --check`.
 - Never mutate host configs, `~/.agents/skills/`, installed plugins, or sibling repos on the development host; run install-dependent or breaking checks only in the dedicated UTM macOS VM under separate Haepari authorization.
 - Automated suites cover package structure, links, and helpers only—never live LLM skill behavior. Report Master's separate manual four-host checks (four-host discovery/gating/ZCode budget, fail-closed non-Aquarium refusal, live adoption dry-run) explicitly as `unverified` until Master supplies results.
 
