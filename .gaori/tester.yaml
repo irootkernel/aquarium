@@ -1,30 +1,40 @@
 version: 2
 commands:
-  test:
+  full:
     command: ["make", "test"]
     tags: [full, make, python, ruby]
     parser: generic
-    timeout_sec: 1200
-  test-prepare:
+    timeout_sec: 2400
+  prepare:
     command: ["make", "test-prepare"]
     tags: [make, prepare, python, ruby]
     parser: generic
     timeout_sec: 300
-  test-unit:
+  unit:
     command: ["make", "test-unit"]
     tags: [python, unit]
     parser: pytest
     timeout_sec: 900
-  test-int:
+  int:
     command: ["make", "test-int"]
     tags: [integration, python]
     parser: pytest
     timeout_sec: 600
-  test-e2e:
+  e2e:
     command: ["make", "test-e2e"]
     tags: [e2e, python]
     parser: pytest
     timeout_sec: 300
+  deploy:
+    command: ["make", "test-deploy"]
+    tags: [deploy, make, compatibility]
+    parser: generic
+    timeout_sec: 12600
+  test-release:
+    command: ["make", "test-release"]
+    tags: [release, test, make]
+    parser: generic
+    timeout_sec: 900
   test-podway-compat:
     command: ["make", "test-podway-compat"]
     tags: [compatibility, make, podway]

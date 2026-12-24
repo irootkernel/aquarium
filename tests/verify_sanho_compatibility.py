@@ -1,4 +1,4 @@
-"""Exercise Sanho v0.2.10 and Aquarium's adapter using disposable local Git repos."""
+"""Exercise Sanho v0.2.10+ and Aquarium's adapter using disposable local Git repos."""
 
 from __future__ import annotations
 
@@ -118,9 +118,13 @@ def verify(binary: Path) -> None:
             return result
 
         git_version = git(root, "--version")
+        version_payload = sanho("version", "--json")
+        detected_version = version_payload.get("version")
         require(
-            sanho("version", "--json") == {"name": "sanho", "version": "v0.2.10"},
-            "the selected executable must report exactly Sanho v0.2.10",
+            version_payload.get("name") == "sanho"
+            and isinstance(detected_version, str)
+            and inspect_tools.supported_sanho_version(detected_version),
+            f"the selected executable must report Sanho 0.2.10+ (got {version_payload!r})",
         )
         git(app, "init", "-q", "-b", "main")
         git(app, "config", "user.name", "Compatibility Fixture")
@@ -385,7 +389,7 @@ def verify(binary: Path) -> None:
         print(
             json.dumps(
                 {
-                    "version": "v0.2.10",
+                    "version": detected_version,
                     "binary_sha256": binary_digest,
                     "git_version": git_version,
                     "passed": passed,

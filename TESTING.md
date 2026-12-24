@@ -2,7 +2,7 @@
 
 ## Contract
 
-- Contract: `aquarium-test-contract/v1`
+- Contract: `aquarium-test-contract/v2`
 - Profile: `make`
 
 The root `Makefile` is the executable authority; this document records its intended meaning and never authorizes a handler to skip a check.
@@ -11,17 +11,22 @@ Ruby and Python validation is limited to objective package structure and executa
 
 ## Canonical Commands
 
-- Complete serial gate: `make test`
-- Static preparation: `make test-prepare`
-- Unit tests: `make test-unit`
-- Integration tests: `make test-int`
-- End-to-end tests: `make test-e2e`
+- Complete serial Tier-1 gate: `make test` (Gaori `full`)
+- Static preparation (read-only): `make test-prepare` (Gaori `prepare`)
+- Authoring-only Python formatting: `make fmt`
+- Unit tests: `make test-unit` (Gaori `unit`)
+- Integration tests: `make test-int` (Gaori `int`)
+- End-to-end tests: `make test-e2e` (Gaori `e2e`)
+- Zero-config dirty-worktree-safe deploy compatibility gate (Tier-2): `make test-deploy` (Gaori `deploy`)
+- Fail-closed native host CLI release verification gate (Tier-3): `make test-release` (Gaori `test-release`)
 - Podway v0.2.20 compatibility in a disposable checkout: `PODWAY_BIN=<absolute-path> make test-podway-compat`
 - Gaori v0.1.20+ through v0.2.x compatibility: `GAORI_BIN=<absolute-physical-path> make test-gaori-compat`
-- Exact Sanho v0.2.10 compatibility: `SANHO_BIN=<absolute-physical-path> make test-sanho-compat`
+- Sanho v0.2.10+ compatibility: `SANHO_BIN=<absolute-physical-path> make test-sanho-compat`
 - Explicit manual guest acceptance: `AQUARIUM_VM_REQUEST=<absolute-request-path> make test-vm`
 
-The aggregate uses recursive Make recipe calls in prepare, unit, integration, and E2E order. It stops on the first failure and retains that order under parallel Make. Every handler is non-interactive: Make exports zero-auto-install toolchain guards (`MISE_AUTO_INSTALL=0`, `MISE_EXEC_AUTO_INSTALL=0`, `GOTOOLCHAIN=local`, `RUSTUP_AUTO_INSTALL=0`), disables inherited pagers, clears inherited `PYTEST_ADDOPTS`, disables implicit pytest plugin autoloading (`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, loading `pytest-xdist` explicitly via `-p xdist -n auto --dist worksteal`), and invokes Git with `--no-pager` for whitespace validation. Each common and compatibility stage runs its commands through `tests/run_prepared.py --repository . -- ...` (`mise exec --` after non-installing preparation checks) via a verified absolute non-shim bootstrap Python, while `test-requirements` verifies `.venv/bin/python` matches the `mise.toml` Python pin and installed minimums. The repository selects `.venv/bin/python` when present, otherwise `python3`. It selects `.venv/bin/ruff` independently when present, otherwise `ruff`; command-line overrides cannot replace those identities.
+The root `Makefile` declares `.NOTPARALLEL:` and zero-prerequisite aggregate gates (`test`, `test-deploy`, `test-release`) invoking sub-stages serially via recursive Make recipe calls, stopping on the first failure under parallel Make. Every handler is non-interactive: Make exports zero-auto-install toolchain guards (`MISE_AUTO_INSTALL=0`, `MISE_EXEC_AUTO_INSTALL=0`, `GOTOOLCHAIN=local`, `RUSTUP_AUTO_INSTALL=0`), enforces `NO_NETWORK_ENV` (`PIP_NO_INDEX=1 GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=file`) across `test-unit`, `test-int`, and `test-e2e`, disables inherited pagers, clears inherited `PYTEST_ADDOPTS`, disables implicit pytest plugin autoloading (`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, loading `pytest-xdist` explicitly via `-p xdist -n auto --dist worksteal`), and invokes Git with `--no-pager` for whitespace validation. Each common and compatibility stage runs its commands through `tests/run_prepared.py --repository . -- ...` (`mise exec --` after non-installing preparation checks) via a verified absolute non-shim bootstrap Python, while `test-requirements` verifies `.venv/bin/python` matches the `mise.toml` Python pin and installed minimums. The repository selects `.venv/bin/python` when present, otherwise `python3`. It selects `.venv/bin/ruff` independently when present, otherwise `ruff`; command-line overrides cannot replace those identities.
+
+`make release` is intentionally omitted (`AQTEST-007`): Aquarium distributes no compiled release archive or installer into `RELEASE_DIR`; its four-host Git/marketplace publication and release-time AGY `.zip` packaging are governed by [`docs/ops/release-policy.md`](docs/ops/release-policy.md) and `$aquarium:release-handler`. `/release/` remains gitignored in `.gitignore`.
 
 ## Podway generation-2 installed qualification
 
@@ -49,10 +54,12 @@ Native framework pass/fail logs and optional Gaori existing-log extraction remai
 
 | Stage | Checks |
 |---|---|
-| `test-prepare` | Directory-scoped Ruff formatting and lint for maintained Python files under `plugins` and `tests` (`[tool.ruff] include = ["*.py"]`); plugin-manifest JSON parsing; Ruby syntax; package metadata, local references, basic Procedure structure, and release-version identity; whitespace validation. |
-| `test-unit` | Parallel pytest (`-p xdist -n auto --dist worksteal`) tests for isolated installed-plugin resource containment through the Ruby link checker, complete upstream skill inventories, Procedure routing and qualification harnesses, production-status contracts and storage, committed-payload packaging, release-QA evidence and publication helpers, VM host/guest harness helpers (including four waived pre-existing `unittest.TestCase` suites under `AQ-WAIVER-001`), and the setup, documentation, release-note, review-target, and tool-adoption inspectors/auditors. |
-| `test-int` | Unified parallel pytest (`-p xdist -n auto --dist worksteal`) integration stage covering production-status persistence, concurrency, stored-key removal and inventory-retention scenarios, documentation, global-tool and testing inspectors, manifest normalization, commit gates, and VM profile contracts, plus the waived pre-existing `unittest.TestCase` tool-inspection suite (`tests/test_inspect_tools.py` under `AQ-WAIVER-001`). |
-| `test-e2e` | Parallel Python pytest (`-p xdist -n auto --dist worksteal`) scenarios invoking the shipped production-status, test-setup, release-QA freeze/confirmation, and local release-orchestration fixture CLIs as black boxes against isolated temporary fixtures, plus four-host plugin package staging/artifact inspection with child-process manifest, hook, and optional native CLI checks. |
+| `test-prepare` | Strictly read-only directory-scoped Ruff format check (`ruff format --check`) and lint for maintained Python files under `plugins` and `tests` (`[tool.ruff] include = ["*.py"]`); plugin-manifest JSON parsing; Ruby syntax; package metadata, local references, basic Procedure structure, and release-version identity; whitespace validation. Use authoring-only `make fmt` to rewrite Python formatting. |
+| `test-unit` | Parallel pytest (`-p xdist -n auto --dist worksteal`, `NO_NETWORK_ENV`) tests for isolated installed-plugin resource containment through the Ruby link checker, complete upstream skill inventories, Procedure routing and qualification harnesses, production-status contracts and storage, committed-payload packaging, release-QA evidence and publication helpers, VM host/guest harness helpers (including four waived pre-existing `unittest.TestCase` suites under `AQ-WAIVER-001`), deploy snapshot helpers (`tests/unit/test_run_deploy_compat_unit.py`), and the setup, documentation, release-note, review-target, and tool-adoption inspectors/auditors. |
+| `test-int` | Unified parallel pytest (`-p xdist -n auto --dist worksteal`, `NO_NETWORK_ENV`) integration stage covering production-status persistence, concurrency, stored-key removal and inventory-retention scenarios, documentation, global-tool and testing inspectors, manifest normalization, commit gates, and VM profile contracts, plus the waived pre-existing `unittest.TestCase` tool-inspection suite (`tests/test_inspect_tools.py` under `AQ-WAIVER-001`). |
+| `test-e2e` | Parallel offline Python pytest (`-p xdist -n auto --dist worksteal`, `NO_NETWORK_ENV`) scenarios invoking the shipped production-status, test-setup, release-QA freeze/confirmation, and local release-orchestration fixture CLIs as black boxes against isolated temporary fixtures, plus deterministic four-host plugin package staging/artifact inspection with child-process manifest and hook checks. |
+| `test-deploy` | Zero-config, dirty/staged-worktree-safe outer compatibility gate (`tests/run_deploy_compat.py`). Fail-closed physical resolution of `PODWAY_BIN` (with adjacent `share/podway`), `GAORI_BIN`, and `SANHO_BIN`; materializes a disposable `/private/tmp` snapshot with a `[core]`-only 7-key `.git/config` and runs `verify_podway_compatibility.py`, `verify_gaori_compatibility.py`, and `verify_sanho_compatibility.py` (`0.2.10+`) sequentially (`chmod -R u+w` + delete on pass; preserve path on failure). |
+| `test-release` | Strictly disjoint, fail-closed native host CLI release verification (`tests/verify_release_native_clis.py`). Fails closed if `agy`, `claude`, or `zcode` is missing on `PATH`; builds four-host staged packages from a disposable `/tmp` `main` snapshot via `tests/vm/candidate_artifact.py::build_host` and runs strict `agy`/`claude`/`zcode` validators on both staged packages and the unified source root. |
 
 ### Legacy v0.1.x Quarantine Marker (`@pytest.mark.legacy_v01_adaptive`)
 
@@ -76,7 +83,7 @@ Do not tag forward-surviving suites (`test_task_commit_gate.py`,
 `legacy_v01_adaptive`. Module-level `pytestmark` on `tests/test_inspect_tools.py`
 preserves its `unittest.TestCase` class under `AQ-WAIVER-001`.
 
-Dependency installation is outside every handler. Prepare may rewrite only `.py` files under `plugins` and `tests` (governed by `[tool.ruff] include = ["*.py"]` in `pyproject.toml`) through deterministic Ruff formatting; later stages exercise the resulting candidate.
+Dependency installation is outside every handler. `test-prepare` is strictly read-only (`ruff format --check plugins tests`); use authoring-only `make fmt` to rewrite maintained `.py` files under `plugins` and `tests` (governed by `[tool.ruff] include = ["*.py"]` in `pyproject.toml`).
 
 Goal Evaluator helper tests in `test-unit` cover assignment preparation and filesystem
 safety, operative dispatch rendering, supplied native-record correlation, Codex
@@ -247,9 +254,11 @@ that held Job without recursive resource acquisition. When cross-host
 packaging, hook, or host-runtime contracts change, run the optional
 `SUITE=four-host-qualification MODE=manual` gate under explicit VM-test
 authority. Locally, `RELEASE_TAG=v<version> ruby tests/validate.rb` (alongside
-`plugin_manifest.py` and optional `AQUARIUM_VALIDATE_NATIVE_CLIS=1`) validates
+`plugin_manifest.py`) validates
 synchronized metadata across all four host manifests
-(`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), while
+(`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`),
+`$use-gaori` `test-release` (`make test-release`) runs fail-closed strict native
+`agy`/`claude`/`zcode` validation against staged packages and the source root, and
 `tests/vm/candidate_artifact.py` checks deterministic `-dev.<sha12>` per-host
 candidate directories without producing distributable release bundles.
 
@@ -610,14 +619,15 @@ checkpoints, and remaining manual and live-MCP boundaries.
 ## Sanho native compatibility
 
 Run `SANHO_BIN=<absolute-physical-executable> make test-sanho-compat` explicitly
-with Sanho v0.2.10 built from the verified official tag. Sanho publishes through
+with a supported Sanho 0.2.10+ release built from a verified official tag. Sanho publishes through
 Go installation rather than release binary assets. Record the source commit
 and the runner's executable digest together; the version string alone does not
 prove source identity. This target never downloads, builds or installs Sanho
 and is outside ordinary `make test`. Run it when changing Sanho support,
 its adapter, the compatibility runner or the documented operation handoffs.
 
-To prepare an isolated executable from a verified checkout, use Go 1.27+ and
+To prepare an isolated executable from a verified checkout (example pinned to the
+`v0.2.10` baseline), use Go 1.27+ and
 the following subshell from the Aquarium root. Replace the checkout placeholder;
 the command verifies the exact release commit before executing its source.
 The build may fetch public Go dependencies into the owned module cache, so
@@ -761,15 +771,20 @@ Scoped new-feature unit tests cover native and opt-out authority reporting, crea
 
 ## Gaori Mapping
 
-Gaori is optional evidence compression. Each command wraps one authoritative Make handler, and the wrapped process exit code remains authoritative.
+Under `aquarium-test-contract/v2`, `$use-gaori` is the mandatory outer execution
+and evidence-compression layer (`Makefile` recipes never invoke `gaori`). Each
+command wraps one authoritative Make handler, and the wrapped process exit code
+remains authoritative.
 
 | Gaori command | Handler | Output family | Parser |
 |---|---|---|---|
-| `test` | `make test` | Mixed Python, Ruby, Ruff, Git, and Make | `generic` |
-| `test-prepare` | `make test-prepare` | Mixed static tooling | `generic` |
-| `test-unit` | `make test-unit` | pytest | `pytest` |
-| `test-int` | `make test-int` | pytest | `pytest` |
-| `test-e2e` | `make test-e2e` | pytest | `pytest` |
+| `full` | `make test` | Mixed Python, Ruby, Ruff, Git, and Make | `generic` |
+| `prepare` | `make test-prepare` | Mixed static tooling | `generic` |
+| `unit` | `make test-unit` | pytest | `pytest` |
+| `int` | `make test-int` | pytest | `pytest` |
+| `e2e` | `make test-e2e` | pytest | `pytest` |
+| `deploy` | `make test-deploy` | Mixed Python and Podway/Gaori/Sanho compatibility output | `generic` |
+| `test-release` | `make test-release` | Mixed Python and native host CLI validation output | `generic` |
 | `test-podway-compat` | `make test-podway-compat` | Mixed Python and Podway runtime output | `generic` |
 | `test-gaori-compat` | `make test-gaori-compat` | Mixed Python and Gaori runtime output | `generic` |
 | `test-sanho-compat` | `make test-sanho-compat` | Mixed Python and Sanho runtime output | `generic` |
@@ -785,7 +800,7 @@ to four.
 
 ## E2E Environment
 
-The E2E production-equivalent artifacts are the shipped `plugins/aquarium/tools/aquarium-status/aquarium_status.py`, `plugins/aquarium/tools/aquarium-status/plugin_manifest.py`, `plugins/aquarium/skills/test-setup/scripts/inspect_testing.py`, and `plugins/aquarium/skills/release-qa/scripts/manage_release_qa.py` CLIs, together with the four-host plugin packaging/hook suite (`tests/e2e/test_agy_plugin_package_cli.py`, which loads `tests/vm/candidate_artifact.py` directly to stage per-host bundles via `build_host()` and inspect generated layout/Claude agent isolation and `< 24,000`-byte skill bodies, while invoking `plugin_manifest.py`, staged per-host `PreToolUse` commit-gate hooks, and optional native `agy`/`claude`/`zcode` strict CLI validators in child processes) and the offline local release-orchestration fixture suite (`tests/e2e/test_release_orchestration_fixture_cli.py`, invoking `tests/vm/recipes/release_fixture.py` in child processes for world seeding, `before`/`after` gate ordering with serial `make test` stage execution, `RELEASE_TAG` mismatch refusal, duplicate-seed state preservation, and unsupported hosting command refusal). The CLI-invoked suites exercise only documented public interfaces in child processes and treat output streams and exit status as black-box results. The shipped docs-setup inspector is exercised through the same public CLI boundary in `test-int`; the release-notes, publication-state, and subagent-review target helpers' bounded structural states are covered in `test-unit` with isolated temporary repositories and fake local executables. Master verifies actual reviewer-team dispatch, UI coverage and result handling separately; static tests cannot establish the requested model, effort, target, or Brief delivered to host agents.
+The E2E production-equivalent artifacts are the shipped `plugins/aquarium/tools/aquarium-status/aquarium_status.py`, `plugins/aquarium/tools/aquarium-status/plugin_manifest.py`, `plugins/aquarium/skills/test-setup/scripts/inspect_testing.py`, and `plugins/aquarium/skills/release-qa/scripts/manage_release_qa.py` CLIs, together with the four-host plugin packaging/hook suite (`tests/e2e/test_agy_plugin_package_cli.py`, which loads `tests/vm/candidate_artifact.py` directly to stage per-host bundles via `build_host()` and inspect generated layout/Claude agent isolation and `< 24,000`-byte skill bodies, while invoking `plugin_manifest.py` and staged per-host `PreToolUse` commit-gate hooks in child processes; strict native `agy`/`claude`/`zcode` CLI validation lives exclusively in `make test-release` via `tests/verify_release_native_clis.py`) and the offline local release-orchestration fixture suite (`tests/e2e/test_release_orchestration_fixture_cli.py`, invoking `tests/vm/recipes/release_fixture.py` in child processes for world seeding, `before`/`after` gate ordering with serial `make test` stage execution, `RELEASE_TAG` mismatch refusal, duplicate-seed state preservation, and unsupported hosting command refusal). The CLI-invoked suites exercise only documented public interfaces in child processes and treat output streams and exit status as black-box results. The shipped docs-setup inspector is exercised through the same public CLI boundary in `test-int`; the release-notes, publication-state, and subagent-review target helpers' bounded structural states are covered in `test-unit` with isolated temporary repositories and fake local executables. Master verifies actual reviewer-team dispatch, UI coverage and result handling separately; static tests cannot establish the requested model, effort, target, or Brief delivered to host agents.
 
 Scenarios use test-owned temporary repositories and input files under `tmp_path`, which pytest cleans up. Release-QA scenarios also create private `release-qa.*` evidence and confirmation roots under `/tmp`; their fixture teardown and `finally` blocks remove those additional roots. Tests never delete a path they did not create or use a production environment, credential, account, network, port, database, container, volume, or provider. A missing Python runtime, pytest dependency, script, or subprocess capability fails the gate rather than producing a successful skip.
 
@@ -811,7 +826,8 @@ behavior; they do not qualify downloaded distribution artifacts.
 - Equivalence evidence: All five suites run under the unified guarded `pytest` runner (`test-unit` and `test-int`) with `pytest-xdist` worker isolation, fail through ordinary nonzero pytest exits, isolate mutable state inside per-test or worker-local temporary directories (with read-only Git template copies in `tests/test_inspect_tools.py`), and cover positive, negative, malformed-input, timeout, and boundary scenarios without a separately managed service.
 - Migration risk: A wholesale assertion and fixture rewrite across these five large suites would create broad test-only churn and could alter subprocess, cleanup, fixture-isolation, and temporary-repository semantics without increasing product coverage.
 - Residual risk: The five waived suites do not use pytest-native fixtures, plain `assert` rewriting, or `pytest.mark.parametrize` for their existing `unittest.TestCase` methods, although they execute under the unified `pytest` runner and diagnostics. New suites and all other unit, integration, and E2E suites remain outside this waiver and use native pytest.
-- Approved by Master (revalidated for `EPIC-061` / `TASK-294` unified `pytest` + `pytest-xdist` cutover)
+- Approved by Master (revalidated for `EPIC-061` / `TASK-294` unified `pytest` + `pytest-xdist` cutover and `EPIC-065` / `TASK-318` `aquarium-test-contract/v2` cutover)
+- Local `tmp_path` OS fixture boundaries (`AQTEST-004` / `AQTEST-005`): Unit and integration suites that exercise Git repositories, subprocess commit-gate hooks, `local_references.rb`, or disposable package staging create isolated `tmp_path` fixtures with offline Git config/network isolation (`GIT_TERMINAL_PROMPT=0`, `GIT_ALLOW_PROTOCOL=file`, `PIP_NO_INDEX=1`).
 - Revalidation triggers: A change to the waived layer's stage mapping or runner command, framework or major version, waiver scope, layer identity, integration boundary, isolation or failure semantics, execution-affecting CI, environment, or dependency authority, `aquarium-test-contract` version, or a failure of the recorded equivalence evidence. Routine additions or edits to test cases inside the same waived suites do not by themselves stale the waiver while those supporting facts remain unchanged. A stale waiver does not authorize execution or establish conformance.
 
 ## Local review settlement qualification

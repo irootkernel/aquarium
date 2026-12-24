@@ -3,7 +3,6 @@
 require "json"
 require "open3"
 require "pathname"
-require "tmpdir"
 require "yaml"
 require_relative "support/local_references"
 
@@ -16,12 +15,6 @@ EXPECTED_CLAUDE_AGENTS = %w[
   ./hosts/claude/agents/operator.md
   ./hosts/claude/agents/support-operator.md
   ./hosts/claude/agents/subagent-reviewer.md
-].freeze
-EXPECTED_CLAUDE_AGENT_NAMES = %w[
-  aquarium:evaluator
-  aquarium:operator
-  aquarium:subagent-reviewer
-  aquarium:support-operator
 ].freeze
 FORBIDDEN_CLAUDE_AGENT_FRONTMATTER = %w[
   isolation
@@ -690,60 +683,6 @@ output.split("\0").each do |relative|
   next unless path.exist? || path.symlink?
   boundary = path.to_s.start_with?("#{PLUGIN}/") ? PLUGIN : ROOT
   LocalReferences.check(path, boundary)
-end
-
-if ENV["AQUARIUM_VALIDATE_NATIVE_CLIS"] == "1"
-  native_checks = [
-    ["agy", %w[plugin validate --strict --json], PLUGIN.to_s, lambda { |stdout|
-      report = JSON.parse(stdout)
-      assert(report.fetch("findings").empty?, "agy plugin validate reported findings: #{stdout}")
-    }],
-    ["claude", %w[plugin validate --strict --json], PLUGIN.to_s, lambda { |stdout|
-      report = JSON.parse(stdout)
-      assert(report.fetch("success") == true && report.dig("manifest", "errors").empty? &&
-             report.dig("manifest", "warnings").empty? && report.fetch("advice").empty?,
-             "claude plugin validate failed: #{stdout}")
-      provided_agents = report.dig("provides", "agents")
-      assert(provided_agents.is_a?(Array) && provided_agents.sort == EXPECTED_CLAUDE_AGENT_NAMES,
-             "claude plugin validate provides.agents mismatch: #{provided_agents.inspect}")
-    }],
-    ["claude", %w[plugin validate --profile directory --strict --json], PLUGIN.to_s, lambda { |stdout|
-      report = JSON.parse(stdout)
-      assert(report.fetch("success") == true && report.dig("directory", "findings").empty?,
-             "claude directory validate failed: #{stdout}")
-    }],
-    ["claude", %w[plugin validate --strict --json], ROOT.to_s, lambda { |stdout|
-      report = JSON.parse(stdout)
-      assert(report.fetch("success") == true && report.dig("manifest", "errors").empty? &&
-             report.dig("manifest", "warnings").empty?, "claude marketplace validate failed: #{stdout}")
-    }],
-    ["zcode", %w[plugins validate --json], PLUGIN.to_s, lambda { |stdout|
-      report = JSON.parse(stdout)
-      assert(report.fetch("ok") == true && report.fetch("diagnostics").empty?,
-             "zcode plugin validate failed: #{stdout}")
-    }],
-    ["zcode", %w[plugins validate --json], ROOT.join(".claude-plugin/marketplace.json").to_s, lambda { |stdout|
-      report = JSON.parse(stdout)
-      assert(report.fetch("ok") == true && report.fetch("diagnostics").empty?,
-             "zcode marketplace validate failed: #{stdout}")
-    }]
-  ]
-  native_checks.each do |binary, args, target, verifier|
-    _, which_status = Open3.capture2("which", binary)
-    next unless which_status.success?
-
-    if binary == "zcode"
-      Dir.mktmpdir("aquarium-validate-zcode") do |zcode_storage|
-        stdout, stderr, status = Open3.capture3({ "ZCODE_STORAGE_DIR" => zcode_storage }, binary, *args, target)
-        assert(status.success?, "#{binary} #{args.join(' ')} #{target} failed: #{stderr}#{stdout}")
-        verifier.call(stdout)
-      end
-    else
-      stdout, stderr, status = Open3.capture3(binary, *args, target)
-      assert(status.success?, "#{binary} #{args.join(' ')} #{target} failed: #{stderr}#{stdout}")
-      verifier.call(stdout)
-    end
-  end
 end
 
 puts "validated #{skill_directories.length} skill packages, 4 host manifests, isolated hooks, local references, and procedure structure; skill behavior is not evaluated"
