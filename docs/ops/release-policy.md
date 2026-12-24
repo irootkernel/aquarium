@@ -14,7 +14,7 @@ Before release QA, reconcile every material change after the previous release wi
 
 Before either mode, inspect the worktree, the local and remote `main` commits, the exact release-candidate SHA, and existing tags and GitHub Releases. Stop on unrelated worktree changes, an ambiguous release target, or a conflicting tag or release rather than including or overwriting it.
 
-The Podway compatibility gate below belongs to release preparation and Tier-2 Epic/Initiative closeout (`$use-gaori` `deploy` / `make test-deploy`). A development commit or amendment alone does not start or restart it. An explicit compatibility check request may also invoke it outside a release.
+On `aquarium-test-contract/v2` repositories, pre-QA verification executes `$use-gaori` `full`, `deploy`, and `test-release` on the settled clean candidate prior to release metadata edits. The Podway compatibility gate below belongs to that pre-QA release preparation and Tier-2 Epic/Initiative closeout (`$use-gaori` `deploy` / `make test-deploy`). A development commit or amendment alone does not start or restart it. An explicit compatibility check request may also invoke it outside a release.
 
 For the v0.1.24 Podway cutover, verify the official v0.2.20 Apple Silicon
 archive and checksum, provenance, extracted executable, release source
@@ -57,7 +57,7 @@ Reusable `tests/vm/` scenarios and the guest-side `make test-vm` retain their ca
 
 ## Full Release
 
-Synchronize the version across all four host plugin manifests (`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), update the pinned validation expectation in `tests/validate.rb`, and change only the CHANGELOG heading from `Unreleased` to the publication date, then run the complete applicable local release gate across all three disjoint `aquarium-test-contract/v2` tiers (`$use-gaori` `full`, `deploy`, and `test-release` pre-QA — verifying four-host manifest parity via `plugin_manifest.py` and `RELEASE_TAG=v<version> ruby tests/validate.rb`, dirty-worktree-safe Podway/Gaori/Sanho compatibility via `make test-deploy`, fail-closed native host CLI checks via `make test-release`, and deterministic `-dev.<sha12>` per-host candidate reproducibility checks via `tests/vm/candidate_artifact.py`, which do not produce distributable release artifacts):
+Synchronize the version across all four host plugin manifests (`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), update the pinned validation expectation in `tests/validate.rb`, and change only the CHANGELOG heading from `Unreleased` to the publication date, then run the complete applicable local release gate across all three disjoint `aquarium-test-contract/v2` tiers (`$use-gaori` `full`, `deploy`, and `test-release` — verifying four-host manifest parity via `plugin_manifest.py` and `RELEASE_TAG=v<version> ruby tests/validate.rb`, dirty-worktree-safe Podway/Gaori/Sanho compatibility via `make test-deploy`, fail-closed native host CLI checks via `make test-release`, and deterministic `-dev.<sha12>` per-host candidate reproducibility checks via `tests/vm/candidate_artifact.py`, which do not produce distributable release artifacts):
 
 ```bash
 RELEASE_TAG=v<version> make test

@@ -523,7 +523,7 @@ Select the envelope decoder only when top-level `"schema"` equals the exact regi
 
 Non-I4 surfaces stay outside this envelope contract: `gaori run --json`, `summarize --json`, `rules ...`, `clean`, `mcp`, and all MCP tool outputs keep their existing shapes.
 
-Gaori is an optional execution and evidence-compression wrapper; it does not create a new test gate, change command authorization, override the child process exit status, or grant acceptance. Keep runtime state local while allowing Git to track portable config and reviewed active rules. Replace a blanket `.gaori/` ignore entry only through an approved exact diff:
+Gaori is mandatory on `aquarium-test-contract/v2` repositories (fail-closed except as allowed by [gaori-integration.md](gaori-integration.md)) and an optional execution and evidence-compression wrapper otherwise; it does not create a new test gate, change command authorization, override the child process exit status, or grant acceptance. Keep runtime state local while allowing Git to track portable config and reviewed active rules. Replace a blanket `.gaori/` ignore entry only through an approved exact diff:
 
 ```gitignore
 .gaori/*
