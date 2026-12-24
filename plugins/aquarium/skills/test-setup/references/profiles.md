@@ -1,132 +1,209 @@
-# Test Runner and Language Profiles
+# Test Runner and Language Profiles (`aquarium-test-contract/v2`)
 
 Read only the selected runner profile and the detected language sections. Preserve stricter repository-local checks.
 
-## Make
+## Make (Sole Root Orchestrator)
 
-For every new configuration, including TypeScript-only and polyglot roots, the Makefile owns orchestration. Declare all five targets phony and use recursive calls in the aggregate recipe:
+Every `v2` repository—single-language, TypeScript/Bun, Dart/Flutter, or polyglot—uses root `Makefile` as its sole top-level test and release orchestration authority. Declare `.NOTPARALLEL:`, declare all seven mandatory test targets `.PHONY`, and give aggregate gates zero Make prerequisites with plain recursive `$(MAKE) --no-print-directory` lines:
 
 ```make
-.PHONY: test test-prepare test-unit test-int test-e2e
+RELEASE_DIR ?= release
 
+.NOTPARALLEL:
+.PHONY: test test-prepare test-unit test-int test-e2e test-e2e-system test-e2e-ui \
+        test-deploy test-deploy-unit test-deploy-int test-deploy-e2e \
+        test-release release-preflight release fmt
+
+# Tier 1 — Everyday inner dev & per-task gate (strictly offline, zero prerequisites):
 test:
-	$(MAKE) test-prepare
-	$(MAKE) test-unit
-	$(MAKE) test-int
-	$(MAKE) test-e2e
+	@$(MAKE) --no-print-directory test-prepare
+	@$(MAKE) --no-print-directory test-unit
+	@$(MAKE) --no-print-directory test-int
+	@$(MAKE) --no-print-directory test-e2e
+
+# Multi-surface repos split test-e2e serially (single-surface repos run directly):
+test-e2e:
+	@$(MAKE) --no-print-directory test-e2e-system
+	@$(MAKE) --no-print-directory test-e2e-ui
+
+# Tier 2 — Epic & Initiative closeout gate (disjoint, zero-config, dirty-worktree-safe):
+test-deploy:
+	@$(MAKE) --no-print-directory test-deploy-unit
+	@$(MAKE) --no-print-directory test-deploy-int
+	@$(MAKE) --no-print-directory test-deploy-e2e
+
+# Tier 3 — Version-release verification gate (disjoint from test & test-deploy):
+test-release:
+	@echo "running version-release verification suites..."
+
+# Unified clean-tree release packaging (replaces retired make dist*):
+release-preflight:
+	@echo "verifying clean committed tree, published CHANGELOG.md, and version parity..."
+
+release:
+	@$(MAKE) --no-print-directory release-preflight
+	@$(MAKE) --no-print-directory test
+	@$(MAKE) --no-print-directory test-deploy
+	@$(MAKE) --no-print-directory test-release
+	@echo "packaging release artifacts into $(RELEASE_DIR) and verifying bundle..."
+
+# Authoring-only formatting target (never called by test-prepare):
+fmt:
+	@echo "running repository formatters..."
 ```
 
-Declare `Profile: make` for a new single-language Make-owned root, including TypeScript. New polyglot roots with TypeScript declare `Profile: polyglot-make`; an existing valid `make` declaration may remain. Both values require Make-owned orchestration. `typescript-bun` identifies an existing Bun-owned aggregate behind the five Make adapters. A declaration that disagrees with aggregate ownership is a blocking mismatch. For an unenrolled correct Bun adapter, propose `typescript-bun` enrollment without silently moving its aggregate.
+- Declare `Profile: make` for single-language roots (including TypeScript) and `Profile: polyglot-make` for polyglot roots.
+- Do not express sub-stages as Make prerequisites, do not prefix aggregate `$(MAKE)` lines with `-` or append `|| true`, do not create cycles or stage re-entry, and never invoke `gaori` inside any `Makefile` recipe.
+- Legacy targets/variables `test-offline`, `test-online`, `dist`, `dist-patch`, `dist-preflight`, `patch-release-preflight`, `release-prepare`, and `DIST_DIR` are prohibited.
 
-Do not express the four stages as prerequisites: `make -j` may run them concurrently. Assignments to `MAKEFLAGS`, `MFLAGS`, or `GNUMAKEFLAGS` and custom global shell semantics make fail-fast behavior unverifiable unless the inspector proves them harmless. Recursive calls may use equivalent quoting, whitespace, or shell line continuations. Plain `echo` and `printf` logging is allowed; additional test gates belong inside one of the four handlers rather than beside them in `test`.
+## TypeScript and Bun (`Profile: typescript-bun` Retired)
 
-A common stage must not depend on another common stage, invoke the root aggregate or reenter a common stage through Make or Bun scripts. Each matching Bun leaf may be called once. Inspect nested Make delegations and unknown wrappers before accepting their coverage; directory names alone cannot prove that they avoid the root aggregate.
-
-## TypeScript and Bun
-
-Use Bun as the TypeScript package manager and pin its exact version through `packageManager`. Track `bun.lock`; `bun.lockb`, npm, pnpm, or Yarn requires a legacy waiver. The Make-owned aggregate may delegate each TypeScript stage to its matching Bun script. A Bun aggregate is optional in this arrangement; individual Make stages must reach their matching Bun script or an evidenced native Vitest command. A package script that Make never reaches proves no coverage. Preserve an existing correct Make-to-Bun aggregate adapter and its explicit `typescript-bun` profile; adopting Make ownership is unnecessary when the existing adapter satisfies the contract.
-
-Root Bun pin, lockfile and package-manager checks apply when TypeScript is evidenced at the root or the root actually delegates to a Bun aggregate. A nested-only TypeScript module does not impose these requirements on a root tooling package. Inspect its own package and native handlers at that module boundary. A root tsconfig without `package.json` reports a missing manifest.
-
-For an existing Bun-owned aggregate, the scripts are literal, one-way handlers:
+`Profile: typescript-bun` and Bun-owned aggregate orchestration are retired in `v2`. Root `Makefile` owns all top-level gates and invokes leaf scripts through `bun run --no-install <stage-leaf>`:
 
 ```json
 {
   "packageManager": "bun@1.3.14",
   "scripts": {
-    "test": "bun run test:prepare && bun run test:unit && bun run test:int && bun run test:e2e",
-    "test:prepare": "bun run format && bun run lint && bun run typecheck",
-    "test:unit": "bun run vitest run tests/unit",
-    "test:int": "bun run vitest run tests/integration",
-    "test:e2e": "python3 -m pytest tests/e2e"
+    "test": "make test",
+    "test:prepare": "bun run --no-install format:check && bun run --no-install lint && bun run --no-install typecheck",
+    "test:unit": "CI=1 NO_COLOR=1 NPM_CONFIG_OFFLINE=true bun run --no-install vitest run tests/unit",
+    "test:int": "CI=1 NO_COLOR=1 NPM_CONFIG_OFFLINE=true bun run --no-install vitest run tests/integration",
+    "test:e2e": "CI=1 NO_COLOR=1 bun run --no-install playwright test"
   }
 }
 ```
 
-These command bodies are examples except for the four script names and aggregate order. New TypeScript unit and integration layers use a project-pinned Vitest dependency executed through `bun run`; Bun remains the package manager and TypeScript script runner, and npm is not introduced. A pre-existing Bun test, Jest, or Node.js test layer requires an approved `AQTEST-009` waiver rather than introducing Vitest beside it. Do not install dependencies from a test handler.
-
-In that existing arrangement, the root Makefile is a compatibility adapter whose five targets call only `bun run test`, `bun run test:prepare`, `bun run test:unit`, `bun run test:int`, and `bun run test:e2e` respectively. A `$(BUN)` adapter is valid only when every static, exported, or overridden definition resolves to `bun`. Package scripts never call Make, including through `time`, `command`, `exec`, `env`, grouping, quoted shell text, or another shell wrapper, so `make test` and `bun run test` execute the same handlers exactly once. Always use `bun run test` for the package script; bare `bun test` invokes Bun's test runner instead.
-
-For a browser or web-page product, Playwright in TypeScript is the preferred E2E implementation and needs no waiver. For a TypeScript CLI, service, library, or other non-web-page product, Python remains the preferred black-box E2E implementation and the Bun handler launches it. An existing equivalent runner in another language may remain only through an approved legacy waiver.
+- Pin `packageManager` and track `bun.lock`. Existing `bun.lockb`, npm, pnpm, or Yarn lockfiles require an approved `AQTEST-008` waiver while keeping root `Makefile` ownership.
+- New TypeScript unit and integration layers use project-pinned `vitest` via `bun run --no-install`. Pre-existing `bun test`, Jest, or Node test layers require an approved `AQTEST-009` waiver.
+- Browser/web-page E2E uses `Playwright` (`playwright`). Non-web CLI/service/library E2E prefers black-box Python `pytest`. Package scripts must never loop back into peer Make stages.
 
 ## Polyglot
 
-For new polyglot configurations, the root Makefile owns the aggregate. An existing correct Bun-owned aggregate covering multiple languages may remain under the `typescript-bun` adapter profile; preserve its one-way handlers and coverage. For Make ownership, preserve a valid explicit `make` or `polyglot-make` declaration in `TESTING.md`. Each common Make stage may delegate the TypeScript portion to the matching Bun stage script, but the root aggregate still calls each common stage once. Do not add a second Bun aggregate beneath `make test` that repeats non-TypeScript stages.
+Root `Makefile` declares `Profile: polyglot-make` and calls each common stage once (`prepare -> unit -> int -> e2e`, disjoint `test-deploy`, disjoint `test-release`, conditional `release`). Each stage may delegate language-specific leaves to sub-runners (`bun run --no-install`, `go`, `cargo`, `pytest`, `flutter`) without creating nested aggregate overlaps.
 
 ## Go
 
-New unit and integration layers use Ginkgo v2 with Gomega. Pin `github.com/onsi/ginkgo/v2` and `github.com/onsi/gomega` through `go.mod` and `go.sum`; do not add another assertion library without a concrete missing capability. Run suites through the Ginkgo CLI with race detection and without result caching wherever the platform and build mode support it. A pre-existing standard-library `testing`, Testify, or other runner may remain only through an approved `AQTEST-009` waiver, and subsequent tests in that existing layer follow the waived framework rather than mixing styles.
-
-Run `gofmt` or the repository formatter in prepare, plus `go vet`, established lint, generation, module, and architecture checks. Process-level E2E need not use race instrumentation when it would instrument only the Python harness; concurrency-sensitive in-process suites retain it.
+- Pin `github.com/onsi/ginkgo/v2` and `github.com/onsi/gomega` in `go.mod` / `go.sum`; run with `ginkgo --no-color --race -- -test.count=1 -test.v`. Pre-existing standard-library `testing` or Testify requires an approved `AQTEST-009` waiver.
+- Enforce `NO_NETWORK_ENV`: `GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOFLAGS=-mod=readonly`.
+- In read-only `test-prepare`, run `gofmt -l`, `go vet` across **all build tags** (including `deploy` and `release`-tier tags), and `golangci-lint run --allow-parallel-runners` when configured. Put `gofmt -w` strictly in `make fmt`.
+- For installed-binary guest runs, honor `*_TEST_INSTALLED_BINARY` identically across `test-e2e`, `test-e2e-system`, `test-deploy-e2e`, and `test-release`.
 
 ## Rust
 
-Use Rust's built-in test harness through repository-pinned `cargo test` scopes. Use repository-pinned `cargo fmt`, `cargo check`, and `cargo clippy` in prepare. Miri, sanitizers, or Loom are required only when unsafe or concurrency risk makes them applicable and the project adopts or already configures them. Do not install nightly toolchains or new dependencies merely because they appear in this profile.
+- Use repository-pinned `cargo test` with `CARGO_NET_OFFLINE=true --locked --color never`.
+- Enforce `RUSTUP_AUTO_INSTALL=0 CARGO_NET_OFFLINE=true` in `test-prepare`, `test-unit`, `test-int`, and offline `test-e2e`.
+- In read-only `test-prepare`, run `cargo fmt --all -- --check`, `cargo check --all-targets --all-features --locked`, `cargo clippy --all-targets --all-features --locked`, and `cargo deny --offline check` when configured (keeping live online `cargo deny check` strictly in `test-release`). Put `cargo fmt --all` strictly in `make fmt`.
+- Compile shared Fake/product binaries once per suite and honor `*_TEST_INSTALLED_BINARY` consistently across E2E/deploy/release tiers.
 
 ## Python
 
-New unit, integration, and Python E2E layers use pytest and native pytest assertions. Inspect Python test harnesses in non-Python products too: a Go, Rust or Dart product using a Python E2E or integration runner still needs the same framework migration or approved legacy exception for that layer. A harness does not by itself change the product-language profile. Declare minimum Python framework and tool versions and admit installed versions at or above those minimums without an upper bound. Separate unit and integration selection through directories, registered markers, or configuration without duplicating test collection. Use the established formatter, linter, and type checker in prepare. Enable strict configuration, marker, warning, async-leak, timeout, or parallel-order diagnostics when the repository risk warrants them. A pre-existing unittest, nose, or other runner requires an approved `AQTEST-009` waiver.
+- New unit, integration, and Python E2E layers use native `pytest` functions/assertions (`-p xdist -n auto --dist worksteal` where parallel-safe, `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, `--color=no --tb=short`). Inspect Python harnesses in non-Python products too.
+- Enforce `NO_NETWORK_ENV`: `PIP_NO_INDEX=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=file`.
+- In read-only `test-prepare`, run `ruff format --check` and `ruff check` (plus typechecker when configured). Put `ruff format` strictly in `make fmt`.
+- Pre-existing `unittest`, `nose`, or other runners require an approved `AQTEST-009` waiver.
 
 ## Dart and Flutter
 
-New Dart unit and integration layers use `package:test`. New Flutter unit, widget, and self-contained component layers use `flutter_test`; classify them as unit or integration according to their dependency boundary. Flutter E2E uses Patrol and an isolated test backend or test account. Non-Flutter Dart follows the ordinary Python-preferred black-box E2E policy. Use `dart format`, `dart analyze`, established generation, architecture, and Flutter lint checks in prepare.
+- Use `package:test` (`dart-test`) for Dart unit/int layers, `flutter_test` (`flutter-test`) for Flutter unit/widget/component layers, and `Patrol` (`patrol`) for Flutter E2E. Non-Flutter Dart uses black-box Python `pytest` E2E.
+- In read-only `test-prepare`, run `dart format --output=none --set-exit-if-changed .` and `dart analyze` (put `dart format .` strictly in `make fmt`).
 
-## Runtime and dependency preparation
+## `NO_NETWORK_ENV`, Fixture Reuse & Failure-Only Artifact Preservation
 
-Keep project toolchain preparation separate from test execution. Follow the [project toolchain contract](../../../references/project-toolchains.md) and preserve existing declarations, multiple selected versions, minimums and support constraints. Do not install mise, runtimes, frameworks, packages, browsers or other dependencies in a test handler. Missing prerequisites fail with an actionable diagnostic; preparation needs its own authorized action.
+| Language / Tool | Offline Environment Controls (`NO_NETWORK_ENV`) |
+| --- | --- |
+| Go | `GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOFLAGS=-mod=readonly` |
+| Rust / Cargo | `RUSTUP_AUTO_INSTALL=0 CARGO_NET_OFFLINE=true` (`--locked`; `cargo deny --offline check` in `test-prepare`, online in `test-release`) |
+| Python / pip / pytest | `PIP_NO_INDEX=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` (`PYTEST_ADDOPTS=` cleared) |
+| Git | `GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=file` (`GIT_PAGER=cat`) |
+| Node / Bun / npm | `NPM_CONFIG_OFFLINE=true CI=1 NO_COLOR=1` (`bun run --no-install`) |
 
-For an adopted mise project, disable `MISE_AUTO_INSTALL` and `MISE_EXEC_AUTO_INSTALL`, require a successful `mise ls --current --missing --json` result that is an empty object, then execute the existing native command through `mise exec --`. A nonempty mapping or unverifiable response must refuse execution even when `mise exec` could succeed by falling back to PATH. Keep `GOTOOLCHAIN=local` and `RUSTUP_AUTO_INSTALL=0` when relevant.
+- **Once-per-suite fixtures & `:memory:` default:** Construct immutable template Git repos, SQLite schemas, and compiled fake/product binaries once per suite (`session`-scoped pytest fixture, `BeforeSuite` in Ginkgo, `OnceLock`/`sync.Once` in Rust/Go), cloning only mutable state per test (`:memory:` SQLite backup/attach or `shutil.copytree` of a read-only template).
+- **Out-of-worktree preserve-on-failure scratch helper:** Allocate scratch dirs outside the Git worktree (`mktemp -d` under `TMPDIR`, gitignored `/config.yaml` `isolation_dir`, or gitignored `.gaori/runs/`). On pass, `chmod -R u+w` any read-only frozen files before `rm -rf`; on failure, preserve the directory and emit one compact status line containing only its path and metadata (never dumping raw multi-megabyte logs).
 
-A failed or unrecognized inspection is not evidence of a missing runtime mapping.
-Resolve the reported inspection failure first. If it reports untrusted project
-configuration, follow the separately approved native trust and reversal procedure
-in [project toolchains](../../../references/project-toolchains.md#preparation-and-selection).
-Rerun the guard after recovery; test execution never trusts configuration or
-prepares a runtime implicitly.
+## Runtime and Dependency Preparation
 
-The shipped [run_prepared.py](../scripts/run_prepared.py) implements this preflight and preserves the native command's streams and exit status. Include a repository-owned copy, or an equivalent existing guard, in the exact setup proposal; never bind a project handler to a mutable plugin-cache path. For example, an approved repository copy can run `MISE_AUTO_INSTALL=0 MISE_EXEC_AUTO_INSTALL=0 /absolute/prepared/python3 -I scripts/run_prepared.py --repository . -- cargo test --offline --locked --color never`. Verify that exact bootstrap interpreter before adoption and use its absolute prepared path, outside mise shim resolution. Set no-install controls before launching it; the helper cannot protect a bootstrap that has already started. It does not prepare Python or use the shared Aquarium helper environment as a project toolchain. It rejects mise selected through a relative PATH entry, a repository path or a symlink resolving into the repository.
+Keep toolchain preparation separate from test execution. Do not install mise, runtimes, frameworks, packages, or browsers inside any test handler.
 
-This guard checks currently selected runtime availability only. An empty object means no current selection is missing; it does not prove that the command's runtimes were declared. Development setup must establish the relevant project selections first. The refusal diagnostic points to scoped mise diagnosis and separately approved preparation without reflecting raw configuration or stderr.
+For an adopted mise project, disable `MISE_AUTO_INSTALL` and `MISE_EXEC_AUTO_INSTALL`, require a successful `mise ls --current --missing --json` returning `{}`, and execute the native command through `mise exec --`. A nonempty mapping or unverifiable response refuses execution even when `mise exec` could fall back to `PATH`. Keep `GOTOOLCHAIN=local` and `RUSTUP_AUTO_INSTALL=0`.
 
-Preflight runs `mise ls --current --missing --json` in a dedicated process group (`start_new_session=True`) with a bounded deadline (`PREFLIGHT_TIMEOUT_SECONDS = 30.0`). On timeout (`TimeoutExpired`), the guard terminates the entire owned preflight process group (`SIGTERM`, brief grace wait, `SIGKILL` fallback) and reaps the child before returning exit `2` with a concise refusal diagnostic (never leaking raw configuration or stderr) and without executing the target command. On interruption (`KeyboardInterrupt`), it likewise terminates and reaps the owned preflight process group, emits a concise interruption diagnostic without leaking private stderr, never executes the target command, and exits `130`. After preflight succeeds, `run_prepared.py` replaces itself with `mise exec -- <command>` via `os.execvpe`, preserving the native command's stdout/stderr streams, exit status, and zero-auto-install environment (`MISE_AUTO_INSTALL=0`, `MISE_EXEC_AUTO_INSTALL=0`, `GOTOOLCHAIN=local`, `RUSTUP_AUTO_INSTALL=0`).
+The shipped [run_prepared.py](../scripts/run_prepared.py) implements this preflight using an isolated repository-owned copy (never bound to a mutable plugin-cache path) invoked via a verified absolute non-shim bootstrap interpreter:
 
-Approved project environment configuration can override values passed before `mise exec`. Put native child controls after that boundary, for example `-- env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOFLAGS=-mod=readonly ginkgo --no-color --race -- -test.count=1 -test.v`, or `-- env RUSTUP_AUTO_INSTALL=0 cargo test --offline --locked --color never`. Inspect conflicts that could reenable mise installation itself and propose their correction before adoption; do not treat pre-mise environment values as proof of child policy.
+- Runs `mise ls --current --missing --json` in a dedicated process group (`start_new_session=True`) with bounded deadline (`PREFLIGHT_TIMEOUT_SECONDS = 30.0`).
+- On timeout (`TimeoutExpired`), sends `SIGTERM`, waits briefly, falls back to `SIGKILL`, reaps the child, prints a concise refusal diagnostic without leaking raw stderr/config, and exits `2` without running the target command.
+- On interruption (`KeyboardInterrupt`), terminates and reaps the owned preflight process group, emits a concise diagnostic, never executes the target command, and exits `130`.
+- After preflight passes, calls `os.execvpe` for `mise exec -- <command>`, preserving stdout/stderr, exit status, and zero-auto-install environment variables.
+- Put native child controls after `-- env ...` when project config might override pre-mise environment variables.
 
-Each handler must also prevent dependency downloads through its native supported policy: Go uses `GOPROXY=off GOSUMDB=off GOFLAGS=-mod=readonly` with prepared modules; Cargo uses `--offline` and the repository's adopted lock policy (`--locked` where applicable); TypeScript uses the installed project-pinned Vitest via `bun run --no-install`, never fetching `bunx` or package installation. Bun's native `--no-install` disables runtime automatic dependency installation; a missing local script or package fails. Python uses its prepared dependency environment. Keep existing approved E2E sandbox access; dependency preparation rules do not prohibit the product's intended E2E network behavior.
+## Native Output & `.gaori/tester.yaml` (`version: 2`)
 
-## Native output
+Use each framework's noninteractive output without introducing a wrapper formatter solely for Gaori.
 
-Use each framework's own noninteractive options and retain failure details and its final summary. Do not introduce a common reporter or rewrite output merely for Gaori. Preserve framework-specific diagnostics and the child exit status separately from extraction quality.
+| Output Family | Parser Label | Notes |
+| --- | --- | --- |
+| Mixed aggregate / `test-prepare` / packaging | `generic` | Required for multi-format or aggregate stages |
+| Ginkgo v2 / Gomega | `ginkgo` | `ginkgo --no-color --race -- -test.count=1 -test.v` |
+| Standard Go `testing` (waived `AQTEST-009`) | `go-test` | `go test -count=1 -v` (plain-text output; do not pass `-json`) |
+| pytest | `pytest` | `python -m pytest --color=no --tb=short` |
+| Vitest | `vitest` | `CI=1 NO_COLOR=1 bun run --no-install vitest run --reporter=verbose` |
+| Cargo test | `cargo-test` | `cargo test --offline --locked --color never` |
+| Playwright | `playwright` | `CI=1 NO_COLOR=1 bun run --no-install playwright test` |
+| Flutter test | `flutter-test` | Native noninteractive output |
+| Dart `package:test` | `dart-test` | Experimental; verify installed Gaori label |
+| Patrol | `patrol` | Experimental; verify installed Gaori label |
 
-| Framework | Native command example | Output and dependency policy |
-|---|---|---|
-| Ginkgo v2 / Gomega | `ginkgo --no-color --race -- -test.count=1 -test.v` | Disable color and caching; retain matcher detail and suite summary. Use prepared CLI/modules and the Go policies above. |
-| Cargo | `cargo test --offline --locked --color never` | Keep captured failure sections and native test summary. Apply the existing lock policy; do not add `--nocapture` solely for extraction. |
-| pytest | `python -m pytest --color=no --tb=short -q` | Keep short tracebacks, assertion detail and summary in the prepared environment. Preserve stricter repository diagnostics. |
-| Vitest through Bun | `bun run --no-install test:unit` with `vitest run --reporter=verbose` | Use run mode, `CI=1` and `NO_COLOR=1` with the prepared project dependency. Keep assertion detail and final counts. |
+Every `v2` repository tracks `.gaori/tester.yaml` (`version: 2`) with root `.gitignore` ignoring `.gaori/runs/`, `.gaori/stats/`, and `/release/` (accepting `.gaori/*` + `!.gaori/tester.yaml` or explicit `!.gaori/` + `!.gaori/tester.yaml` + `.gaori/runs/` + `.gaori/stats/`). Declare the **7 required short IDs** (`full`, `prepare`, `unit`, `int` — never `integration`, `e2e`, `deploy`, `test-release`) plus `release`, `e2e-{system,ui}`, `deploy-{unit,int,e2e}` (`deploy-e2e-{system,ui}`), and `test-release-{unit,int,e2e}` whenever those Make targets exist. Forbidden IDs: `offline`, `online`, `test-offline`, `dist*`. Satisfy `timeout_sec(parent) >= sum(timeout_sec(sequential_children))` across every aggregate (`full`, split `e2e`, split `deploy`, split `test-release`, and `release >= full + deploy + test-release`).
 
-Verify actual passing and failing output for the selected installed versions. A successful parser analysis is separate from the original test result; partial extraction requires reading the retained raw failure. Watch mode, interactive prompts and progress animation must not remain in unattended handlers. Existing Dart, Flutter, Patrol and Playwright profiles keep their native output and environment contracts.
+```yaml
+version: 2
+commands:
+  full:
+    command: ["make", "test"]
+    tags: [full, make]
+    parser: generic
+    timeout_sec: 1800
+  prepare:
+    command: ["make", "test-prepare"]
+    tags: [make, prepare]
+    parser: generic
+    timeout_sec: 300
+  unit:
+    command: ["make", "test-unit"]
+    tags: [unit]
+    parser: pytest
+    timeout_sec: 300
+  int:
+    command: ["make", "test-int"]
+    tags: [integration]
+    parser: pytest
+    timeout_sec: 300
+  e2e:
+    command: ["make", "test-e2e"]
+    tags: [e2e]
+    parser: generic
+    timeout_sec: 900
+  deploy:
+    command: ["make", "test-deploy"]
+    tags: [deploy, make]
+    parser: generic
+    timeout_sec: 2400
+  test-release:
+    command: ["make", "test-release"]
+    tags: [release, test]
+    parser: generic
+    timeout_sec: 7200
+  release:
+    command: ["make", "release"]
+    tags: [release, package]
+    parser: generic
+    timeout_sec: 12600
+redaction:
+  patterns:
+    - name: credential-assignment
+      regex: '(?i)\b(authorization|api[_-]?key|token|secret|password)=\S+'
+      replace: '$1=<redacted>'
+    - name: bearer-token
+      regex: '(?i)(Bearer)\s+\S+'
+      replace: '$1 <redacted>'
+```
 
-## Gaori Parser Mapping
-
-Gaori is an optional evidence-compression adapter, not a test gate. The wrapped command's exit code remains authoritative. When Gaori is already selected for a repository, verify installed labels with the read-only `gaori --json parsers list` and inspect support tiers and output families with `gaori --json parsers catalog`; do not install, update, or execute a test merely to complete this mapping. Apply R1-07 exact-schema-value dual-read decoding to both commands across `v0.1.20+` and `v0.2.x`: unwrap `data` only when top-level `"schema"` equals `gaori.parsers-list/v1` or `gaori.parsers-catalog/v1` (preserving `data.schema_version: "gaori-parser-catalog.v1"`), decode the flat document when top-level `"schema"` is absent, and fail closed on any unrecognized schema or `gaori.error/v1` payload.
-
-Map parsers by command output, not source language:
-
-| Output | Parser |
-|---|---|
-| Mixed aggregate or prepare output | `generic` |
-| Ginkgo v2, including Gomega matcher failures | `ginkgo` |
-| pytest | `pytest` |
-| Vitest | `vitest` |
-| Cargo test | `cargo-test`; observed assertion failures may extract partially. Read raw panic/assertion detail and the final summary; native child exit 101, inferred summarize exit 1 and analyzer CLI exit 0 remain separate. |
-| Flutter test | `flutter-test` |
-| Playwright | `playwright` |
-| Dart `package:test` | `dart-test` (Experimental), after verifying the installed label and command output |
-| Patrol | `patrol` (Experimental), after verifying the installed label and command output |
-
-Unresolved workspace roles and coverage remain separate from known output families. A root `cargo test --workspace` can retain `cargo-test` while nested module coverage still needs source review; actual mixed or unknown commands use `generic`.
-
-The static inspector proposes these labels only for evidenced runner commands and leaves installed availability `not_evaluated`. It considers each stage's reachable prerequisite output and execution uncertainty. Unrelated declarations and formatting do not affect the recommendation. Unresolved includes, dynamic rules, or Make output emitted while reading the file can affect every stage. A framework's combined unit/integration recommendation may be `generic` while one independently known stage retains its specialized parser. Experimental extraction may require manual confirmation and never changes the command result. `dotnet-test` and `gradle-test` are also Experimental.
-
-A single Gaori command has one parser. Use `generic` when a stage mixes output formats, or add language-specific Gaori leaf commands that each call one existing handler without changing the five common entrypoints. Never select a specialized parser merely because its language matches: a specialized miss does not fall back to `generic`. A passing child with `no_match` is not parser qualification.
+Verify installed labels read-only with `gaori --json parsers list` and `gaori --json parsers catalog` (R1-07 dual-read: unwrap `data` only when top-level `"schema"` matches `gaori.parsers-list/v1` or `gaori.parsers-catalog/v1`, decode flat JSON when `"schema"` is absent, fail closed on unknown schemas or `gaori.error/v1`).
