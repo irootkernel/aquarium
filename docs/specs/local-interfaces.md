@@ -663,6 +663,41 @@ the key from the pinned `terminal`, `created_ms`, `pid`, and
 `program_started_ms`. Channel, reservation, Writer-fence, and producer records
 for the same live instance must carry the identical `occupant` value.
 
+### Non-starting Core endpoint probe (`probe_herdr_core.py`)
+
+Run `python3 -I -S -B <plugin-root>/shared/probe_herdr_core.py` (stdlib-only,
+zero subprocesses or daemon starts) to verify an already-running local
+`herdr-core` (`hc`) endpoint on macOS/Unix. Flags: mutually exclusive
+`--socket <path>` or `--session <name>`, repeatable `--require-method <name>`
+(extending the default 9-method set: `hello`, `server.status`, `terminal.run`,
+`terminal.get`, `terminal.send`, `terminal.wait`, `terminal.read`,
+`terminal.kill`, `terminal.rm`), `--expected-core-id <id>`,
+`--expected-pid <pid>`, and bounded finite `--timeout <seconds>` (default
+`3.0`, max `30.0`).
+
+Resolution follows native `hc` 5-level precedence: `--socket` > `--session` >
+`HC_SOCKET` > `HC_SESSION` > implicit `"default"`. Session names reject empty
+values, `..`, NUL, control characters, and `./\:*?"<>|`. For non-explicit
+targets (`--session`, `HC_SESSION`, `"default"`), a non-empty `socket` in
+`${XDG_CONFIG_HOME:-~/.config}/herdr-core/config.toml` fails closed with
+`unavailable` / `config_socket_override` (unreadable or unparseable configs fail
+closed with `config_unreadable`), and non-empty `XDG_RUNTIME_DIR` fails closed
+with `unavailable` / `xdg_runtime_dir_ambiguous`. `HC_TERMINAL_SOCKET` never
+overrides `--socket`, `--session`, `HC_SOCKET`, or `HC_SESSION`; when resolving
+implicit `"default"` and its normalized real path differs from the default
+socket, the probe fails closed with `mismatch` / `terminal_socket_ambiguity`.
+
+Output conforms to `aquarium.herdr-core-probe/v1` (`schema`, `status` in
+`ready|unavailable|incompatible|mismatch|invalid_arguments`, `reason` on
+non-ready outcomes only, `socket_source`, `core_id`, `core_name`, `pid`,
+`version`, `generation`, `methods_verified`, `missing_methods`, `live`,
+`finished`, `uptime_ms`, and `caller_context` booleans `herdr_env_enabled`,
+`tui_identity_claim_present`, `hc_terminal_id_present`,
+`hc_terminal_socket_present`, `hc_terminal_socket_matches_resolved`). Raw socket
+paths and raw environment values are omitted from stdout. Exit codes: `0` ready
+and continuity matched; `1` unavailable, incompatible, or mismatch; `2`
+invalid CLI arguments.
+
 For TUI, confirm the live occupant with `herdr agent get`. Keep `tab_id` only in
 transient standalone or handler evidence for closing a created empty tab,
 outside the Channel or flat identity. Repeat can read intact pre-envelope
@@ -1279,7 +1314,7 @@ The named manual host suite requires a released baseline profile, an exact exter
 Run `python3 <version-skill-directory>/scripts/inspect_versions.py` for JSON
 `aquarium-version-report/v1`; add `--offline` to omit GitHub requests. The
 [version skill](../../plugins/aquarium/skills/version/SKILL.md) owns invocation
-and presentation. The 17 `components` rows retain `name`, `repository`, `local`, `latest` and `comparison`. Haeryong reads its closed `--json` envelope (`data.binary`, `data.target == "darwin/arm64"`), `stack-diagram` checks installed skill structure (`version_unverifiable` without a frontmatter version field), and herdr-zcode uses hardened PATH `--version --json` and stable GitHub Releases metadata from `irootkernel/herdr-zcode`. `--offline` makes remote status `not_requested`. Rows retain local and remote failure states independently;
+and presentation. The 18 `components` rows retain `name`, `repository`, `local`, `latest` and `comparison`. Haeryong reads its closed `--json` envelope (`data.binary`, `data.target == "darwin/arm64"`), `stack-diagram` checks installed skill structure (`version_unverifiable` without a frontmatter version field), `herdr-core` checks `hc` (preferred) or `herdr-core` `--version` locally and canonical stable Git tags from `herdrdev/herdr-core` (`kind: "tag"`, `no_release`/`no_stable_release` when absent without commit fallback), and herdr-zcode uses hardened PATH `--version --json` and stable GitHub Releases metadata from `irootkernel/herdr-zcode`. `--offline` makes remote status `not_requested`. Rows retain local and remote failure states independently;
 invalid CLI arguments exit 2 and a completed report exits 0.
 
 ## Tool-adoption auditor helper

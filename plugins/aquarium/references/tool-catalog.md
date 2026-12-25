@@ -229,11 +229,16 @@ separate authorization through its upstream owner.
 
 ### Herdr Core
 
+Official source: `https://github.com/herdrdev/herdr-core` (canonical stable
+Git tags `vX.Y.Z` for `$aquarium:version` lookup; upstream binary downloads are
+served from `releases.herdr.dev`).
+
 Use `hc --version`, `hc --help`, and `hc --skill` to identify the selected CLI
 and its native capabilities. The documented command and status examples were
-observed with `hc 0.1.20`. Aquarium sets no Core version floor or release lookup
-endpoint. Verify CLI capability, reachability and protocol compatibility of the
-already-running selected endpoint, and the selected agent's availability and
+observed with `hc 0.1.20 through 0.1.23`. Aquarium sets no Core version floor.
+Verify CLI capability, reachability and protocol compatibility of the
+already-running selected endpoint (via `python3 -I -S -B <plugin-root>/shared/probe_herdr_core.py`
+on macOS/Unix), and the selected agent's availability and
 input readiness independently. The [Core readiness contract](herdr-supervision.md#core-endpoint-and-readiness)
 defines non-starting verification, pinned CLI operation, and daemon loss handling.
 
@@ -468,7 +473,8 @@ setup receipts. Live behavior requires installed qualification.
 Mulgae's ZCode and Grok routes require Herdr Core (`hc`). Report
 `herdr_core_*` Doctor gaps directly. When explicitly scoped, limit Herdr
 Core diagnosis to executable discovery and the upstream-supported version
-probe. `hc 0.1.20` is the version observed in the verified skill examples.
+probe. The verified skill examples were observed with `hc 0.1.20 through 0.1.23`
+(no Core version floor).
 For review runtime selection and operation readiness, use the separate
 [Core readiness contract](#herdr-core).
 Mulgae retains its isolated Core execution and original run ID. Installation

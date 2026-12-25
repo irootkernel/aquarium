@@ -227,9 +227,11 @@ replacement.
 | --- | --- |
 | `HERDR_ENV` is unset or differs from `1`, and a TUI identity claim is present | Refuse before TUI inspection or Core selection, including on an explicit Core request. |
 | `HERDR_ENV=1` | Verify the caller pane and session through the upstream `$herdr` caller-verification flow (such as `dev-herdr` where installed). If verification fails, refuse even an explicit Core request. A verified caller selects `herdr-tui` by default or `herdr-core` on explicit request. |
-| `HERDR_ENV` is unset or differs from `1`, with no TUI identity claim | Select `herdr-core` by default or on explicit Core request. Refuse an explicit `herdr-tui` request. |
+| `HERDR_ENV` is unset or differs from `1`, with no TUI identity claim | Select `herdr-core` by default (including when called from inside a `herdr-core` terminal where `HC_TERMINAL_ID` or `HC_TERMINAL_SOCKET` is set) or on explicit Core request. Refuse an explicit `herdr-tui` request. |
 
-Inherited markers can be stale or contradictory. An override selects a runtime
+Inherited markers can be stale or contradictory. Leaked `HERDR_*` TUI identity
+variables remain fail-closed until cleared or verified even when `HC_TERMINAL_ID`
+or `HC_TERMINAL_SOCKET` is present. An override selects a runtime
 only after caller identity is established. Neither the markers nor UI focus or
 cwd prove caller identity. Report the specific identity or readiness gap and
 hold the selected operation without falling back to another runtime. TUI
@@ -260,23 +262,51 @@ existing operation and its original Channel binding through recovery.
 
 ### Core endpoint and readiness
 
-Use an explicitly user-selected local Core session when supplied. Otherwise use
-the caller's effective `hc` session through `HC_SESSION` or `HC_SOCKET`, or the
-native default when neither selects a session. Resolve and pin one endpoint and
-its native routing context. Refuse ambiguity. Do not discover or attach to
-another session, including an isolated Mulgae Core session. Read terminal output
-and send input only on terminals owned by the operation.
+Resolve the target Core socket using native `hc` 5-level precedence (fail-closed):
 
-Before dispatch and before recovery from a lost or failed reply, verify the
-already-running endpoint through a non-starting check. For example, on the
-native socket, `hello` must return a compatible `generation` and the methods
-needed for the operation. Native `server.status` must corroborate `core.id`
-and identify the live daemon process (`pid`). Use `hc server status --json`
-only where the installed platform contract establishes that it cannot start
-Core. Hold when the required non-starting checks are unavailable. Resolve the
-exact selected agent executable separately. Before sending input, confirm the
-owned live terminal has the requested agent and settings and is ready for
-input. For an OSC 7501 agent's first input, require `reported: true` and
+1. Explicit `--socket <path>` (mutually exclusive with `--session`).
+2. Explicit `--session <name>` (`${XDG_STATE_HOME:-~/.local/state}/herdr-core/<name>/<name>.sock`, rejecting empty values, `..`, NUL, control characters, and `./\:*?"<>|`).
+3. Caller environment `HC_SOCKET` (when non-empty).
+4. Caller environment `HC_SESSION` (same session-name validation and state-home mapping).
+5. Native implicit `"default"` session (`${XDG_STATE_HOME:-~/.local/state}/herdr-core/default/default.sock`).
+
+When resolving via `--session`, `HC_SESSION`, or implicit `"default"` (neither
+`--socket` nor `HC_SOCKET` supplied), refuse rather than guessing if
+`${XDG_CONFIG_HOME:-~/.config}/herdr-core/config.toml` declares a non-empty
+`socket` override (`config_socket_override`) or cannot be safely parsed to prove
+absence (`config_unreadable`), or if `XDG_RUNTIME_DIR` is non-empty
+(`xdg_runtime_dir_ambiguous`); require explicit `--socket` / `HC_SOCKET` pinning.
+
+Treat `HC_TERMINAL_SOCKET` strictly as caller-context corroboration and a
+fail-closed ambiguity check—it **never** overrides `--socket`, `--session`,
+`HC_SOCKET`, or `HC_SESSION` (preventing split-brain attestation where the probe
+checks daemon B while native `hc` targets daemon A). When resolving the implicit
+`"default"` session and `HC_TERMINAL_SOCKET` is non-empty and differs from the
+default socket's normalized real path, hold with `mismatch` /
+`terminal_socket_ambiguity` and pin `HC_SOCKET` / `--socket` explicitly for both
+the probe and subsequent `hc` calls. Resolve and pin one endpoint and its native
+routing context; refuse ambiguity. Do not discover or attach to another session,
+including an isolated Mulgae Core session. Read terminal output and send input
+only on terminals owned by the operation.
+
+On macOS/Unix, run the stdlib-only non-starting probe before dispatch and before
+recovery from a lost or failed reply instead of relying on `hc server status --json`:
+
+```text
+python3 -I -S -B <plugin-root>/shared/probe_herdr_core.py [--socket <path> | --session <name>] [--expected-core-id <id>] [--expected-pid <pid>] [--require-method <name> ...] [--timeout <seconds>]
+```
+
+The probe checks `stat.S_ISSOCK`, never executes `hc` or starts/restarts a
+daemon, sends JSON-RPC 2.0 `hello` (`{"generation": 1}`) and `server.status`
+(`{}`) over `AF_UNIX`, validates compatible `generation`, non-empty `version`
+and `core.id`, required methods, matching `status.core.id`, and positive integer
+`status.pid`, and reports bounded `aquarium.herdr-core-probe/v1` JSON without
+raw socket paths or raw environment values. Use `hc server status --json` only
+where the installed platform contract establishes that it cannot start Core.
+Hold when the required non-starting checks are unavailable. Resolve the exact
+selected agent executable separately. Before sending input, confirm the owned
+live terminal has the requested agent and settings and is ready for input. For
+an OSC 7501 agent's first input, require `reported: true` and
 `status.state: "idle"`.
 
 Use `hc run`, `hc get`, `hc send`, `hc wait`, `hc read`, `hc kill`, and `hc rm`
@@ -290,8 +320,10 @@ records this upstream CLI race and caller-verification precedence. Never call
 ### Core terminal and occupant continuity
 
 Before reading recovery output and again immediately before admitting a
-report, repeat the non-starting `hello` and `server.status` checks and match the
-pinned daemon's `core.id` and process identity. Then query the exact receipt `address` with
+report, rerun the non-starting probe (`python3 -I -S -B <plugin-root>/shared/probe_herdr_core.py`)
+against the pinned endpoint with `--expected-core-id <core_id>` and
+`--expected-pid <pid>` to confirm the daemon's `core.id` and process identity
+(`endpoint_drift` / `daemon_pid_drift` hold immediately). Then query the exact receipt `address` with
 `hc get --json` on that pinned endpoint. Match `address`, `created_ms`, effective
 `argv`, canonical `cwd`, program `pid`, and `program_started_ms` to the receipt
 and original occupant evidence. Corroborate the agent and cwd through native
@@ -312,11 +344,13 @@ Use `hc run --bg --json` with the exact cwd and a unique per-operation name
 matching `[a-z][a-z0-9_-]{0,31}`. Start the requested interactive agent, pass
 any requested native model and effort through its supported interface, and
 retain the launch receipt. Codex requires `--no-daemon` in its effective
-command, including when a template supplies the command. The installed
-`hc 0.1.20 --skill` documents that Codex commands otherwise execute outside Core.
+command, including when a template supplies the command. `hc --skill`
+(observed with `hc 0.1.20 through 0.1.23`, no Core version floor) documents that
+Codex commands otherwise execute outside Core.
 Hold before launch if the effective Codex command cannot be verified.
 
-Use `--no-parent` and `--no-notify` for each Aquarium-owned helper and record
+Use `--no-parent` and `--no-notify` for each Aquarium-owned helper (`--outlive-parent`
+is unnecessary when `--no-parent` is passed) and record
 both policies in its operation evidence. Retained standalone and Squad helpers
 survive the Coordinator's exit, and Core does not type parent notifications into
 the Coordinator's input. The operation owner remains responsible for teardown.
@@ -339,7 +373,8 @@ For a first send after launch and readiness, use `hc send --json --if idle --wai
 A separate Squad Channel worker initialization prompt at `turn: 0` consumes
 that guard. Send the factual assignment as a follow-up after verifying
 initialization settlement and observing `done`. Use `hc send --json --wait`
-without `--if idle`, which `hc 0.1.20` rejects on `done`. Before follow-up
+without `--if idle` (observed with `hc 0.1.20 through 0.1.23`, no Core version
+floor, which rejects `--if idle` on `done`). Before follow-up
 input, verify the same live occupant, readiness, exclusive submission authority
 and, for the ZCode worker, the same Channel binding. Retain the full Brief,
 submission and wait observations, and their correlation to the original
@@ -347,8 +382,8 @@ occupant and turn.
 
 ### Observation and recovery
 
-Use `hc wait` for the recorded terminal. With the observed `hc 0.1.20`,
-exit `124` from a waiting `hc run` means the observer timed out while the program
+Use `hc wait` for the recorded terminal. As observed with `hc 0.1.20 through 0.1.23`
+(no Core version floor), exit `124` from a waiting `hc run` means the observer timed out while the program
 keeps running. `wait` with `reason: timeout` is a check-in. Process an interruption
 with `reason: message` before resuming the wait. `send --wait` with `not_started`
 requires inspection before any resend. Keep native errors with their command

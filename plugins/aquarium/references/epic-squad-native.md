@@ -136,7 +136,8 @@ finding closure, native progression or acceptance authority.
   settlement, `done`, the same ready occupant and worker binding, and exclusive
   submission authority before sending the factual assignment with
   `hc send --json --wait "$terminal" "$task"`. Omit `--if idle` on that
-  follow-up because `hc 0.1.20` rejects it on `done`.
+  follow-up (observed with `hc 0.1.20 through 0.1.23`, no Core version floor,
+  which rejects `--if idle` on `done`).
   Apply the [Core interaction and teardown rules](herdr-supervision.md#observation-and-recovery).
   Live delivery, blocked interaction and owned-process teardown require
   installed qualification in TASK-233.

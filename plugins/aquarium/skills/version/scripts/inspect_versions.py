@@ -63,6 +63,7 @@ REPOSITORIES = {
         )
     },
     "herdr": "herdrdev/herdr",
+    "herdr-core": "herdrdev/herdr-core",
     "ouroboros": "Q00/ouroboros",
     "lora": "tmdgusya/lora",
     "deslop": "cursor/plugins",
@@ -160,11 +161,18 @@ def local_herdr_zcode():
 def local_cli(name):
     if name == "herdr-zcode":
         return local_herdr_zcode()
-    executable = shutil.which("ooo" if name == "ouroboros" else name)
+    if name == "herdr-core":
+        executable = shutil.which("hc") or shutil.which("herdr-core")
+    else:
+        executable = shutil.which("ooo" if name == "ouroboros" else name)
     if executable is None:
         return {"status": "not_installed", "version": None, "path": None}
     executable = str(Path(executable).absolute())
-    args = ["--version"] if name in {"herdr", "ouroboros"} else ["version", "--json"]
+    args = (
+        ["--version"]
+        if name in {"herdr", "herdr-core", "ouroboros"}
+        else ["version", "--json"]
+    )
     if name == "podway":
         args = ["--contract-generation", "2", *args]
     result = {"version": None, "path": executable}
@@ -190,6 +198,14 @@ def local_cli(name):
             plain = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", probe.stdout)
             match = re.fullmatch(
                 rf"\s*{name}(?:\s+version)?\s+(v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)\s*",
+                plain,
+                re.IGNORECASE,
+            )
+            value = valid_version(match.group(1)) if match else None
+        elif name == "herdr-core":
+            plain = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", probe.stdout)
+            match = re.fullmatch(
+                r"\s*(?:hc|herdr-core)(?:\s+version)?\s+(\S+)\s*",
                 plain,
                 re.IGNORECASE,
             )
@@ -323,8 +339,8 @@ def latest(name):
     try:
         if name == "deslop":
             return commit_reference(repository)
-        if name == "lora":
-            # Lora's distribution uses stable tags, then the disclosed main ref.
+        if name in {"lora", "herdr-core"}:
+            # Lora uses stable tags, then main ref; herdr-core uses canonical stable tags only.
             tags = []
             page = 1
             while True:
@@ -340,6 +356,12 @@ def latest(name):
                     break
                 page += 1
             if not tags:
+                if name == "herdr-core":
+                    return {
+                        "status": "no_release",
+                        "version": None,
+                        "reason": "no_stable_release",
+                    }
                 return commit_reference(repository)
             tag = max(
                 tags,
@@ -367,7 +389,7 @@ def latest(name):
             "url": f"https://github.com/{repository}/releases/tag/{tag}",
         }
     except urllib.error.HTTPError as error:
-        if error.code == 404 and name not in {"lora", "deslop"}:
+        if error.code == 404 and name not in {"lora", "deslop", "herdr-core"}:
             try:
                 return release_absence(repository)
             except (

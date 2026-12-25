@@ -293,7 +293,7 @@ def sealed_guest(tmp_path, monkeypatch):
                     "local": {"status": "observed", "version": "0.2.0"},
                     "latest": {"status": "not_requested"},
                 }
-                for name in ["herdr-zcode", *(f"component-{i}" for i in range(16))]
+                for name in ["herdr-zcode", *(f"component-{i}" for i in range(17))]
             ],
         },
     }

@@ -440,7 +440,7 @@ def test_herdr_zcode_comparison_failure_preserves_both_observations_and_siblings
     report = versions.report()
     rows = {row["name"]: row for row in report["components"]}
     assert report["schema"] == "aquarium-version-report/v1"
-    assert len(rows) == 17
+    assert len(rows) == 18
     assert rows["herdr-zcode"] == {
         "name": "herdr-zcode",
         "repository": "https://github.com/irootkernel/herdr-zcode",
@@ -554,14 +554,14 @@ def test_offline_and_partial_report(monkeypatch):
         versions, "latest", lambda _: pytest.fail("offline contacted network")
     )
     report = versions.report(offline=True)
-    assert len(report["components"]) == 17
+    assert len(report["components"]) == 18
     assert all(
         row["latest"]["status"] == "not_requested" for row in report["components"]
     )
     monkeypatch.setattr(
         versions, "latest", lambda _: {"status": "lookup_failed", "version": None}
     )
-    assert len(versions.report()["components"]) == 17
+    assert len(versions.report()["components"]) == 18
 
 
 def test_cli_offline_with_empty_path_does_not_write(tmp_path):
@@ -718,7 +718,7 @@ def test_local_inspection_failure_keeps_other_rows(monkeypatch, error):
     )
     report = versions.report(offline=True)
     rows = {row["name"]: row for row in report["components"]}
-    assert len(rows) == 17
+    assert len(rows) == 18
     assert rows["humanizer"]["local"]["status"] == "inspection_failed"
     assert rows["im-not-ai"]["local"]["status"] == "not_installed"
     assert "private-path" not in json.dumps(report)
@@ -1164,3 +1164,111 @@ def test_gaori_v02_version_comparison():
         )
         == "current"
     )
+
+
+@pytest.mark.parametrize(
+    "available,stdout,expected_status,expected_version",
+    [
+        (["hc", "herdr-core"], "hc 0.1.23\n", "observed", "0.1.23"),
+        (["herdr-core"], "herdr-core version v0.1.22\n", "observed", "v0.1.22"),
+        (["hc"], "\x1b[32mhc 0.1.20\x1b[0m\n", "observed", "0.1.20"),
+        (["hc"], "hc 0.1.23-rc.1+build.7\n", "observed", "0.1.23-rc.1+build.7"),
+        (["hc"], "hc invalid\n", "invalid_response", None),
+        ([], "", "not_installed", None),
+    ],
+)
+def test_local_cli_herdr_core_discovery_and_parsing(
+    monkeypatch, available, stdout, expected_status, expected_version
+):
+    queried = []
+
+    def which(name):
+        queried.append(name)
+        return f"/bin/{name}" if name in available else None
+
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        assert kwargs["cwd"] == "/" and kwargs["timeout"] == 10
+        return subprocess.CompletedProcess(args, 0, stdout, "")
+
+    monkeypatch.setattr(versions.shutil, "which", which)
+    monkeypatch.setattr(versions.subprocess, "run", run)
+    result = versions.local_cli("herdr-core")
+    assert result["status"] == expected_status
+    assert result["version"] == expected_version
+    if not available:
+        assert calls == []
+    elif "hc" in available:
+        assert queried == ["hc"]
+        assert calls == [["/bin/hc", "--version"]]
+    else:
+        assert queried == ["hc", "herdr-core"]
+        assert calls == [["/bin/herdr-core", "--version"]]
+
+
+def test_herdr_core_latest_uses_canonical_tags_without_commit_fallback(monkeypatch):
+    calls = []
+
+    def fetch(repository, suffix):
+        assert repository == "herdrdev/herdr-core"
+        calls.append(suffix)
+        if suffix == "tags?per_page=100&page=1":
+            return [{"name": "v0.1.14"}] * 100
+        return [
+            {"name": "v0.1.23"},
+            {"name": "v0.2.0-rc.1"},
+            {"name": "v0.01.99"},
+            {"name": "nightly"},
+        ]
+
+    monkeypatch.setattr(versions, "github_json", fetch)
+    remote = versions.latest("herdr-core")
+    assert remote == {
+        "status": "observed",
+        "version": "v0.1.23",
+        "kind": "tag",
+        "url": "https://github.com/herdrdev/herdr-core/tree/v0.1.23",
+    }
+    assert calls == [
+        "tags?per_page=100&page=1",
+        "tags?per_page=100&page=2",
+    ]
+    assert (
+        versions.comparison({"status": "observed", "version": "0.1.22"}, remote)
+        == "update_available"
+    )
+    assert (
+        versions.comparison({"status": "observed", "version": "0.1.23"}, remote)
+        == "current"
+    )
+
+    # Empty tags -> no_release without commits/main fallback.
+    empty_calls = []
+
+    def fetch_empty(repository, suffix):
+        empty_calls.append(suffix)
+        assert not suffix.startswith("commits/")
+        return [{"name": "v0.2.0-rc.1"}]
+
+    monkeypatch.setattr(versions, "github_json", fetch_empty)
+    assert versions.latest("herdr-core") == {
+        "status": "no_release",
+        "version": None,
+        "reason": "no_stable_release",
+    }
+    assert empty_calls == ["tags?per_page=100&page=1"]
+
+    # HTTP 404 on tags -> lookup_failed without release_absence fallback.
+    err_calls = []
+
+    def fetch_404(repository, suffix):
+        err_calls.append(suffix)
+        raise urllib.error.HTTPError("https://api.github.com", 404, "missing", {}, None)
+
+    monkeypatch.setattr(versions, "github_json", fetch_404)
+    failed = versions.latest("herdr-core")
+    assert failed["status"] == "lookup_failed"
+    assert failed["http_status"] == 404
+    assert err_calls == ["tags?per_page=100&page=1"]
