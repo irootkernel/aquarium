@@ -42,6 +42,9 @@
         "$ref": "#/$defs/slug"
       },
       "properties": {
+        "code-intelligence": {
+          "$ref": "#/$defs/capability_slot_entry"
+        },
         "docs-governance": {
           "$ref": "#/$defs/capability_slot_entry"
         },
@@ -217,13 +220,11 @@
         },
         "max_default_tools": {
           "type": "integer",
-          "minimum": 0,
-          "maximum": 12
+          "minimum": 0
         },
         "max_default_schema_bytes": {
           "type": "integer",
-          "minimum": 0,
-          "maximum": 16384
+          "minimum": 0
         },
         "persistent_install_env_vars": {
           "type": "array",

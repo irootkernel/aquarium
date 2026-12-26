@@ -472,18 +472,116 @@ def test_rejects_supported_versions_extra_field(
         validator.validate(catalog)
 
 
-def test_rejects_max_default_tools_over_limit(validator: Draft202012Validator) -> None:
+def test_accepts_unbounded_max_default_tools(validator: Draft202012Validator) -> None:
     catalog = _catalog_fixture()
-    catalog["tools"]["sorage"]["mcp"]["max_default_tools"] = 13
+    catalog["tools"]["sorage"]["mcp"]["max_default_tools"] = 59
+    validator.validate(catalog)
+
+
+def test_accepts_unbounded_max_default_schema_bytes(
+    validator: Draft202012Validator,
+) -> None:
+    catalog = _catalog_fixture()
+    catalog["tools"]["sorage"]["mcp"]["max_default_schema_bytes"] = 96000
+    validator.validate(catalog)
+
+
+def test_rejects_negative_max_default_tools(validator: Draft202012Validator) -> None:
+    catalog = _catalog_fixture()
+    catalog["tools"]["sorage"]["mcp"]["max_default_tools"] = -1
     with pytest.raises(ValidationError):
         validator.validate(catalog)
 
 
-def test_rejects_max_default_schema_bytes_over_limit(
+def test_rejects_negative_max_default_schema_bytes(
     validator: Draft202012Validator,
 ) -> None:
     catalog = _catalog_fixture()
-    catalog["tools"]["sorage"]["mcp"]["max_default_schema_bytes"] = 16385
+    catalog["tools"]["sorage"]["mcp"]["max_default_schema_bytes"] = -1
+    with pytest.raises(ValidationError):
+        validator.validate(catalog)
+
+
+def test_accepts_code_intelligence_slot_and_codegraph_entry(
+    schema: dict, validator: Draft202012Validator
+) -> None:
+    assert "code-intelligence" in schema["properties"]["capability_slots"]["properties"]
+    assert schema["properties"]["capability_slots"]["properties"][
+        "code-intelligence"
+    ] == {"$ref": "#/$defs/capability_slot_entry"}
+    catalog = _catalog_fixture()
+    catalog["tools"]["codegraph"] = _tool(
+        "codegraph",
+        naming_class="upstream_adapter",
+        repository="colbymchenry/codegraph",
+        tier="ecosystem_optional",
+        minimum="1.6.7",
+        upper_bound_exclusive="2.0.0",
+        home_env=None,
+        home_subpath=None,
+        probe_mode="legacy_inspector",
+        mcp_supported=True,
+        default_scope="global",
+        max_default_tools=59,
+        max_default_schema_bytes=96000,
+    )
+    catalog["capability_slots"]["code-intelligence"] = {
+        "slot_id": "code-intelligence",
+        "provider": "codegraph",
+        "required": False,
+        "fallback_when_absent": "none",
+        "capabilities_expected": ["code.explore/v1"],
+        "onboarding_window": "window_a_v020",
+    }
+    validator.validate(catalog)
+
+
+@pytest.mark.parametrize(
+    "mutator",
+    [
+        lambda slot: slot.__setitem__("capabilities_expected", []),
+        lambda slot: slot.__setitem__("extra_slot_field", "nope"),
+        lambda slot: slot.__setitem__("fallback_when_absent", "invalid"),
+    ],
+)
+def test_rejects_invalid_code_intelligence_slot(
+    validator: Draft202012Validator, mutator
+) -> None:
+    catalog = _catalog_fixture()
+    slot = {
+        "slot_id": "code-intelligence",
+        "provider": "codegraph",
+        "required": False,
+        "fallback_when_absent": "none",
+        "capabilities_expected": ["code.explore/v1"],
+        "onboarding_window": "window_a_v020",
+    }
+    mutator(slot)
+    catalog["capability_slots"]["code-intelligence"] = slot
+    with pytest.raises(ValidationError):
+        validator.validate(catalog)
+
+
+def test_rejects_invalid_codegraph_tool_entry(
+    validator: Draft202012Validator,
+) -> None:
+    catalog = _catalog_fixture()
+    catalog["tools"]["codegraph"] = _tool(
+        "codegraph",
+        naming_class="upstream_adapter",
+        repository="colbymchenry/codegraph",
+        tier="ecosystem_optional",
+        minimum="1.6.7",
+        upper_bound_exclusive="2.0.0",
+        home_env=None,
+        home_subpath=None,
+        probe_mode="legacy_inspector",
+        mcp_supported=True,
+        default_scope="global",
+        max_default_tools=59,
+        max_default_schema_bytes=96000,
+    )
+    del catalog["tools"]["codegraph"]["supported_versions"]["upper_bound_exclusive"]
     with pytest.raises(ValidationError):
         validator.validate(catalog)
 
