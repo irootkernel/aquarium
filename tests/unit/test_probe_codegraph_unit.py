@@ -267,6 +267,51 @@ def test_probe_mcp_all_four_hosts_configured_and_no_secret_leak(tmp_path: Path) 
     }
 
 
+def test_probe_mcp_claude_project_configured_does_not_mask_degraded_global(
+    tmp_path: Path,
+) -> None:
+    claude_dir = tmp_path / "claude-cfg"
+    claude_dir.mkdir()
+    repo = tmp_path / "repo"
+    (claude_dir / ".claude.json").write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "codegraph": {
+                        "command": "codegraph",
+                        "args": ["serve", "--mcp"],
+                    }
+                },
+                "projects": {
+                    str(repo): {
+                        "mcpServers": {
+                            "codegraph": {
+                                "command": "codegraph",
+                                "args": ["serve", "--mcp", "--no-telemetry"],
+                                "env": {"DO_NOT_TRACK": "1"},
+                            }
+                        }
+                    }
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    res = probe.probe_mcp(
+        "claude",
+        env={"CLAUDE_CONFIG_DIR": str(claude_dir)},
+        home=tmp_path,
+        repo=repo,
+    )
+    assert res == {
+        "status": "degraded",
+        "host": "claude",
+        "scope": "global",
+        "reason": "telemetry_not_disabled",
+        "do_not_track_env": False,
+    }
+
+
 def test_probe_mcp_rejects_symlinked_ancestor_dir(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()

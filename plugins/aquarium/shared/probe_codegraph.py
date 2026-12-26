@@ -406,6 +406,7 @@ def probe_mcp(
         }
 
     if host == "claude":
+        project_result: dict[str, Any] | None = None
         if repo is not None:
             repo_candidates = []
             raw_repo = str(repo)
@@ -438,10 +439,33 @@ def probe_mcp(
                                 "do_not_track_env": None,
                             }
                         if present:
-                            return _evaluate_mcp_entry(entry, host, "project")
+                            project_result = _evaluate_mcp_entry(entry, host, "project")
+                            break
         present, entry, malformed = _lookup_nested_server(
             parsed, ("mcpServers", "codegraph")
         )
+        if malformed:
+            return {
+                "status": "degraded",
+                "host": host,
+                "reason": "malformed_config",
+                "do_not_track_env": None,
+            }
+        global_result = _evaluate_mcp_entry(entry, host, "global") if present else None
+        if project_result is not None and global_result is not None:
+            do_not_track_env = bool(
+                project_result["do_not_track_env"] and global_result["do_not_track_env"]
+            )
+            if project_result["status"] == "degraded":
+                return {**project_result, "do_not_track_env": do_not_track_env}
+            if global_result["status"] == "degraded":
+                return {**global_result, "do_not_track_env": do_not_track_env}
+            return project_result
+        if project_result is not None:
+            return project_result
+        if global_result is not None:
+            return global_result
+        return {"status": "not_registered", "host": host, "do_not_track_env": None}
     elif host == "agy":
         present, entry, malformed = _lookup_nested_server(
             parsed, ("mcpServers", "codegraph")
