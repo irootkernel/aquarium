@@ -46,7 +46,7 @@ Completed and Cancelled Epics (`EPIC-001`–`EPIC-037`, `EPIC-042`–`EPIC-044`,
 | EPIC-063 | Execute Aquarium Phase 1 Pre-TIDE Self-Improvements, Guardrail Hardening, and Demolition Foundations | Completed |
 | EPIC-064 | Enforce Proportional Review Scope, Anti-Oververification Guardrails, and Coordinator Triage Across Herdr, Subagent, and Mulgae Reviews | Completed |
 | EPIC-065 | Establish Aquarium Test Contract v2, 7-Point Testability and Optimization Framework, and Mandatory Outer-Layer Gaori Architecture | Completed |
-| EPIC-066 | Adopt CodeGraph External Code-Intelligence Tool and Remove Aquarium-Imposed MCP Schema Caps | In Progress |
+| EPIC-066 | Adopt CodeGraph External Code-Intelligence Tool and Remove Aquarium-Imposed MCP Schema Caps | Completed |
 
 ## EPIC-000: Independent Tasks
 
@@ -304,7 +304,7 @@ This change is an intentional **Breaking Change** for `v0.1.25` under [`docs/ops
 
 ## EPIC-066: Adopt CodeGraph External Code-Intelligence Tool and Remove Aquarium-Imposed MCP Schema Caps
 
-**Status:** `In Progress`
+**Status:** `Completed`
 
 **Target Release:** `v0.1.25` (pre-`TIDE` non-breaking external tool adoption and schema cap removal)
 
@@ -316,7 +316,7 @@ Implementation spans four ordered tasks (`TASK-322` through `TASK-325`) followed
 
 This change is **non-breaking** under [`docs/ops/release-policy.md`](../ops/release-policy.md): `codegraph` is strictly optional (absence or unindexed repositories never block setup readiness, workflows, or tests), removing artificial MCP count/byte schema caps only widens accepted catalog metadata, and all `23` shipped Podway `v3` YAML files (`10` managed + `13` reusable), `9` reusable JSON files, `known-sources-v3.json`, `procedure-binding-v3.schema.json`, `34` bundled skill names, `4` host plugin manifests (`0.1.24`), hook scripts, `tests/run_prepared.py` byte-parity, and `plugins/aquarium/tools/aquarium-status/*` remain **100% byte-identical**. Post-`TASK-325` Epic Validation closeout owns whole-Epic Master acceptance, `Canonical Outcomes` promotion, backlink inventory, and approved deletion of `docs/todo/TODO-CODEGRAPH-ADOPTION-AND-MCP-CAP-REMOVAL.md` and its `docs/todo/README.md` entries. Independent of deferred [EPIC-045](#epic-045-adopt-common-release-procedures-and-release-squad) and [EPIC-046](#epic-046-improve-podway-orchestration-across-task-validation-design-and-diagnosis-workflows).
 
-**Detailed SOT:** [Adopt CodeGraph external code-intelligence tool and remove Aquarium-imposed MCP schema caps dossier](../todo/TODO-CODEGRAPH-ADOPTION-AND-MCP-CAP-REMOVAL.md)
+**Canonical Outcomes:** [`codegraph-integration.md`](../../plugins/aquarium/references/codegraph-integration.md), [`tool-catalog.md`](../../plugins/aquarium/references/tool-catalog.md), [`planning-capabilities.md`](../../plugins/aquarium/references/planning-capabilities.md), [`agents-guidance.md`](../../plugins/aquarium/skills/dev-setup/references/agents-guidance.md), [`host-companions.md`](../../plugins/aquarium/skills/dev-setup-global/references/host-companions.md), [`component-configuration.md`](../../plugins/aquarium/skills/dev-setup/references/component-configuration.md), [`version/SKILL.md`](../../plugins/aquarium/skills/version/SKILL.md), [`dev-setup/SKILL.md`](../../plugins/aquarium/skills/dev-setup/SKILL.md), [`dev-setup-global/SKILL.md`](../../plugins/aquarium/skills/dev-setup-global/SKILL.md), [`docs/specs/tool-integrations.md`](../specs/tool-integrations.md), [`docs/specs/local-interfaces.md`](../specs/local-interfaces.md), [`docs/specs/capabilities.md`](../specs/capabilities.md), [`docs/specs/workflow-contracts.md`](../specs/workflow-contracts.md), [`docs/architecture/components.md`](../architecture/components.md), [`AGENTS.md`](../../AGENTS.md), [`README.md`](../../README.md), [`README.ko.md`](../../README.ko.md), [`PRIVACY.md`](../../PRIVACY.md), [`TESTING.md`](../../TESTING.md), and [`CHANGELOG.md`](../../CHANGELOG.md) (closed after Master's final Epic acceptance and verified `make test-deploy`; temporary dossier deleted).
 
 | Task | Title | Summary | Status | Depends On |\n| --- | --- | --- | --- | --- |
 | TASK-322 | Remove Aquarium-imposed MCP schema refusal caps and declare the `code-intelligence` soft capability slot | Remove `"maximum": 12` from `$defs.mcp_config.properties.max_default_tools` and `"maximum": 16384` from `$defs.mcp_config.properties.max_default_schema_bytes` in `plugins/aquarium/assets/schemas/tool-catalog-v1.schema.json` (preserving non-negative `"minimum": 0` integer observational metadata per `AGENTS.md` *Native capabilities first*), declare optional `code-intelligence` (`provider: "codegraph"`, `required: false`, `fallback_when_absent: "none"`, `onboarding_window: "window_a_v020"`) under `capability_slots.properties` (`$defs.capability_slot_entry`), update `tests/unit/test_tool_catalog_schema_unit.py` (replacing `> 12` / `> 16384` cap-rejection assertions with positive unbounded tool/schema acceptance such as `59` tools / `96,000` B, negative `< 0` integer rejection, and `code-intelligence` slot coverage), and pass `$use-gaori` `prepare` and targeted `pytest`. | Completed | EPIC-063; EPIC-065 |
