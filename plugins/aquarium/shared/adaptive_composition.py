@@ -469,26 +469,63 @@ def check_graph(document):
             if route["effect"] == "advance":
                 forward[node["id"]].add(route["to"])
                 predecessors[route["to"]].add(node["id"])
-    reachable, pending = set(), [entry]
-    while pending:
-        current = pending.pop()
-        if current not in reachable:
-            reachable.add(current)
-            pending.extend(forward[current])
-    if reachable != nodes.keys():
+    visited = {entry}
+    postorder = []
+    stack = [(entry, iter(forward[entry]))]
+    while stack:
+        current, children = stack[-1]
+        for nxt in children:
+            if nxt not in visited:
+                visited.add(nxt)
+                stack.append((nxt, iter(forward[nxt])))
+                break
+        else:
+            postorder.append(current)
+            stack.pop()
+    if visited != nodes.keys():
         fail("Composed graph contains unreachable placements")
-    dominators = {node: ({entry} if node == entry else set(nodes)) for node in nodes}
+    rpo = list(reversed(postorder))
+    rpo_index = {node: idx for idx, node in enumerate(rpo)}
+    idom = {entry: entry}
+
+    def intersect(left, right):
+        while left != right:
+            while rpo_index[left] > rpo_index[right]:
+                left = idom[left]
+            while rpo_index[right] > rpo_index[left]:
+                right = idom[right]
+        return left
+
     changed = True
     while changed:
         changed = False
-        for node in nodes.keys() - {entry}:
-            parents = predecessors[node]
-            value = {node} | set.intersection(
-                *(dominators[parent] for parent in parents)
-            )
-            if value != dominators[node]:
-                dominators[node] = value
+        for node in rpo[1:]:
+            processed = [parent for parent in predecessors[node] if parent in idom]
+            new_idom = processed[0]
+            for parent in processed[1:]:
+                new_idom = intersect(new_idom, parent)
+            if idom.get(node) != new_idom:
+                idom[node] = new_idom
                 changed = True
+
+    dom_children = {node: [] for node in nodes}
+    for node, parent in idom.items():
+        if node != entry:
+            dom_children[parent].append(node)
+    tin = {}
+    tout = {}
+    timer = 0
+    dom_stack = [(entry, True)]
+    while dom_stack:
+        current, entering = dom_stack.pop()
+        if entering:
+            tin[current] = timer
+            timer += 1
+            dom_stack.append((current, False))
+            for child in dom_children[current]:
+                dom_stack.append((child, True))
+        else:
+            tout[current] = timer - 1
     for node in nodes.values():
         selected = node.get("evidence_from", [])
         for evidence in selected:
@@ -500,7 +537,7 @@ def check_graph(document):
             if set(evidence.get("items", [])) - items:
                 fail("Evidence selector names an unknown item")
             if evidence.get("required", True) and (
-                producer not in dominators[node["id"]]
+                not (tin[producer] <= tin[node["id"]] <= tout[producer])
                 or producer == node["id"]
                 or "skip" in nodes[producer]
             ):

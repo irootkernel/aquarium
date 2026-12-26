@@ -3,7 +3,6 @@
 import copy
 import json
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -843,12 +842,10 @@ def test_native_bound_placement_count_uses_shared_analysis_without_path_enumerat
         }
         previous = name
     document["graph"]["entry"] = previous
-    started = time.monotonic()
     result = qualify(document, binding, context=context)
     assert result["status"] == "compatible", result["issues"]
     assert result["analysis"]["placements"] == 1024
-    assert result["analysis"]["symbolic_nodes"] > 2
-    assert time.monotonic() - started < 30
+    assert 2 < result["analysis"]["symbolic_nodes"] < result["analysis"]["placements"]
 
 
 def test_confirmation_cannot_run_new_product_work_before_fresh_direction():
@@ -2097,11 +2094,9 @@ def optional_result_source(*, required=False):
 
 def test_correlated_cross_producer_evidence_stays_practical_under_default_budget():
     document, binding, context = correlation_source(14)
-    started = time.monotonic()
     result = qualify(document, binding, context=context)
     assert result["status"] == "compatible", result["issues"]
-    assert result["analysis"]["symbolic_nodes"] > 100000
-    assert time.monotonic() - started < 30
+    assert 100000 < result["analysis"]["symbolic_nodes"] < 200000
 
 
 @pytest.mark.parametrize("proven_defect", [False, True])

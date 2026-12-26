@@ -2691,3 +2691,62 @@ def test_graph_document_empty_malformed_and_invalid_structure_parity(
     assert primary_err.value.code == expected_code
     assert fallback_err.value.code == expected_code
     assert str(primary_err.value) == str(fallback_err.value)
+
+
+def test_check_graph_dominance_handles_irreducible_cycle():
+    def make_doc(evidence_from):
+        return {
+            "node_definitions": {
+                "producer": {"items": [{"id": "note"}]},
+                "plain": {},
+            },
+            "graph": {
+                "entry": "entry",
+                "nodes": [
+                    {
+                        "id": "entry",
+                        "use": "producer",
+                        "routes": {
+                            "to_a": {"to": "a", "effect": "advance"},
+                            "to_b": {"to": "b", "effect": "advance"},
+                        },
+                    },
+                    {
+                        "id": "a",
+                        "use": "producer",
+                        "next": "b",
+                    },
+                    {
+                        "id": "b",
+                        "use": "producer",
+                        "routes": {
+                            "loop": {"to": "a", "effect": "advance"},
+                            "out": {"to": "consumer", "effect": "advance"},
+                        },
+                    },
+                    {
+                        "id": "consumer",
+                        "use": "plain",
+                        "evidence_from": evidence_from,
+                        "next": "done",
+                    },
+                    {"id": "done", "use": "plain"},
+                ],
+            },
+        }
+
+    composition.check_graph(
+        make_doc(
+            [
+                {"node": "entry", "items": ["note"], "required": True},
+                {"node": "b", "items": ["note"], "required": True},
+            ]
+        )
+    )
+    with pytest.raises(
+        bundles.BundleError,
+        match="Required evidence is not available on every consumer path",
+    ):
+        composition.check_graph(
+            make_doc([{"node": "a", "items": ["note"], "required": True}])
+        )
