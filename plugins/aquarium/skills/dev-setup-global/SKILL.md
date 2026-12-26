@@ -14,7 +14,7 @@ disclosed actions.
 
 Read [commit-attribution.md](../../references/commit-attribution.md) for message formatting and change origins, within this skill's existing effect boundaries.
 
-Own installation, exact-upstream freshness, upgrades, services, and host-scoped global integration (`--host agy|claude|codex|zcode`) for the supported components below without inspecting or changing repository configuration. Read [host-companions.md](references/host-companions.md) for host-scoped profiles, AGY required companions (`agy-fast`, `gemini-frontend-design`), `$CLAUDE_CONFIG_DIR/skills/` absolute symlinks, externalized backup roots (`~/.aquarium/backups/{skills,plugins}/`), `shadowed_by_sibling_dir`, AGY/Codex MCP settings, and multi-host Ouroboros checks.
+Own installation, exact-upstream freshness, upgrades, services, and host-scoped global integration (`--host agy|claude|codex|zcode`) for the supported components below without inspecting or changing repository configuration. Read [host-companions.md](references/host-companions.md) for host-scoped profiles, AGY required companions (`agy-fast`, `gemini-frontend-design`), `$CLAUDE_CONFIG_DIR/skills/` absolute symlinks, externalized backup roots (`~/.aquarium/backups/{skills,plugins}/`), `shadowed_by_sibling_dir`, AGY/Codex MCP settings, and multi-host Ouroboros checks. For opt-in plain-prompt Gaori-first host-global templates (never silently mutated), see [host-companions.md](references/host-companions.md#opt-in-plain-prompt-gaori-first-host-global-templates).
 
 Aquarium's Python helpers use the shared user-global `aquarium-python`
 environment. This skill owns its installation, diagnosis, update and repair.

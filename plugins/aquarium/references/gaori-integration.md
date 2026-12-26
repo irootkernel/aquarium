@@ -79,6 +79,73 @@ Start the CLI once and wait on that process handle. Do not launch another MCP
 server, restart an attached server, or change host configuration to make MCP
 eligible.
 
+## Plain-Prompt Local Sessions (Budget-Safe Gaori-First)
+
+This contract governs plain-prompt, non-workflow coding turns across `agy`,
+`claude`, and `codex`. Repository root `AGENTS.md` guidance (`<= 12 KiB` target)
+is owned by `$aquarium:dev-setup`
+([agents-guidance.md](../skills/dev-setup/references/agents-guidance.md)).
+Opt-in host-global guidance templates (`~/.claude/CLAUDE.md`,
+`$CODEX_HOME/AGENTS.md`, and AGY global rules; never silently mutated without
+explicit user consent) live in
+[host-companions.md](../skills/dev-setup-global/references/host-companions.md#opt-in-plain-prompt-gaori-first-host-global-templates).
+
+Preservation invariants:
+
+- Do **not** weaken mandatory fail-closed outer-layer `$use-gaori` on
+  `aquarium-test-contract/v2`-enrolled repositories (exceptions remain strictly
+  `irootkernel/gaori` self-bootstrap and explicit per-run Master authorization).
+- Never embed `gaori` inside `Makefile` recipes.
+- Never eagerly load `$use-gaori`'s six reference files on non-testing turns;
+  load only the applicable references on demand as directed by `$use-gaori`.
+- Never route single-agent checks through `herdr-zcode` +
+  `sorage channel messages --wait` (reserved strictly for
+  `$aquarium:epic-squad` `Support Operator` triage).
+
+Execution precedence for non-trivial test and check runs:
+
+1. **Verified bound `gaori` MCP first:** Call `start_configured_run` when
+   `.gaori/tester.yaml` defines the target `<command-id>`, or
+   `start_ad_hoc_run` when unconfigured or lacking a matching `<command-id>`,
+   followed by a single `await_run` with zero OS-process or status polling.
+   Recommended host MCP timeouts sized above the target suite (without
+   imposing an Aquarium eligibility floor) are `tool_timeout_sec >= 3600` on
+   Codex, `timeoutSeconds >= 1800` or `-1` on AGY, and `timeoutMs >= 1800000`
+   on ZCode.
+2. **`gaori` CLI on `PATH` second:** Run
+   `gaori --json --repo <repo-root> run <command-id>` or
+   `gaori --json --repo <repo-root> run --parser <parser> --tag <tag> -- <argv...>`
+   without auto-creating `.gaori/tester.yaml` or `.gaori/tester/rules/`, keeping
+   `.gaori/runs/` untracked and gitignored.
+3. **Native command fallback third (non-`v2` / optional repos only):** When
+   neither verified bound MCP nor compatible CLI is available, run the native
+   command and always disclose skipped evidence compression. Trivial non-test
+   one-liners (`git --no-pager diff --check`, single-file syntax check) may
+   execute directly.
+
+Authoritative `status` + `exit_code` progressive reading:
+
+- On `status == "passed"`: open zero `.raw.log`, `.summary.md`, or excerpt
+  files, while preserving `summary_json` redacted `command_argv` verification
+  on ad-hoc runs per [Interpret the Result](#interpret-the-result).
+- On any non-`"passed"` status (`"failed"`, `"timed_out"`, `"killed"`,
+  `"internal_error"`): read `.summary.md` / `.summary.json` and bounded
+  `get_excerpt` (MCP) or
+  `gaori --json --repo <repo-root> excerpt --summary <summary_json> <failure-id>`
+  (CLI) first. Open bounded `.raw.log` sections only when `extractor_status` is
+  `"degraded"` or excerpts are insufficient.
+
+Canonical compact (`<= 6`-line) plain-prompt snippet (for repo root `AGENTS.md`
+and opt-in host-global templates):
+
+```markdown
+## Plain-Prompt Test Execution (Gaori-First)
+- On `aquarium-test-contract/v2` repos, outer-layer `$use-gaori` stays mandatory fail-closed (never embed `gaori` in `Makefile`; exceptions strictly `irootkernel/gaori` self-bootstrap or explicit per-run Master authorization).
+- For non-trivial test/check runs: (1) verified bound `gaori` MCP (`start_configured_run` if `.gaori/tester.yaml` defines `<command-id>`, else `start_ad_hoc_run`) + one `await_run` (zero OS-process/status polling); (2) `gaori` CLI (`gaori --json --repo <repo-root> run <command-id>` or `run --parser <parser> --tag <tag> -- <argv...>`, never auto-creating `.gaori/tester.yaml`/rules, `.gaori/runs/` untracked/gitignored); (3) disclosed native fallback only on non-`v2`/optional repos (run trivial non-test one-liners like `git --no-pager diff --check` or single-file syntax check directly).
+- Treat `status` + `exit_code` as authoritative: on `status == "passed"`, read zero `.raw.log`/`.summary.md`/excerpts (preserve `summary_json` redacted `command_argv` verification on ad-hoc runs); on non-`"passed"` (`failed`/`timed_out`/`killed`/`internal_error`), read `.summary.md`/`.summary.json` + bounded `get_excerpt` / `gaori --json --repo <repo-root> excerpt --summary <summary_json> <failure-id>` first, opening bounded `.raw.log` only when `extractor_status == "degraded"` or excerpts are insufficient.
+- Never eagerly load `$use-gaori`'s six reference files on non-testing turns, and never route single-agent checks through `herdr-zcode` + `sorage channel messages --wait` (reserved strictly for `$aquarium:epic-squad` `Support Operator` triage).
+```
+
 ## Interpret the Result
 
 Keep these decisions separate:

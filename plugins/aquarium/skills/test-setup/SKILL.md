@@ -46,7 +46,7 @@ For each candidate waiver, present the exact rule, pre-existing implementation, 
 
 Tracked `.gaori/tester.yaml` (`version: 2`) is mandatory under `AQTEST-012` (with `.gitignore` keeping it trackable while ignoring `.gaori/runs/`, `.gaori/stats/`, and `/release/`). Map the 7 required short IDs (`full`, `prepare`, `unit`, `int` — never `integration`, `e2e`, `deploy`, `test-release`) plus `release` and declared sub-stages, using exact single-format parsers (`ginkgo`, `go-test`, `pytest`, `vitest`, `cargo-test`, `playwright`, `flutter-test`, experimental `dart-test`/`patrol`) and `generic` for mixed/aggregate stages. Enforce `timeout_sec(parent) >= sum(timeout_sec(sequential_children))` and `redaction.patterns`.
 
-When Gaori is available, run read-only `gaori --json parsers list`, `gaori --json parsers catalog` (R1-07 dual-read), `gaori --json --repo <root> config check`, and advisory `gaori --json --repo <root> runs stats <id>` (`<= 5s`, zero wall-clock gates). Never install or update Gaori inside `test-setup`.
+When Gaori is available, run read-only `gaori --json parsers list`, `gaori --json parsers catalog` (R1-07 dual-read), `gaori --json --repo <root> config check`, and advisory `gaori --json --repo <root> runs stats <id>` (`<= 5s`, zero wall-clock gates). Never install or update Gaori inside `test-setup`. For plain-prompt local sessions (`agy`, `claude`, `codex`), see [gaori-integration.md](../../references/gaori-integration.md#plain-prompt-local-sessions-budget-safe-gaori-first): enrolled `v2` repos keep mandatory fail-closed outer-layer `$use-gaori`, while unconfigured repos use ad-hoc `gaori` without auto-creating `.gaori/tester.yaml`.
 
 ## Propose, Apply, and Verify
 
