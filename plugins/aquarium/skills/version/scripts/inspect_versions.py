@@ -70,6 +70,7 @@ REPOSITORIES = {
     "humanizer": "blader/humanizer",
     "im-not-ai": "epoko77-ai/im-not-ai",
     "stack-diagram": "caru-ini/stack-diagram",
+    "codegraph": "colbymchenry/codegraph",
 }
 SKILLS = {
     "lora": ("lore-commits", "lore-query"),
@@ -158,9 +159,46 @@ def local_herdr_zcode():
     return {**result, "status": "observed", "version": value}
 
 
+def _load_codegraph_probe():
+    return _load_module(
+        "aquarium_version_codegraph_probe",
+        PLUGIN_ROOT / "shared/probe_codegraph.py",
+    )
+
+
+def local_codegraph():
+    probe = _load_codegraph_probe().probe_cli(timeout=10)
+    status_map = {
+        "observed": "observed",
+        "not_installed": "not_installed",
+        "timeout": "timeout",
+        "invalid_version_response": "invalid_response",
+        "nonzero_exit": "command_failed",
+        "execution_failed": "command_failed",
+    }
+    raw_status = probe.get("status")
+    result = {
+        "status": status_map.get(raw_status, "command_failed"),
+        "version": valid_version(probe.get("version"))
+        if raw_status == "observed"
+        else None,
+        "path": probe.get("path"),
+    }
+    if raw_status == "observed" and result["version"] is None:
+        result["status"] = "invalid_response"
+        result["reason"] = "invalid_version_response"
+    if "reason" in probe and result["status"] != "observed":
+        result["reason"] = probe["reason"]
+    if "exit_code" in probe and result["status"] == "command_failed":
+        result["exit_code"] = probe["exit_code"]
+    return result
+
+
 def local_cli(name):
     if name == "herdr-zcode":
         return local_herdr_zcode()
+    if name == "codegraph":
+        return local_codegraph()
     if name == "herdr-core":
         executable = shutil.which("hc") or shutil.which("herdr-core")
     else:

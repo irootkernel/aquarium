@@ -1025,6 +1025,7 @@ class TestInspectGlobalTools:
             "haepari",
             "haeryong",
             "stack-diagram",
+            "codegraph",
             "lora",
             "deslop",
             "humanizer",
@@ -4486,3 +4487,39 @@ def test_haeryong_service_status_and_pairing_edge_branches() -> None:
     assert pairing["status"] == "skill_missing"
     assert pairing["matches"] is None
     assert pairing["observed_skill_sha256"] is None
+
+
+def test_global_codegraph_probe_absent_and_configured(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    home = tmp_path / "home"
+    home.mkdir()
+    agy_cfg = home / ".gemini/config/mcp_config.json"
+    agy_cfg.parent.mkdir(parents=True)
+    agy_cfg.write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "codegraph": {
+                        "command": "codegraph",
+                        "args": ["serve", "--mcp", "--no-telemetry"],
+                        "env": {"DO_NOT_TRACK": "1"},
+                    }
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    env = {"HOME": str(home), "PATH": str(tmp_path / "empty-bin")}
+    with mock.patch.dict(os.environ, env, clear=False):
+        payload = inspect_global_tools.inspect_global(
+            str(repo), 5.0, components=("codegraph",), host="agy"
+        )
+    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v13"
+    assert list(payload["tools"]) == ["codegraph"]
+    cg = payload["tools"]["codegraph"]
+    assert cg["cli"]["status"] == "not_installed"
+    assert cg["global_mcp"]["status"] == "configured"
+    assert cg["global_mcp"]["do_not_track_env"] is True
+    assert cg["install_markers"] == {"status": "clean", "files": []}
+    assert cg["status"] == "degraded"

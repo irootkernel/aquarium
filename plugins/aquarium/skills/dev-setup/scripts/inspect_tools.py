@@ -8980,6 +8980,28 @@ def inspect_project_toolchains(repository, timeout_seconds):
     )
 
 
+def _load_codegraph_probe() -> Any:
+    module = sys.modules.get("aquarium_codegraph_probe")
+    if module is not None:
+        return module
+    target = Path(__file__).resolve().parents[3] / "shared/probe_codegraph.py"
+    spec = importlib.util.spec_from_file_location("aquarium_codegraph_probe", target)
+    if spec is None or spec.loader is None:
+        raise InspectionError("inspector_unavailable", "codegraph probe is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["aquarium_codegraph_probe"] = module
+    previous_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop("aquarium_codegraph_probe", None)
+        raise
+    finally:
+        sys.dont_write_bytecode = previous_bytecode
+    return module
+
+
 def inspect(
     requested_path: str,
     timeout_seconds: float,
@@ -8994,6 +9016,7 @@ def inspect(
     haepari_resource: str | None = None,
     include_haeryong: bool = False,
     haeryong_profile: str | None = None,
+    include_codegraph: bool = False,
     include_project_toolchains: bool = False,
     host: str | None = None,
 ) -> dict[str, Any]:
@@ -9067,6 +9090,12 @@ def inspect(
             timeout_seconds,
             profile=haeryong_profile,
             agent_skill=trusted_global_skills.get("use-haeryong"),
+        )
+    if include_codegraph:
+        tools["codegraph"] = _load_codegraph_probe().probe_codegraph(
+            repository=repository,
+            host=active_host,
+            timeout=timeout_seconds,
         )
     requested_mcp = {
         name: assess_requested_mcp_scope(tools[name]["mcp_registration"], scope)
@@ -9155,6 +9184,11 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--haeryong-profile",
         help="Optional Haeryong profile name narrowed onto --include-haeryong",
+    )
+    parser.add_argument(
+        "--include-codegraph",
+        action="store_true",
+        help="Include explicitly requested optional CodeGraph readiness diagnostics",
     )
     parser.add_argument(
         "--require-mulgae-mcp",
@@ -9334,6 +9368,7 @@ def main() -> int:
                 haepari_resource=arguments.haepari_resource,
                 include_haeryong=arguments.include_haeryong,
                 haeryong_profile=arguments.haeryong_profile,
+                include_codegraph=arguments.include_codegraph,
                 include_project_toolchains=arguments.include_project_toolchains,
                 **extra_kwargs,
             )

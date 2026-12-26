@@ -440,7 +440,7 @@ def test_herdr_zcode_comparison_failure_preserves_both_observations_and_siblings
     report = versions.report()
     rows = {row["name"]: row for row in report["components"]}
     assert report["schema"] == "aquarium-version-report/v1"
-    assert len(rows) == 18
+    assert len(rows) == 19
     assert rows["herdr-zcode"] == {
         "name": "herdr-zcode",
         "repository": "https://github.com/irootkernel/herdr-zcode",
@@ -554,14 +554,14 @@ def test_offline_and_partial_report(monkeypatch):
         versions, "latest", lambda _: pytest.fail("offline contacted network")
     )
     report = versions.report(offline=True)
-    assert len(report["components"]) == 18
+    assert len(report["components"]) == 19
     assert all(
         row["latest"]["status"] == "not_requested" for row in report["components"]
     )
     monkeypatch.setattr(
         versions, "latest", lambda _: {"status": "lookup_failed", "version": None}
     )
-    assert len(versions.report()["components"]) == 18
+    assert len(versions.report()["components"]) == 19
 
 
 def test_cli_offline_with_empty_path_does_not_write(tmp_path):
@@ -718,7 +718,7 @@ def test_local_inspection_failure_keeps_other_rows(monkeypatch, error):
     )
     report = versions.report(offline=True)
     rows = {row["name"]: row for row in report["components"]}
-    assert len(rows) == 18
+    assert len(rows) == 19
     assert rows["humanizer"]["local"]["status"] == "inspection_failed"
     assert rows["im-not-ai"]["local"]["status"] == "not_installed"
     assert "private-path" not in json.dumps(report)
@@ -1272,3 +1272,30 @@ def test_herdr_core_latest_uses_canonical_tags_without_commit_fallback(monkeypat
     assert failed["status"] == "lookup_failed"
     assert failed["http_status"] == 404
     assert err_calls == ["tags?per_page=100&page=1"]
+
+
+def test_codegraph_local_cli_uses_telemetry_off_and_neutral_cwd(tmp_path, monkeypatch):
+    exe = tmp_path / "codegraph"
+    exe.write_text("#!/bin/sh\necho codegraph 1.5.0\n", encoding="utf-8")
+    exe.chmod(0o755)
+    recorded = {}
+    probe_module = versions._load_codegraph_probe()
+
+    def fake_run(cmd, **kwargs):
+        recorded["cmd"] = cmd
+        recorded["cwd"] = kwargs.get("cwd")
+        recorded["env"] = kwargs.get("env")
+        return subprocess.CompletedProcess(cmd, 0, "codegraph 1.5.0\n", "")
+
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(probe_module.subprocess, "run", fake_run)
+    result = versions.local_cli("codegraph")
+    assert result == {
+        "status": "observed",
+        "version": "1.5.0",
+        "path": str(exe.absolute()),
+    }
+    assert recorded["cmd"] == [str(exe.absolute()), "version"]
+    assert recorded["cwd"] == "/"
+    assert recorded["env"]["DO_NOT_TRACK"] == "1"
+    assert recorded["env"]["CODEGRAPH_TELEMETRY"] == "0"

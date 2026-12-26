@@ -869,7 +869,7 @@ def observe_candidate(context):
             report = payload.document(result.stdout.encode())
             version_observed = (
                 report.get("schema") == "aquarium-version-report/v1"
-                and len(report.get("components", [])) == 18
+                and len(report.get("components", [])) == 19
                 and any(
                     row.get("name") == "herdr-zcode"
                     and row["local"].get("status") == "observed"

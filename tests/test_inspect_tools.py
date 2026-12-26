@@ -3474,6 +3474,7 @@ else:
             haepari_resource=None,
             include_haeryong=False,
             haeryong_profile=None,
+            include_codegraph=False,
             include_project_toolchains=False,
         )
         self.assertEqual(json.loads(output.getvalue()), result)
@@ -9892,9 +9893,88 @@ else:
             haepari_resource=None,
             include_haeryong=True,
             haeryong_profile="work",
+            include_codegraph=False,
             include_project_toolchains=False,
         )
         self.assertEqual(json.loads(output.getvalue()), result)
+
+    def test_cli_passes_include_codegraph_flag(self) -> None:
+        output = io.StringIO()
+        result = {"schema_version": inspect_tools.SCHEMA_VERSION}
+        with (
+            mock.patch.object(
+                sys,
+                "argv",
+                [
+                    str(SCRIPT),
+                    "--repository",
+                    str(self.repository),
+                    "--include-codegraph",
+                ],
+            ),
+            mock.patch.object(inspect_tools, "inspect", return_value=result) as inspect,
+            mock.patch.object(sys, "stdout", output),
+        ):
+            exit_code = inspect_tools.main()
+
+        self.assertEqual(exit_code, 0)
+        inspect.assert_called_once_with(
+            str(self.repository),
+            10.0,
+            include_podway=False,
+            include_sorage=False,
+            sorage_upgrade_preflight_complete=False,
+            require_mulgae_mcp=False,
+            expected_mulgae_mcp=None,
+            expected_gaori_mcp=None,
+            expected_sorage_mcp=None,
+            include_haepari=False,
+            haepari_resource=None,
+            include_haeryong=False,
+            haeryong_profile=None,
+            include_codegraph=True,
+            include_project_toolchains=False,
+        )
+        self.assertEqual(json.loads(output.getvalue()), result)
+
+    def test_include_codegraph_delegates_to_probe(self) -> None:
+        self.install_fake_tools()
+        fake_probe = mock.Mock()
+        fake_probe.probe_codegraph.return_value = {
+            "schema": "aquarium.codegraph-probe/v1",
+            "status": "absent",
+            "cli": {"status": "not_installed", "version": None, "path": None},
+            "mcp": {
+                "status": "not_registered",
+                "host": "agy",
+                "do_not_track_env": None,
+            },
+            "install_markers": {"status": "clean", "files": []},
+            "repository": {
+                "status": "not_initialized",
+                "initialized": False,
+                "ignored": None,
+                "tracked_files": [],
+                "index": None,
+            },
+        }
+        with mock.patch.object(
+            inspect_tools, "_load_codegraph_probe", return_value=fake_probe
+        ):
+            payload = inspect_tools.inspect(
+                str(self.repository),
+                5.0,
+                include_codegraph=True,
+                host="agy",
+            )
+        self.assertEqual(
+            payload["tools"]["codegraph"]["schema"], "aquarium.codegraph-probe/v1"
+        )
+        fake_probe.probe_codegraph.assert_called_once_with(
+            repository=self.repository.resolve(),
+            host="agy",
+            timeout=5.0,
+        )
 
 
 if __name__ == "__main__":

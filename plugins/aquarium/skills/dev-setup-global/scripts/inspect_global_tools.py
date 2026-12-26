@@ -69,6 +69,7 @@ GLOBAL_COMPONENTS = (
     "haepari",
     "haeryong",
     "stack-diagram",
+    "codegraph",
     "ouroboros",
     "aquarium-status",
     "aquarium-python",
@@ -1100,6 +1101,28 @@ def _haeryong_skill_pairing(
     }
 
 
+def _load_codegraph_probe() -> Any:
+    module = sys.modules.get("aquarium_codegraph_probe")
+    if module is not None:
+        return module
+    target = Path(__file__).resolve().parents[3] / "shared/probe_codegraph.py"
+    spec = importlib.util.spec_from_file_location("aquarium_codegraph_probe", target)
+    if spec is None or spec.loader is None:
+        raise InspectionError("inspector_unavailable", "codegraph probe is unavailable")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["aquarium_codegraph_probe"] = module
+    previous_bytecode = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(module)
+    except Exception:
+        sys.modules.pop("aquarium_codegraph_probe", None)
+        raise
+    finally:
+        sys.dont_write_bytecode = previous_bytecode
+    return module
+
+
 def inspect_global_haeryong(
     inspector: Any, neutral_cwd: Path, timeout_seconds: float
 ) -> dict[str, Any]:
@@ -2051,6 +2074,18 @@ def inspect_global(
             timeout_seconds,
             explicitly_selected=not unscoped,
         )
+    if "codegraph" in requested_components:
+        cg_probe = _load_codegraph_probe().probe_codegraph(
+            repository=None,
+            host=active_host,
+            timeout=timeout_seconds,
+        )
+        tools["codegraph"] = {
+            "cli": cg_probe["cli"],
+            "global_mcp": cg_probe["mcp"],
+            "status": cg_probe["status"],
+            "install_markers": cg_probe["install_markers"],
+        }
     for name, raw in raw_tools.items():
         entry: dict[str, Any] = {"cli": cli_component(raw)}
         if "agent_skill" in raw:
