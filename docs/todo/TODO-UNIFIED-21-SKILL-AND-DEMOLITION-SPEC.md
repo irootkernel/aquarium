@@ -2,7 +2,7 @@
 
 > **Durable Phase 4 Candidate (Unadopted):** This blueprint specifies the `34 -> 21` skill consolidation and the row-by-row Invariant-to-New-Owner audit across all **`59` shipped `.py` files** (`78,928` total lines) under `plugins/aquarium/` ahead of [`INIT-001`](../initiatives/INIT-001-first-impact-delegation.md) Wave 4B (*Aquarium `v0.2.0` demolition & `TIDE` adoption*). It allocates **no** roadmap Epic or Task IDs and authorizes **no** deletion, rename, or refactor during Phase 1 (`EPIC-063`).
 >
-> **Audited Baseline:** `HEAD=ef8cd365` (`Aquarium v0.1.24` post-release `main`, `34` bundled skills, `59` `.py` files = `78,928` lines). Retained after `EPIC-063` closeout as a durable input to Wave 4B.
+> **Audited Baseline:** `HEAD=ef8cd365` (`Aquarium v0.1.24` post-release `main`, `34` bundled skills, `59` `.py` files = `78,928` lines; post-baseline `TASK-320` addition `shared/probe_herdr_core.py` `802` lines at `HEAD=a08db44d` recorded as `RETAINED` in §2.2 / §2.6). Retained after `EPIC-063` closeout as a durable input to Wave 4B.
 >
 > **Governing ADR:** [`ADR-0018`](../architecture-decision-records/0018-first-impact-rearchitecture-and-root-kernel-workspace-hygiene.md) (single unified four-host plugin in `plugins/aquarium/`, `21`-skill ceiling, `18` general + `3` gated maintainer skills, non-blocking soft capability slots).
 
@@ -139,7 +139,7 @@ When Wave 4B absorbs `herdr-review-repeat` into `$aquarium:herdr-review --contin
 | Path (`plugins/aquarium/...`) | Lines | Real Safety / Engineering Invariants | Self-Attestation / Ceremony to Shed | Post-TIDE Owner | Wave 4B Action |
 | --- | ---: | --- | --- | --- | --- |
 | `shared/adaptive_admission.py` | `2,327` | Podway version guard *(lower bound at `ef8cd365`; closed `0.2.x` pending `TASK-307`)*, `context_ref` (`XREFS`) validation, known-source digest check, pair interface check | Legacy v1/v2 dynamic `known-sources-v{version}.json` admission branches & multi-layer JSON self-attestation | `Podway` + `tide_client.py` (version bound via `tool-catalog-v1.schema.json`) | **DELETE** |
-| `shared/adaptive_bundles.py` | `1,054` | Non-Git `DIRWS` `0700` permission check, path containment (`contained()`), lock/retention hygiene, SHA-256 integrity | Local bundle manifest choreography duplicating Podway native workspace tracking | `Podway` (`DIRWS` + `runtime migrate`) | **DELETE** |
+| `shared/adaptive_bundles.py` | `1,054` | Non-Git `DIRWS` `0700` permission check, path containment (`contained()`), lock/retention hygiene, SHA-256 integrity | Local bundle manifest choreography duplicating Podway native workspace tracking | `Podway` (`DIRWS` + `PRAGMA user_version` clean-reset admission) | **DELETE** |
 | `shared/adaptive_channel.py` | `2,421` | Level-1 / Level-2 Channel disjointness (`channel-mismatch`), per-participant `bodyFile` confinement, `alreadyHandled` ACK idempotency, fresh-handle re-entry | Client-side Channel state-machine simulation & synthetic participant ledger re-validation | `Sorage` (native Channel / Exchange / Handoff contracts) | **DELETE** |
 | `shared/adaptive_composition.py` | `1,530` | Import flattening and composition wiring (duplicate-key rejection lives in `adaptive_definitions.py`'s `UniqueNativeLoader`) | Custom DSL importer re-checking v2 `operation-contracts-v2.json` fragments | `Podway` (native Procedure v3 / Group v1 composition) | **DELETE** |
 | `shared/adaptive_definitions.py` | `458` | `YAML_SAFE_LOADER` (`CSafeLoader` w/ fallback), `UniqueNativeLoader`, canonical JSON, `(ASSETS, schema_name)` validator cache | Dynamic v1/v2 `operation-contracts-v{version}.json` & `capability-signatures-v{version}.json` loaders + v1/v2 schema table | `Podway` (tiny `yaml_safe_load` helper `RETAINED` in surviving tools if needed) | **DELETE** (extract minimal `yaml_safe_load` only if still referenced) |
@@ -162,6 +162,9 @@ When Wave 4B absorbs `herdr-review-repeat` into `$aquarium:herdr-review --contin
 | `shared/prepare_adaptive_procedure.py` | `178` | CLI wrapper for source-only Procedure preparation | Coupling shim over `adaptive_preparation.py` | `Podway` | **DELETE** |
 | `shared/promote_adaptive_procedure.py` | `114` | CLI wrapper for consented Procedure promotion | Coupling shim over `adaptive_promotion.py` | `Podway` | **DELETE** |
 | `shared/qualify_adaptive_procedure.py` | `138` | CLI wrapper for Procedure qualification | Coupling shim over `adaptive_qualification.py` | `RETIRED_THEATER` | **DELETE** |
+
+**Post-`ef8cd365` Baseline Shared-Module Addendum (`HEAD=a08db44d`, `TASK-320` + Pre-`v0.1.25` Single-Core `[C]` Unification):**
+- `shared/probe_herdr_core.py` (`802` lines, added in `TASK-320` after the `59`-file `ef8cd365` snapshot): Stdlib-only non-starting `AF_UNIX` JSON-RPC 2.0 (`hello` + `server.status`) readiness probe for `herdr-core` session sockets (`${XDG_STATE_HOME:-~/.local/state}/herdr-core/<session>/<session>.sock`). Post-TIDE Owner: **`RETAINED`** (`KEEP` across Wave 4B alongside any companion `herdr-core` `[C]` Space/Tab spawn helper introduced by [`TODO-HERDR-CORE-UNIFICATION-AND-C-PREFIX.md`](TODO-HERDR-CORE-UNIFICATION-AND-C-PREFIX.md) ahead of `Aquarium v0.1.25`). Never delete `shared/probe_herdr_core.py` via wildcard `shared/*.py` sweeps in Wave 4B.
 
 ### 2.3 Skill Scripts (`25` Files, `28,876` Lines)
 
@@ -228,7 +231,7 @@ Do **not** delete these JSON assets solely on static filename grep results (Trap
 ### 2.6 Verified Wave 4B / 4C Line-Count Reduction
 
 Computed directly from live line counts at `HEAD=ef8cd365`:
-- **Wave 4B Deletions (`62,756` lines):** `shared/` excluding `plugin_manifest.py` (`45,491`L) + `skills/goal-evaluator/scripts/*.py` (`4,959`L) + `inspect_tools.py` (`9,360`L) + `inspect_global_tools.py` (`2,342`L) + `inspect_versions.py` (`552`L) + `source_identity_digest.py` (`52`L).
+- **Wave 4B Deletions (`62,756` lines at `ef8cd365` baseline):** the `23` `adaptive_*.py` / `*_adaptive_procedure.py` modules in `shared/` (`45,491`L — explicitly **excluding** `shared/plugin_manifest.py` `60`L and post-`ef8cd365` `TASK-320` `shared/probe_herdr_core.py` `802`L + any `[C]` `herdr-core` spawn helper) + `skills/goal-evaluator/scripts/*.py` (`4,959`L) + `inspect_tools.py` (`9,360`L) + `inspect_global_tools.py` (`2,342`L) + `inspect_versions.py` (`552`L) + `source_identity_digest.py` (`52`L).
 - **Wave 4C Deletion (`1,742` lines):** `skills/release-qa/scripts/manage_release_qa.py` (`1,742`L, retired under rescoped `EPIC-045`).
 - **Combined Retired Baseline:** **`64,498` lines** (`81.7%` of the `78,928` shipped Python lines, before adding compact `tide_client.py` / `receipt_gate.py` adapters).
 
