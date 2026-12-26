@@ -995,6 +995,14 @@ Verify package version, independent rules/skills, aggregate doctor, registration
 
 No setup action authorizes a provider call, authentication, repository-source transmission, `auto`, `run`, `ralph`, `evolve`, Seed creation, or an Aquarium design workflow. Do not switch accounts automatically or clear persisted quota-pause state. Correct home routing does not by itself prove an earlier usage-limit failure is resolved.
 
+## CodeGraph
+
+Official source: `https://github.com/colbymchenry/codegraph` (MIT-licensed optional local AST/symbol/call-graph indexer backed by gitignored `<repo>/.codegraph/codegraph.db`). CodeGraph is excluded from Aquarium's production-binary baseline (`Podway`, `Mulgae`, `Gaori`) and registers no paired skill in the `19` canonical trusted global skills.
+
+- Always set `DO_NOT_TRACK=1` (`CODEGRAPH_TELEMETRY=0`) on CLI/probe calls and require MCP `args: ["serve", "--mcp", "--no-telemetry"]` plus `env: {"DO_NOT_TRACK": "1"}` across `agy`, `claude`, `codex`, and `zcode` (missing either reports `degraded` with `telemetry_not_disabled`).
+- Forbid upstream `codegraph install` (`<!-- CODEGRAPH_START -->` injection into `AGENTS.md`/`CLAUDE.md`/`GEMINI.md`). Standardize opt-in repository initialization on separately approved `DO_NOT_TRACK=1 codegraph init --local-only` paired with `.codegraph/` in root `.gitignore`.
+- See [codegraph-integration.md](codegraph-integration.md) for Aquarium rule precedence over MCP `server-instructions`, derived-index exploration priority, and the 2-point incremental sync lifecycle.
+
 ## Host-Scoped Required Companions
 
 See [host-companions.md](../skills/dev-setup-global/references/host-companions.md) for the full `host_companions.<host>` contract (`agy-fast` with `rules/AGENTS.local.md` SHA-256 preservation/rollback and `gemini-frontend-design` / `demolab` state detection for `--host agy`; extensible empty `[]` slots for `claude`, `codex`, and `zcode`; excluding `aquarium` itself and keeping `herdr-zcode` in the shared global tool set).

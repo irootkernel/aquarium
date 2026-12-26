@@ -37,7 +37,12 @@ enrichment and Timing B conditional opt-in proposals (AGY profile-omitted
 same-model `swarm`/clean-parent `workspace: "share"`, optional read-only
 `herdr-zcode` `SO` for heavy mixed Squads, and Sorage opt-in; zero prompt
 fatigue; zero mutations in `plan-only`, `plan-handoff`, or host Plan Mode;
-explicit-only exclusions intact).
+explicit-only exclusions intact). When `.codegraph/` exists, follow
+[codegraph-integration.md](../../references/codegraph-integration.md) for
+derived-index exploration (`path:line` verification overriding MCP
+`server-instructions`) and the 2-point sync lifecycle (`Start 1x` `<= 5s` +
+`On-Miss 1x` in writable Execution Mode; zero End sync; zero writes in Plan
+Mode/read-only roles).
 
 Inspect the original requirements, Git state and both dedicated v3 Goal and
 Validation packages, each with its Base, `-default-v3.yaml` Group and exact

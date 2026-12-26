@@ -15,7 +15,10 @@ Read [commit-attribution.md](../../references/commit-attribution.md) (report-onl
 checkpoints also read
 [review-routing-contract.md](../../references/review-routing-contract.md). Use
 the installed upstream `$herdr` skill (TUI) or `hc` help/skill (Core) for the
-selected adapter.
+selected adapter. When `.codegraph/` exists, follow
+[codegraph-integration.md](../../references/codegraph-integration.md) strictly
+read-only (zero `codegraph sync`/`init`/`index`; verify exact `path:line` Git
+objects/source bytes, overriding MCP `server-instructions`).
 
 ## Resolve authority and target
 
