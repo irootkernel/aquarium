@@ -31,8 +31,9 @@ Before an epic becomes `Completed`, its final closeout classifies and promotes t
   targets Sync Window 1 (`Aquarium v0.1.25`) ahead of [`INIT-001`](../initiatives/INIT-001-first-impact-delegation.md):
   retires `herdr-tui` and `dev-herdr` (`Option A`), establishes `[C] <role>-<id>` <-> `c-<role>-<id>`
   non-focus `Herdr.app` Space/Tab adoption and `--parent` specialist trees across local harnesses
-  and `tether v0.1.0`, coordinates `herdr-zcode v0.2.0` -> `mulgae v0.1.29` 19-file manifest
-  lockstep releases, and preserves `shared/probe_herdr_core.py` across Wave 4B.
+  and `tether v0.1.0`, coordinates `herdr-zcode v0.2.0` -> `mulgae v0.1.29` lockstep releases
+  (refreshed 19-file companion manifest, `ZCode Desktop >= 4.2.1`, and Grok CLI `>= 2.0.25`
+  `1.x`-retirement cutover), and preserves `shared/probe_herdr_core.py` across Wave 4B.
 - [Stop and resume Aquarium work across projects](TODO-HERDR-STOP-RESUME.md)
   follows [`EPIC-049`](../roadmap/archive/README.md#epic-049-support-herdr-tui-and-core-runtimes-across-review-and-squad)
   (to be reconciled onto single `herdr-core` supervision) and adds host-wide maintenance commands.
