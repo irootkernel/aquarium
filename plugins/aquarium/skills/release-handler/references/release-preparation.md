@@ -78,15 +78,19 @@ edits, checks, installation, commits, publication, correction, or additional QA.
    without inventing a previous baseline.
 2. Require actual handoffs with every material commit/surface mapped to a proposed
    final note or a supported omission, the exact proposed diff, the planned
-   `Delta + Touched` `ME2E-*` scenario selection (for `v2`), intended output
-   inventory, planned Stage 1–5 gate order/commands/pass conditions, environment,
-   and gaps. The notes inspector proves structure only. The user retains actual
-   version, mode, first-release, and proposal decisions. Preserve completed note
-   sections.
+   `Delta + Touched` `ME2E-*` scenario selection and pre-Stage-2 deduplication
+   ledger (for `v2`: excluded `Delta` items with covering Stage 1 test paths,
+   `pre-pruned` obsolete/already-automated `Touches`-matched `ME2E-*` IDs with
+   rationale, or `0 scenarios required` excluding policy-due `haepari-vm`),
+   intended output inventory, planned Stage 1–5 gate order/commands/pass
+   conditions, environment, and gaps. The notes inspector proves structure only.
+   The user retains actual version, mode, first-release, and proposal decisions.
+   Preserve completed note sections.
 3. Supply the independent Evaluator original requirements, discovery handoffs,
-   actual decisions, approved note proposal, `Delta + Touched` scenario plan,
-   output and gate inventories, check inputs, environment, and authority for plan
-   readiness. When VM policy (`haepari-vm`) applies, name its due boundary,
+   actual decisions, approved note proposal, `Delta + Touched` scenario plan
+   and pre-Stage-2 deduplication/`pre-pruned` ledger (or `0 scenarios required`
+   rationale), output and gate inventories, check inputs, environment, and
+   authority for plan readiness. When VM policy (`haepari-vm`) applies, name its due boundary,
    selected controller/resource, planned occupancy span, native wait/recovery
    owner, recipe consumer-cleanup/inventory owner, and native collection/cleanup
    owner. Otherwise give the policy-grounded non-applicability reason. Planning
@@ -149,32 +153,49 @@ invalidate affected rows; refresh them before the dependent effect.
 
 ### `aquarium-test-contract/v2`: Stage 2 Manual E2E & Stage 3 Curation
 
-Execute **Stage 2** (`Delta + Touched Catalog`) using real built test binaries
+Execute **Stage 2** (`Delta + Touched Catalog`) after applying three mandatory
+pre-execution deduplication and pre-prune rules, using real built test binaries
 and fresh Executors where practical, withholding suspected fixes and peer
 outputs from independent scenario runs:
 
-- Cover **(a)** newly releasing features in `previous_tag..HEAD` (or confirmed
-  first-release scope) and **(b)** existing `ME2E-*` scenarios in
-  `tests/manual-e2e/` whose backtick `Touches` globs intersect
+- **Deduplicate `Delta - Covered_By_Stage1`:** Cross-check `previous_tag..HEAD`
+  (or confirmed first-release scope) against Stage 1 passing automated suites
+  (`unit`, `int`, `e2e`, `deploy`, `test-release`). Exclude deterministically
+  covered behaviors from Stage 2 manual candidates, recording only the covering
+  test path(s) as exclusion rationale without duplicating manual runs.
+- **Pre-prune existing `Touches`-matched `ME2E-*`:** Inspect existing `ME2E-*`
+  scenarios in `tests/manual-e2e/` whose backtick `Touches` globs intersect
   `git diff previous_tag..HEAD` (never blindly re-running untouched historical
-  scenarios).
-- Honor the Two-Tier Isolation Law: `isolated-dir` (default: disposable `/tmp`
-  or gitignored `<repo>/config.yaml` `isolation_dir`, zero mutation to `~/.*`
-  or `~/.local/bin/`), `haepari-vm` (managed UTM macOS VM lease via `haepari`
-  whenever host pollution risk exists, including policy-due installed-VM suites
-  under [manual-vm-acceptance.md](manual-vm-acceptance.md)), or `multi-device`.
+  scenarios). Do not force-run entries that are **(i) `obsolete`**
+  (feature/path retired or replaced in the delta) or **(ii) already
+  graduated/covered** by automated `tests/`; mark them `pre-pruned` with
+  rationale and delete or update them in Stage 3.
+- **Fast-pass when `0` remain:** If both uncovered `Delta` behaviors and valid
+  `Touches`-matched `ME2E-*` scenarios equal `0` — unless separate repository
+  policy mandates an installed-VM (`haepari-vm`) gate — never invent filler
+  scenarios; record the exclusion/pre-prune rationale, bind
+  `qa_evidence_candidate_sha` to the clean Stage 1-converged SHA, pass Stage 2
+  immediately as `0 scenarios required`, and proceed to Stage 3/4.
+- Cover remaining uncovered `Delta` and valid `Touches`-matched `ME2E-*`
+  scenarios under the Two-Tier Isolation Law: `isolated-dir` (default:
+  disposable `/tmp` or gitignored `<repo>/config.yaml` `isolation_dir`, zero
+  mutation to `~/.*` or `~/.local/bin/`), `haepari-vm` (managed UTM macOS VM
+  lease via `haepari` whenever host pollution risk exists, including policy-due
+  installed-VM suites under [manual-vm-acceptance.md](manual-vm-acceptance.md)),
+  or `multi-device`.
 - On any defect, delegate bounded fixes, affected notes, and focused checks to
   one correction Executor, commit via `$aquarium:task-commit`, re-verify live
   remote `main` ancestry, and **loop back through both Stage 1 (all 3 tiers)
   and Stage 2** until clean. On `v2` repositories, `manage_release_qa.py`'s
   legacy 1-attempt confirmation-manifest stop lock is abolished.
 
-Once Stage 2 passes clean on `qa_evidence_candidate_sha`, execute **Stage 3**
-(`tests/manual-e2e/` graduation & curation) to establish frozen `release_basis`:
+Once Stage 2 passes clean (or fast-passes as `0 scenarios required`) on
+`qa_evidence_candidate_sha`, execute **Stage 3** (`tests/manual-e2e/`
+graduation & curation) to establish frozen `release_basis`:
 
-- Graduate deterministic checks into automated `tests/` suites, retain only
-  essential high-regression hard-to-automate scenarios in `tests/manual-e2e/`,
-  and prune obsolete entries.
+- Delete or update Stage 2 `pre-pruned` entries, graduate deterministic checks
+  into automated `tests/` suites, retain only essential high-regression
+  hard-to-automate scenarios in `tests/manual-e2e/`, and prune obsolete entries.
 - Any executable `tests/` addition outside `tests/manual-e2e/**` or any
   distributed/production/skill edit commits via `$aquarium:task-commit` and
   loops back through **Stage 1 (all 3 tiers)** AND **re-establishes

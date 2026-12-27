@@ -385,14 +385,16 @@ commit and verified postcommit proof. Final Epic acceptance requires the actual
 Master decision on the whole-Epic result. Use distinct Task and Epic planning
 judgments at the Goal Anchor and preserve separately scoped Evaluator evidence
 and Coordinator product review. On `aquarium-test-contract/v2` repositories,
-when a delivered Task or assembled Epic introduces or modifies behavior that
-cannot be deterministically covered by automated `unit`, `int`, `e2e`, or
-`test-deploy` suites, draft or update candidate `ME2E-*` scenarios in
-`tests/manual-e2e/` (`Environment`, backtick `Touches` globs,
-`Given / When / Then`, `Cleanup`) per
+when a delivered Task or assembled Epic introduces or modifies behavior, first
+inspect existing automated `tests/` suites and existing `tests/manual-e2e/`
+(`ME2E-NNN`): exclude behavior already deterministically covered by `unit`,
+`int`, `e2e`, or `test-deploy`, prefer updating or merging existing `ME2E-*`
+scenarios over creating duplicates, and flag obsolete entries for pruning. Draft
+new candidate `ME2E-*` scenarios in `tests/manual-e2e/` (`Environment`, backtick
+`Touches` globs, `Given / When / Then`, `Cleanup`) per
 [test-setup/references/contract.md](../skills/test-setup/references/contract.md)
-instead of registering legacy `GATE-*` entries (retained strictly for
-already-enrolled `v1` registries).
+only for remaining uncovered behavior instead of registering legacy `GATE-*`
+entries (retained strictly for already-enrolled `v1` registries).
 
 ## Native integration and recovery
 
