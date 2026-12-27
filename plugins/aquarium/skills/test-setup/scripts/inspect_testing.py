@@ -1760,33 +1760,28 @@ def _prepare_is_mutating(
     for cmd in commands:
         for words in recipe_sequence(cmd) or []:
             w = unwrap_command_words(words)
-            if targets and _depth < 1 and w[:1] and w[0] in {"$(MAKE)", "${MAKE}"}:
-                args = w[2:] if w[1:2] == ["--no-print-directory"] else w[1:]
-                if len(args) == 1 and _prepare_is_mutating(
-                    make_stage_commands(targets, args[0]) or [], targets, _depth + 1
-                ):
+            if targets and _depth < 1:
+                a = w[2:] if w[1:2] == ["--no-print-directory"] else w[1:]
+                sub = _substages_call(words)
+                if not sub and w[:1] in (["$(MAKE)"], ["${MAKE}"]) and len(a) == 1:
+                    sub = a
+                nested = [
+                    c for s in sub or () for c in make_stage_commands(targets, s) or ()
+                ]
+                if nested and _prepare_is_mutating(nested, targets, 1):
                     return True
-            is_py = w and (
+            if w[1:3] == ["-m", "ruff"] and (
                 Path(w[0]).name.startswith("python")
                 or w[0] in {"$(PYTHON)", "${PYTHON}"}
-            )
-            if is_py and w[1:3] == ["-m", "ruff"]:
-                w = w[2:]
-            if (
-                len(w) >= 2
-                and w[0] in {"ruff", "$(RUFF)", "${RUFF}"}
-                and w[1] == "format"
-                and "--check" not in w
-                and "--diff" not in w
             ):
-                return True
-            if w[:1] == ["gofmt"] and "-w" in w:
-                return True
+                w = w[2:]
+            h, arg1, flags = (w[0] if w else ""), w[1:2], set(w)
+            is_ruff = h in {"ruff", "$(RUFF)", "${RUFF}"} and arg1 == ["format"]
+            is_cargo = h in {"cargo", "$(CARGO)", "${CARGO}"} and arg1 == ["fmt"]
             if (
-                len(w) >= 2
-                and w[0] in {"cargo", "$(CARGO)", "${CARGO}"}
-                and w[1] == "fmt"
-                and "--check" not in w
+                (is_ruff and not ({"--check", "--diff"} & flags))
+                or (h == "gofmt" and "-w" in flags)
+                or (is_cargo and "--check" not in flags)
             ):
                 return True
     return False
@@ -1840,9 +1835,11 @@ def inspect_makefile(
             r"(?m)^\s*(?:(?:export|unexport|undefine)\s+)+PYTEST_ADDOPTS\s*$", content
         )
     ) and make_variables.get("PYTEST_ADDOPTS") != {""}
-    result["include_count"] = len(includes)
-    result["not_parallel"] = bool(re.search(r"(?m)^\s*\.NOTPARALLEL\s*:", declarations))
-    result["declared_targets"] = sorted(targets)
+    result.update(
+        include_count=len(includes),
+        not_parallel=bool(re.search(r"(?m)^\s*\.NOTPARALLEL\s*:", declarations)),
+        declared_targets=sorted(targets),
+    )
     if not result["not_parallel"]:
         _err(
             findings, "make_notparallel_missing", "Makefile must declare .NOTPARALLEL:."

@@ -419,6 +419,19 @@ def test_v2_run_stage_substages_conforming_and_plain_backward_compat(
 
     mk.write_text(
         orig_mk.replace(
+            "test-prepare: test-requirements\n\t@$(RUN_STAGE) -- $(MAKE) --no-print-directory _test-prepare",
+            "test-prepare: test-requirements\n\t@$(RUN_STAGE) --substages $(MAKE) -- _test-prepare",
+        ).replace(
+            "_test-prepare:\n\t$(RUFF) format --check src tests",
+            "_test-prepare:\n\t$(RUN_PREPARED) $(RUFF) format src tests",
+        )
+    )
+    assert "prepare_mutating_command" in {
+        f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
+    }
+
+    mk.write_text(
+        orig_mk.replace(
             'test-deploy: test-requirements\n\t@echo "not applicable"',
             "test-deploy: test-requirements\n\t$(RUN_STAGE) -- $(GAORI) run unit",
         )
