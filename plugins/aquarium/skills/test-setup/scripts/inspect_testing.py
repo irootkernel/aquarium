@@ -1766,9 +1766,10 @@ def _unsafe_release_cmd(w: list[str], uw: list[str]) -> bool:
     if any(re.search(rx, t) for t in w):
         return True
     pre, wr = w[: len(w) - len(uw)], _words("exec command env nohup nice time builtin")
-    cw = w[len(pre) - 1 - pre[::-1].index("env") :] if "env" in pre else uw
-    while cw and (cw[0] in wr or _ENV_ASSIGN_RX.fullmatch(cw[0])):
-        hd, cw = cw[0], cw[1:]
+    pn = [Path(t).name for t in pre]
+    cw = w[len(pre) - 1 - pn[::-1].index("env") :] if "env" in pn else uw
+    while cw and (Path(cw[0]).name in wr or _ENV_ASSIGN_RX.fullmatch(cw[0])):
+        hd, cw = Path(cw[0]).name, cw[1:]
         if hd == "env" and any(t.startswith(("-S", "--split-string")) for t in cw):
             return True
         while cw and cw[0].startswith("-"):
