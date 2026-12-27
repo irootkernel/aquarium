@@ -277,6 +277,16 @@ In `EPIC-063` `TASK-309`, running `-m "not legacy_v01_adaptive"` inside a dispos
 3. **`2` failures** in `tests/e2e/test_agy_plugin_package_cli.py` — hardcoded `34` skill count vs. `33` when `goal-evaluator/` is deleted ahead of Wave 4B's `34 -> 21` consolidation.
 4. **Wave 4B/4C scope notes:** Also expect `4` additional untagged test failures if `source_identity_digest.py` is deleted before its tests are updated or retired in Wave 4B; keep `test_manage_release_qa_unit.py` / `test_release_qa_confirmation_cli.py` until Wave 4C (`manage_release_qa.py` retirement), and retain `test_project_toolchains_unit.py` whenever `project_toolchains.py` is retained.
 
+### 2.8 Wave 4B Single-Runtime Boundary and Go-Portability Design Guardrails
+
+To keep [`INIT-001`](../initiatives/INIT-001-first-impact-delegation.md) focused and avoid a three-runtime polyglot repository (`Python + Go + Ruby`), premature binary release/bootstrap plumbing, `FORBIDDEN_PLUGIN_PATHS` (`plugins/aquarium/bin`) packaging friction, and mid-campaign VM harness rewrites, **Wave 4B (`Aquarium v0.2.0`) maintains a strict single-runtime Python boundary (`0` Go files added during `First Impact`)**.
+
+At the same time, every newly authored or rewritten Wave 4B Python module (`core_io.py` stdlib surface, `tide_client.py`, `shell_command_guard.py`, `receipt_gate.py`, the 4-host MCP config renderer, and `audit_tool_adoption.py`) MUST follow three zero-cost Go-portability guardrails so that post-`v0.2.0` domain fallback delegation to compiled sibling tools (`Seachart`, `Gaori`, `Mulgae`, `Sanho`) and a future single-binary static Go `aquarium` CLI cutover require zero architectural redesign:
+
+1. **Stdlib-Only (`python3 -I`) Execution for New JSON/CLI Modules:** Introduce zero new runtime dependencies on `PyYAML`, `jsonschema`, or `rpds-py` in newly written or refactored JSON/CLI modules (isolating any surviving `PyYAML` helper exclusively to legacy YAML readers such as `status_store.py`, `normalize_manifest.py`, and `language_inventory.py`).
+2. **1:1 CLI Subcommand Input/Output Boundaries:** Structure each new module around a clean CLI boundary (`argv` + optional `stdin` -> single deterministic UTF-8 JSON document on `stdout`, diagnostics on `stderr`, and closed exit codes) aligned 1:1 with future `aquarium` subcommands (`hook pre-tool-use`, `receipt verify`, `status`, `mcp render`, `validate`, `catalog audit`) rather than deep cross-module private Python object graphs.
+3. **Black-Box Subprocess CLI Contract Tests:** Validate new Wave 4B behavior primarily through subprocess CLI contract tests asserting `argv`, `stdin`, `stdout` JSON payloads, filesystem side-effect absence, and exit codes—avoiding direct unit-test imports of private `_helper` functions so the exact contract suites can later run unchanged against a compiled static binary.
+
 ---
 
 ## Part 3: 56-File Shared Reference Disposition & Incoming-Link Rewiring Matrix
