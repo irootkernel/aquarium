@@ -21,6 +21,8 @@ Consolidate execution decisions without copying canonical product truth. When re
 
 When a design workflow produces a small epic below the threshold, keep its complete execution context in the roadmap and at most two appropriate canonical documents. Do not create an empty or ceremonial dossier.
 
+On `aquarium-test-contract/v2` repositories, when defined behavior cannot be deterministically covered by automated `unit`, `int`, `e2e`, or `test-deploy` suites, note candidate `ME2E-*` scenarios for `tests/manual-e2e/` ([test-setup/references/contract.md](../skills/test-setup/references/contract.md)) in the dossier or composite SOT instead of drafting legacy `GATE-*` entries (retained strictly for already-enrolled `v1` registries).
+
 ## Consume and Validate the Execution SOT
 
 `$aquarium:epic-handler`, `$aquarium:epic-squad` and `$aquarium:task-handler` discover the canonical roadmap, documentation index, repository guidance, and requirement-bearing documents before requesting approval. Use a linked active dossier when one exists. Treat a dossier as absent only when the canonical roadmap and document links declare none. If the epic declares a dossier but its link cannot be resolved under the repository's documentation rules, treat that broken link as an unresolved requirement owner. When no dossier is declared, resolve the canonical document set collectively as a composite execution SOT.

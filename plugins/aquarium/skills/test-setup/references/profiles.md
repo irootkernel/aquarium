@@ -209,3 +209,26 @@ redaction:
 ```
 
 Verify installed labels read-only with `gaori --json parsers list` and `gaori --json parsers catalog` (R1-07 dual-read: unwrap `data` only when top-level `"schema"` matches `gaori.parsers-list/v1` or `gaori.parsers-catalog/v1`, decode flat JSON when `"schema"` is absent, fail closed on unknown schemas or `gaori.error/v1`).
+
+## BDD AI Agent Manual E2E Catalog Template (`tests/manual-e2e/`)
+
+Enroll a `v2` repository's AI Agent Manual E2E catalog from `TESTING.md` (`## Manual E2E`) using unlinked code spans where files are referenced from plugin docs:
+
+```markdown
+## Manual E2E
+
+Repeatable AI Agent Manual E2E scenarios live under `tests/manual-e2e/README.md` and `tests/manual-e2e/<domain>.md` (`ME2E-NNN`). Execute on demand via `$aquarium:release-handler --manual-e2e [ID|domain|all]` (`--qa-only` alias); at release time, run the `previous_tag..HEAD` delta plus `Touches`-intersected scenarios, then graduate deterministic checks into automated `tests/` suites and prune obsolete entries.
+```
+
+Seed `tests/manual-e2e/README.md` (index, isolation tiers, `Delta + Touched` selection, and anti-bloat graduation rules) alongside `tests/manual-e2e/<domain>.md` using this `ME2E-NNN` skeleton:
+
+```markdown
+### ME2E-001: <Concise behavioral title>
+
+- **Environment:** `isolated-dir` <!-- or `haepari-vm` | `multi-device` -->
+- **Touches:** `src/<area>/**`, `plugins/<name>/**`
+- **Given:** Deterministic preconditions (built artifact, disposable `/tmp/...` or `isolation_dir`, or `haepari` VM lease).
+- **When:** Concrete AI agent steps exercising the public interface.
+- **Then (Expected Behavior):** Observable pass/fail criteria and non-mutation checks (e.g., zero writes to `~/.*`, `~/.aquarium/`, `~/.root-kernel/`, `~/.local/bin/`, or LaunchAgents).
+- **Cleanup:** Remove disposable scratch dirs (`chmod -R u+w` before `rm -rf`) and release any `haepari` VM lease.
+```

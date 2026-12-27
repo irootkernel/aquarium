@@ -62,6 +62,7 @@ Explicitly compare:
 | Hardcoded digest/doc parity text | Recompute actual embedded asset/skill `SHA-256` against manifest/code | Flip 1 byte in temp copy -> verifier fails closed |
 
 - **Consumer-Port Fakes & Fault-Injection Stubs:** Replace brittle call-order/call-count Mocks with deterministic in-memory Fakes at narrow consumer-owned interfaces plus minimal Stubs for fault injection (timeouts, corrupt payloads, permission denial).
+- **Manual E2E Anti-Bloat Graduation (`tests/manual-e2e/`):** Audit enrolled `ME2E-NNN` entries alongside automated tiers. Shift deterministic, automatable checks down into `unit`, `int`, `e2e`, or `test-deploy` (recording each disposition in the traceability matrix below), prune obsolete scenarios, and keep `tests/manual-e2e/` compact—retaining only high-regression scenarios that genuinely resist automation.
 - **Coverage Traceability Matrix (`AQTEST-015`):** Record every deleted, merged, shifted-down, or converted test:
 
 | Existing Test | Disposition | Replacement / Retained Functional Test (or Pure-Prose Removal Rationale) |

@@ -84,13 +84,7 @@ exact-diff approval. Evidence-only re-entry may verify unchanged approved bytes
 or no-change; changed proposal or target bytes require this original reapproval
 route before any write. Evaluator passage never grants document application.
 
-Preserve the [Ouroboros leaf contract](ouroboros-integration.md) and applicable
-[Design Gates](design-gates.md). Executors may use only authorized upstream leaf
-capabilities; no `auto`, `run`, `ralph`, `evolve`, substitute implementation or
-nested workflow session. The Coordinator retains actual PM clipboard authority.
-Non-Git `new-project` uses the same semantic evidence and exact approval with
-explicit Podway inapplicability; never initialize Git or Podway implicitly.
-Design Gates apply only to an already enrolled registry.
+Preserve the [Ouroboros leaf contract](ouroboros-integration.md) and verification catalog boundaries: on `aquarium-test-contract/v2` repositories, draft candidate `ME2E-*` scenarios under `tests/manual-e2e/` ([test-setup/references/contract.md](../skills/test-setup/references/contract.md)) when behavior cannot be deterministically automated in `unit`/`int`/`e2e`/`test-deploy`, and treat legacy [Design Gates](design-gates.md) (`GATE-*`) as applying strictly to already-enrolled `v1` registries. Executors may use only authorized upstream leaf capabilities; no `auto`, `run`, `ralph`, `evolve`, substitute implementation or nested workflow session. The Coordinator retains actual PM clipboard authority. Non-Git `new-project` uses the same semantic evidence and exact approval with explicit Podway inapplicability; never initialize Git or Podway implicitly.
 
 ### Cross-project Sorage Collaboration (Exchange and Master-Authorized Channel)
 

@@ -1,5 +1,7 @@
 # Design Gate Contract
 
+> **Superseded on `aquarium-test-contract/v2`:** `GATE-*` Design Gates are superseded on `aquarium-test-contract/v2` repositories by the repo-local `tests/manual-e2e/` BDD AI Agent Manual E2E catalog (`ME2E-NNN`; see [test-setup/references/contract.md](../skills/test-setup/references/contract.md)). The remainder of this document is preserved solely for interpreting already-enrolled legacy `v1` registries until Wave 4B deletion.
+
 This contract applies only when `$aquarium:release-qa` finds a Design Gate registry already owned by the target repository. Resolve the authoritative current and retired registry paths from repository authority, using `docs/gating-rules.md` and `docs/gating-rules-retired.md` only as defaults. Aquarium does not create, update, require, or enroll these registries.
 
 ## Gate Shape

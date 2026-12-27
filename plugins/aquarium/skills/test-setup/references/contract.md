@@ -75,4 +75,24 @@ Create one root `TESTING.md` in English containing these sections:
 - `Gaori Mapping`: tracked `.gaori/tester.yaml` (`version: 2`) command IDs (`base`, `prepare`, `unit`, `int`, `e2e`, `deploy`, `test-release`, conditional `release` and sub-stages), output family, parser label, and timeout hierarchy.
 - `E2E Environment`: artifact, public interfaces, `*_TEST_INSTALLED_BINARY` parity when applicable, identity checks, teardown, preserve-on-failure scratch root, credentials by variable name only, and production refusal behavior.
 - `Language Diagnostics`: applicable native diagnostics, build-tag/feature-flag coverage in `test-prepare`, and explicit unsupported cases.
+- `Manual E2E`: optional pointer to `tests/manual-e2e/README.md` and `tests/manual-e2e/<domain>.md` (`ME2E-NNN` catalog) when enrolled (see below).
 - `Legacy Waivers`: `None` or one entry per Master-approved waiver (`AQ-WAIVER-*`), recording unique ID, `AQTEST-*` rule (`AQTEST-004` narrow `tmp_path`, `AQTEST-008` legacy PM/E2E runner, or `AQTEST-009` pre-existing layer framework), exact scope, pre-existing implementation, equivalence evidence, migration risk, residual risk, `Approved by Master` status, and revalidation triggers. Stale waivers never authorize a skip or establish conformance.
+
+## BDD AI Agent Manual E2E Catalog (`tests/manual-e2e/`)
+
+Repositories enrolled in `aquarium-test-contract/v2` store repeatable AI Agent Manual E2E scenarios for behaviors that cannot be deterministically covered by automated `unit`, `int`, `e2e`, or `test-deploy` suites in repo-local `tests/manual-e2e/`. This supersedes legacy `GATE-*` Design Gates on `v2` repositories.
+
+- **Canonical location & validation:** Place the catalog index (plus execution and curation rules) at `tests/manual-e2e/README.md` and domain scenario suites at `tests/manual-e2e/<domain>.md`. Enroll the catalog via `TESTING.md` `## Manual E2E` (and `tests/AGENTS.md` when present). Living under `tests/manual-e2e/` stays outside `inspect_docs.py`'s closed 8-role `docs/` tree while allowing `LocalReferences.check` and `seachart` `AQDOC-003` to verify exact Markdown relative links and `seachart` `AQDOC-011` to verify backtick code-span `Touches` repo-relative globs.
+- **`ME2E-NNN` scenario schema:**
+  - `ID` & `Title`: monotonic ID (`ME2E-001`, `ME2E-002`, ...) and concise behavioral title.
+  - `Environment` (**Two-Tier Isolation Law**):
+    - `isolated-dir` *(default)*: runs inside a disposable `/tmp/...` directory or gitignored `<repo>/config.yaml` `isolation_dir` with zero mutation to user-global `~/.*`, `~/.aquarium/`, `~/.root-kernel/`, `~/.local/bin/`, or LaunchAgents.
+    - `haepari-vm`: acquires a managed UTM macOS VM lease via `haepari` ([haepari-integration.md](../../../references/haepari-integration.md)) whenever host or system pollution risk exists — global installs, LaunchAgents/daemons, 4-host plugin directories, OS settings, or host cutover rehearsals.
+    - `multi-device`: spans 2+ endpoints (e.g., Desktop + Mobile/iPad or remote MCP client + local host).
+  - `Touches`: backtick code-span repo-relative file/directory globs (never Markdown links) mapping the scenario to production or skill surfaces for release-delta diff-intersection.
+  - `Given / When / Then (Expected Behavior)`: deterministic preconditions, concrete AI agent steps, and observable pass/fail criteria.
+  - `Cleanup`: mandatory scratch and `haepari` VM lease teardown per [artifact-cleanup.md](../../../references/artifact-cleanup.md), leaving the repository worktree clean.
+- **Three lifecycle touchpoints:**
+  1. **Feature / epic delivery (`new-feature`, `epic-handler`, `epic-squad`):** draft candidate `ME2E-*` scenarios only when new or modified behavior cannot be deterministically covered by `unit`, `int`, `e2e`, or `test-deploy`.
+  2. **On-demand execution anytime:** run targeted IDs, a domain, or the full catalog via `$aquarium:release-handler --manual-e2e [ID|domain|all]` (`--qa-only` alias).
+  3. **Release-time `Delta + Touched Catalog` verification & mandatory anti-bloat graduation:** verify the `previous_tag..HEAD` release delta plus existing `ME2E-*` scenarios whose `Touches` globs intersect `git diff previous_tag..HEAD` (never blindly re-running the entire catalog). Before code freeze, graduate deterministic checks into automated `tests/` suites, retain only high-regression hard-to-automate scenarios in `tests/manual-e2e/`, and prune obsolete entries.
