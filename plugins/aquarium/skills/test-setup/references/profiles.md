@@ -36,15 +36,12 @@ test-deploy:
 test-release:
 	@echo "running version-release verification suites..."
 
-# Unified clean-tree release packaging (replaces retired make dist*):
+# Clean-tree release packaging (replaces retired make dist*; no test* re-aggregation):
 release-preflight:
 	@echo "verifying clean committed tree, published CHANGELOG.md, and version parity..."
 
 release:
 	@$(MAKE) --no-print-directory release-preflight
-	@$(MAKE) --no-print-directory test
-	@$(MAKE) --no-print-directory test-deploy
-	@$(MAKE) --no-print-directory test-release
 	@echo "packaging release artifacts into $(RELEASE_DIR) and verifying bundle..."
 
 # Authoring-only formatting target (never called by test-prepare):
@@ -156,7 +153,7 @@ Use each framework's noninteractive output without introducing a wrapper formatt
 | Dart `package:test` | `dart-test` | Experimental; verify installed Gaori label |
 | Patrol | `patrol` | Experimental; verify installed Gaori label |
 
-Every `v2` repository tracks `.gaori/tester.yaml` (`version: 2`) with root `.gitignore` ignoring `.gaori/runs/`, `.gaori/stats/`, and `/release/` (accepting `.gaori/*` + `!.gaori/tester.yaml` or explicit `!.gaori/` + `!.gaori/tester.yaml` + `.gaori/runs/` + `.gaori/stats/`). Declare the **7 required short IDs** (`base` — never `full`, `prepare`, `unit`, `int` — never `integration`, `e2e`, `deploy`, `test-release`) plus `release`, `e2e-{system,ui}`, `deploy-{unit,int,e2e}` (`deploy-e2e-{system,ui}`), and `test-release-{unit,int,e2e}` whenever those Make targets exist. Forbidden IDs: `full`, `integration`, `offline`, `online`, `test-offline`, `dist*`. Satisfy `timeout_sec(parent) >= sum(timeout_sec(sequential_children))` across every aggregate (`base`, split `e2e`, split `deploy`, split `test-release`, and `release >= base + deploy + test-release`).
+Every `v2` repository tracks `.gaori/tester.yaml` (`version: 2`) with root `.gitignore` ignoring `.gaori/runs/`, `.gaori/stats/`, and `/release/` (accepting `.gaori/*` + `!.gaori/tester.yaml` or explicit `!.gaori/` + `!.gaori/tester.yaml` + `.gaori/runs/` + `.gaori/stats/`). Declare the **7 required short IDs** (`base` — never `full`, `prepare`, `unit`, `int` — never `integration`, `e2e`, `deploy`, `test-release`) plus `release`, `e2e-{system,ui}`, `deploy-{unit,int,e2e}` (`deploy-e2e-{system,ui}`), and `test-release-{unit,int,e2e}` whenever those Make targets exist. Forbidden IDs: `full`, `integration`, `offline`, `online`, `test-offline`, `dist*`. Satisfy `timeout_sec(parent) >= sum(timeout_sec(sequential_children))` across test aggregates (`base`, split `e2e`, split `deploy`, split `test-release`), and set `release.timeout_sec` to a standalone positive integer packaging budget (`> 0`).
 
 ```yaml
 version: 2
@@ -200,7 +197,7 @@ commands:
     command: ["make", "release"]
     tags: [release, package]
     parser: generic
-    timeout_sec: 12600
+    timeout_sec: 600
 redaction:
   patterns:
     - name: credential-assignment

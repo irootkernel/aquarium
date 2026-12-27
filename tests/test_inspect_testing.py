@@ -3828,3 +3828,70 @@ def test_explicit_run_prepared_substages_aggregate_preserves_order_and_enrollmen
     assert (
         result["frameworks"]["gaori"]["stage_parser_defaults"]["test-unit"] == "pytest"
     )
+
+
+def test_dieted_release_contract_and_standalone_timeout_budget(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "requirements.txt").write_text("pytest>=9.1.1\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\naddopts = ["--strict-config"]\n', encoding="utf-8"
+    )
+    mk = tmp_path / "Makefile"
+    base_mk = (
+        ".NOTPARALLEL:\n"
+        ".PHONY: test test-prepare test-unit test-int test-e2e test-deploy test-release release-preflight release fmt\n"
+        "test:\n\t@$(MAKE) --no-print-directory test-prepare\n\t@$(MAKE) --no-print-directory test-unit\n"
+        "\t@$(MAKE) --no-print-directory test-int\n\t@$(MAKE) --no-print-directory test-e2e\n"
+        "test-prepare:\n\t@true\n"
+        "test-unit:\n\tpython3 -m pytest tests/unit\n"
+        "test-int:\n\tpython3 -m pytest tests/int\n"
+        "test-e2e:\n\tpython3 -m pytest tests/e2e\n"
+        'test-deploy:\n\t@echo "not applicable"\n'
+        'test-release:\n\t@echo "not applicable"\n'
+        "release-preflight:\n\t@true\n"
+        "release:\n\t@$(MAKE) --no-print-directory release-preflight\n"
+        '\t@./scripts/release-pack.sh --release-dir "$(RELEASE_DIR)"\n'
+        "fmt:\n\t@true\n"
+    )
+    mk.write_text(base_mk, encoding="utf-8")
+    (tmp_path / "TESTING.md").write_text(
+        "# Testing\n\n## Contract\nContract: aquarium-test-contract/v2\nProfile: make\n\n"
+        "## Canonical Commands\nok\n\n## Stage Mapping\nok\n\n## Test Frameworks\nok\n\n"
+        "## Gaori Mapping\nok\n\n## E2E Environment\nok\n\n## Language Diagnostics\nok\n\n## Legacy Waivers\nNone.\n",
+        encoding="utf-8",
+    )
+    gaori_dir = tmp_path / ".gaori"
+    gaori_dir.mkdir()
+    (gaori_dir / "tester.yaml").write_text(
+        "version: 2\ncommands:\n"
+        '  base:\n    command: ["make", "test"]\n    parser: generic\n    timeout_sec: 1200\n'
+        '  prepare:\n    command: ["make", "test-prepare"]\n    parser: generic\n    timeout_sec: 300\n'
+        '  unit:\n    command: ["make", "test-unit"]\n    parser: pytest\n    timeout_sec: 300\n'
+        '  int:\n    command: ["make", "test-int"]\n    parser: pytest\n    timeout_sec: 300\n'
+        '  e2e:\n    command: ["make", "test-e2e"]\n    parser: pytest\n    timeout_sec: 300\n'
+        '  deploy:\n    command: ["make", "test-deploy"]\n    parser: generic\n    timeout_sec: 300\n'
+        '  test-release:\n    command: ["make", "test-release"]\n    parser: generic\n    timeout_sec: 300\n'
+        '  release:\n    command: ["make", "release"]\n    parser: generic\n    timeout_sec: 300\n'
+        "redaction:\n  patterns:\n    - name: secret\n      regex: 'secret=\\S+'\n      replace: 'secret=<redacted>'\n",
+        encoding="utf-8",
+    )
+    (tmp_path / ".gitignore").write_text(
+        "/.gaori/*\n!.gaori/tester.yaml\n/release/\n", encoding="utf-8"
+    )
+    ok_res = inspect_testing.inspect_repository(tmp_path)
+    assert ok_res["structural_status"] == "conforming"
+    assert ok_res["findings"] == []
+
+    mk.write_text(
+        base_mk.replace(
+            "release:\n\t@$(MAKE) --no-print-directory release-preflight\n",
+            "release:\n\t@$(MAKE) --no-print-directory release-preflight\n"
+            "\t@$(MAKE) --no-print-directory test-deploy\n",
+        ),
+        encoding="utf-8",
+    )
+    bad_codes = {
+        f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
+    }
+    assert "release_aggregate_invalid" in bad_codes

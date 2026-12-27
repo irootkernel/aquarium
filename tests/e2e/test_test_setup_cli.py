@@ -365,3 +365,42 @@ fmt:
     assert payload["findings"] == []
     assert payload["make"]["stage_timing_enrolled"] is True
     assert payload["make"]["aggregate_mode"] == "recursive_recipe"
+
+
+def test_cli_dieted_release_contract_and_reaggregation_sentinel(
+    tmp_path: Path,
+) -> None:
+    write_conforming_repository(tmp_path)
+    mk = tmp_path / "Makefile"
+    dieted = (
+        mk.read_text(encoding="utf-8").replace(
+            " fmt\n", " release-preflight release fmt\n"
+        )
+        + "release-preflight:\n\t@true\n"
+        + "release:\n\t@$(MAKE) --no-print-directory release-preflight\n"
+        + '\t@./scripts/release-pack.sh --release-dir "$(RELEASE_DIR)"\n'
+    )
+    mk.write_text(dieted, encoding="utf-8")
+    cfg = tmp_path / ".gaori/tester.yaml"
+    cfg.write_text(
+        cfg.read_text(encoding="utf-8").replace(
+            "redaction:\n",
+            '  release:\n    command: ["make", "release"]\n'
+            "    tags: [release, package]\n    parser: generic\n"
+            "    timeout_sec: 300\nredaction:\n",
+        ),
+        encoding="utf-8",
+    )
+    ok = run_inspector(tmp_path)
+    ok_payload = json.loads(ok.stdout)
+    assert ok.returncode == 0
+    assert ok_payload["structural_status"] == "conforming"
+    assert ok_payload["findings"] == []
+
+    mk.write_text(
+        dieted + "\t@$(MAKE) --no-print-directory test-release\n", encoding="utf-8"
+    )
+    bad = run_inspector(tmp_path)
+    bad_codes = {f["code"] for f in json.loads(bad.stdout)["findings"]}
+    assert bad.returncode == 0
+    assert "release_aggregate_invalid" in bad_codes

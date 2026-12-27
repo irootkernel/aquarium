@@ -198,18 +198,10 @@ def detect_languages(repository: Path, package: dict[str, Any] | None) -> list[s
     )
     if safe_repository_file(repository / "pubspec.yaml", repository):
         languages.add("dart")
-
     typescript_manifest = any(
         safe_repository_file(path, repository)
         for path in repository.glob("tsconfig*.json")
-    )
-    if package:
-        dependencies: dict[str, Any] = {}
-        for key in ("dependencies", "devDependencies", "peerDependencies"):
-            value = package.get(key)
-            if isinstance(value, dict):
-                dependencies.update(value)
-        typescript_manifest = typescript_manifest or "typescript" in dependencies
+    ) or "typescript" in package_dependencies(package)
     if typescript_manifest:
         languages.add("typescript")
     if python_authority:
@@ -364,13 +356,12 @@ def product_workspaces(repository: Path) -> dict[str, Any]:
         if d == repository:
             continue
         langs = {
-            l
-            for n, l in (
-                ("go.mod", "go"),
-                ("Cargo.toml", "rust"),
-                ("pubspec.yaml", "dart"),
+            lang
+            for name, lang in (
+                p.split(":")
+                for p in _words("go.mod:go Cargo.toml:rust pubspec.yaml:dart")
             )
-            if safe_repository_file(d / n, repository)
+            if safe_repository_file(d / name, repository)
         }
         if safe_repository_file(d / "pyproject.toml", repository):
             try:
@@ -529,30 +520,24 @@ def stage_commands(
                 out.append(command)
                 continue
             for words in seq:
-                subs = _substages_call(words)
-                if subs is not None:
-                    for sub in subs:
-                        if sub not in seen:
-                            out.extend(
-                                _expand(
-                                    sub,
-                                    make_stage_commands(targets, sub) or [],
-                                    seen | {sub},
-                                )
-                            )
-                    continue
                 uw = bun_run_words(unwrap_command_words(words))
-                if uw and uw[0] in {"$(MAKE)", "${MAKE}"}:
-                    args = uw[2:] if uw[1:2] == ["--no-print-directory"] else uw[1:]
-                    if len(args) == 1 and args[0] not in seen:
-                        out.extend(
-                            _expand(
-                                args[0],
-                                make_stage_commands(targets, args[0]) or [],
-                                seen | {args[0]},
-                            )
-                        )
-                        continue
+                subs = _substages_call(words)
+                if subs is not None or (
+                    uw
+                    and uw[0] in {"$(MAKE)", "${MAKE}"}
+                    and len(
+                        args := uw[2:]
+                        if uw[1:2] == ["--no-print-directory"]
+                        else uw[1:]
+                    )
+                    == 1
+                    and args[0] not in seen
+                ):
+                    for sub in subs if subs is not None else args:
+                        if sub not in seen:
+                            raw_sub = make_stage_commands(targets, sub) or []
+                            out.extend(_expand(sub, raw_sub, seen | {sub}))
+                    continue
                 names = {
                     cur.replace("test-", "test:"),
                     *(s.replace("test-", "test:") for s in seen),
@@ -674,15 +659,18 @@ def command_has_runner(pattern: str, command: str) -> bool:
     )
 
 
+def _is_literal_log(words: list[str]) -> bool:
+    return words[0] in {"echo", "printf"} and not any(
+        "$" in x or "`" in x for x in words[1:]
+    )
+
+
 def literal_logging(command: str) -> bool:
     seq = recipe_sequence(command)
     return (
         bool(seq)
         and command_preserves_failure(command)
-        and all(
-            w[0] in {"echo", "printf"} and not any("$" in x or "`" in x for x in w[1:])
-            for w in seq
-        )
+        and all(_is_literal_log(w) for w in seq)
     )
 
 
@@ -1316,13 +1304,10 @@ def inspect_frameworks(
                 for c in commands[s]
             )
 
+        py_stages = ("test-unit", "test-int", "test-e2e")
         has_pytest_command = "pytest" in stage_parsers.values()
-        has_unittest_command = _py_has(
-            UNITTEST_COMMAND_PATTERN, ("test-unit", "test-int", "test-e2e")
-        )
-        has_legacy_runner = _py_has(
-            LEGACY_PYTHON_COMMAND_PATTERN, ("test-unit", "test-int", "test-e2e")
-        )
+        has_unittest_command = _py_has(UNITTEST_COMMAND_PATTERN, py_stages)
+        has_legacy_runner = _py_has(LEGACY_PYTHON_COMMAND_PATTERN, py_stages)
         has_unittest = has_unittest_command or source_contains(
             repository,
             ".py",
@@ -1576,8 +1561,7 @@ def inspect_frameworks(
             stage_parser_defaults[stage] != entry["unit_int_parser"]
             for stage in ("test-unit", "test-int")
         ):
-            entry["unit_int_parser"] = "generic"
-            entry["parser_support"] = "supported"
+            entry.update(unit_int_parser="generic", parser_support="supported")
         if entry.get("e2e_parser", "generic") != "generic":
             entry["e2e_parser"] = stage_output_parser(
                 output_commands["test-e2e"], make_variables
@@ -1588,11 +1572,10 @@ def inspect_frameworks(
             stage_parser_defaults["test-e2e"] = entry["e2e_parser"]
     for stage in unproven_stages:
         stage_parser_defaults[stage] = "generic"
+    cfg = repository / ".gaori/tester.yaml"
     gaori = {
-        "config_path": str(repository / ".gaori/tester.yaml"),
-        "config_present": safe_repository_file(
-            repository / ".gaori/tester.yaml", repository
-        ),
+        "config_path": str(cfg),
+        "config_present": safe_repository_file(cfg, repository),
         "parser_availability": "not_evaluated",
         "stage_parser_defaults": stage_parser_defaults,
     }
@@ -1643,14 +1626,11 @@ def parse_makefile(
     cdepth = ddepth = 0
     for number, line in make_logical_lines(content):
         stripped = line.split("#", 1)[0].strip()
+        is_def = bool(re.match(r"(?:override\s+)?define\b", stripped))
         if ddepth:
-            ddepth += (
-                1
-                if re.match(r"(?:override\s+)?define\b", stripped)
-                else (-1 if stripped == "endef" else 0)
-            )
+            ddepth += 1 if is_def else (-1 if stripped == "endef" else 0)
             continue
-        if re.match(r"(?:override\s+)?define\b", stripped):
+        if is_def:
             ddepth, active = ddepth + 1, None
             continue
         if not stripped or stripped.startswith("#"):
@@ -1707,14 +1687,10 @@ def make_stage_commands(
     name: str,
     seen: frozenset[str] = frozenset(),
 ) -> list[str] | None:
-    definitions = targets.get(name, [])
-    if (
-        name in seen
-        or len(definitions) != 1
-        or definitions[0]["execution_unverifiable"]
-    ):
+    defs = targets.get(name, [])
+    if name in seen or len(defs) != 1 or defs[0]["execution_unverifiable"]:
         return None
-    definition = definitions[0]
+    definition = defs[0]
     commands: list[str] = []
     for prerequisite in definition["prerequisites"]:
         if prerequisite == "|":
@@ -1745,9 +1721,7 @@ def _parse_recursive_calls(recipe: list[str]) -> tuple[list[str], bool]:
             ):
                 calls.append(args[0])
                 continue
-            if w[0] not in {"echo", "printf"} or any(
-                "$" in x or "`" in x for x in w[1:]
-            ):
+            if not _is_literal_log(w):
                 only_ok = False
     return calls, only_ok
 
@@ -1785,6 +1759,61 @@ def _prepare_is_mutating(
             ):
                 return True
     return False
+
+
+def _unsafe_release_cmd(w: list[str], uw: list[str]) -> bool:
+    rx = r"^(?:--substages(?:=.*)?)$|\$[({]MAKE[)}]"
+    if any(re.search(rx, t) for t in w):
+        return True
+    pre, wr = w[: len(w) - len(uw)], _words("exec command env nohup nice time builtin")
+    cw = w[len(pre) - 1 - pre[::-1].index("env") :] if "env" in pre else uw
+    while cw and (cw[0] in wr or _ENV_ASSIGN_RX.fullmatch(cw[0])):
+        hd, cw = cw[0], cw[1:]
+        if hd == "env" and any(t.startswith(("-S", "--split-string")) for t in cw):
+            return True
+        while cw and cw[0].startswith("-"):
+            f, cw = cw[0], cw[1:]
+            if f == "--":
+                break
+            cw = cw[1:] if f in {"-u", "-a", "-n", "-C"} else cw
+    sh = _words("sh bash dash zsh ksh $(SHELL) ${SHELL}")
+    cflg = any(re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", t) for t in cw[1:])
+    hd = Path(cw[0]).name if cw else ""
+    return bool(cw and (hd in {"make", "gmake", "eval"} or (hd in sh and cflg)))
+
+
+def _release_recipe_valid(d: dict[str, Any], pn: str, leaves: Any = None) -> bool:
+    if d["prerequisites"] or d["execution_unverifiable"] or not d["recipe"]:
+        return False
+    calls, bad = [], re.compile(r"^-|[=$`]")
+    for cmd in d["recipe"]:
+        if not command_preserves_failure(cmd) or not (seq := recipe_sequence(cmd)):
+            return False
+        for w in seq:
+            if _is_literal_log(w):
+                continue
+            i = _skip_env(w, 0, _STAGE_ENV_SKIP)
+            p = _parse_run_prepared_prefix(w, i) if i < len(w) else None
+            if p is not None and p[2] is not None:
+                subs = _substages_call(w)
+                if not subs or any(bad.search(a) for a in subs):
+                    return False
+                if not calls and subs[0] != pn:
+                    return False
+                calls.extend(subs)
+                continue
+            uw, mks = unwrap_command_words(w), {"$(MAKE)", "${MAKE}"}
+            if uw and (uw[0] in mks or Path(uw[0]).name in {"make", "gmake"}):
+                args = uw[2:] if uw[1:2] == ["--no-print-directory"] else uw[1:]
+                if uw[0] not in mks or len(args) != 1 or bad.search(args[0]):
+                    return False
+                calls.append(args[0])
+            elif not calls or _unsafe_release_cmd(w, uw):
+                return False
+    if not calls or calls[0] != pn:
+        return False
+    chk = calls[1:] + [s for c in calls for s in (leaves(c)[0] if leaves else ())]
+    return not any(c == "test" or c.startswith("test-") for c in chk)
 
 
 def _uses_gaori_binary(commands: list[str]) -> bool:
@@ -1870,9 +1899,7 @@ def inspect_makefile(
         and (ln.lstrip().startswith("$") or re.search(r"[:!]=", ln))
         for ln in declarations.splitlines()
     )
-    prohibited_offline = sorted(set(targets) & PROHIBITED_OFFLINE_TARGETS)
-    if prohibited_offline:
-        bad = ", ".join(prohibited_offline)
+    if bad := ", ".join(sorted(set(targets) & PROHIBITED_OFFLINE_TARGETS)):
         _err(findings, "prohibited_test_offline_target", f"Retired target: {bad}.")
     if (set(targets) & PROHIBITED_DIST_TARGETS) or re.search(
         r"(?m)\bDIST_DIR\b", declarations
@@ -1888,9 +1915,7 @@ def inspect_makefile(
     required_targets = list(MAKE_TARGETS)
     if "release" in targets:
         required_targets.extend(["release", "release-preflight"])
-    result["targets"] = {}
-    missing: list[str] = []
-    duplicates: list[str] = []
+    result["targets"], missing, duplicates = {}, [], []
     for name in required_targets:
         definitions = targets.get(name, [])
         result["targets"][name] = {
@@ -1922,6 +1947,32 @@ def inspect_makefile(
         )
     if duplicates:
         _unv(findings, "make_targets_ambiguous", f"Duplicate: {', '.join(duplicates)}.")
+
+    def _tier_leaves(
+        root: str, seen: frozenset[str] = frozenset()
+    ) -> tuple[set[str], set[str]]:
+        defs = targets.get(root, [])
+        if root in seen or root == "test-requirements" or len(defs) != 1:
+            return set(), set()
+        if defs[0]["execution_unverifiable"]:
+            return set(), set()
+        d, sub, cmds, nxt = defs[0], {root}, set(), seen | {root}
+        for pre in d["prerequisites"]:
+            if pre not in {"|", "test-requirements"}:
+                st, sc = _tier_leaves(pre, nxt)
+                sub, cmds = sub | st, cmds | sc
+        for cmd in d["recipe"]:
+            if literal_logging(cmd):
+                continue
+            calls, _ = _parse_recursive_calls([cmd])
+            for c in calls:
+                if c != "test-requirements":
+                    st, sc = _tier_leaves(c, nxt)
+                    sub, cmds = sub | st, cmds | sc
+            if not calls:
+                cmds.add(cmd)
+        return sub, cmds
+
     if not missing and not duplicates:
         if (
             result["global_shell_semantics"]
@@ -1974,52 +2025,15 @@ def inspect_makefile(
             ("release", "release-preflight"),
             ("release-patch", "release-patch-preflight"),
         ):
-            if rn in targets and len(targets[rn]) == 1:
-                d = targets[rn][0]
-                calls, ok = _parse_recursive_calls(d["recipe"])
-                if (
-                    d["prerequisites"]
-                    or not ok
-                    or calls[:4] != [pn, "test", "test-deploy", "test-release"]
-                ):
-                    _err(findings, "release_aggregate_invalid", f"{rn} order/prereq.")
-
-    def _tier_leaves(
-        root: str, seen: frozenset[str] = frozenset()
-    ) -> tuple[set[str], set[str]]:
-        defs = targets.get(root, [])
-        if (
-            root in seen
-            or root == "test-requirements"
-            or len(defs) != 1
-            or defs[0]["execution_unverifiable"]
-        ):
-            return set(), set()
-        d, sub, cmds, nxt = defs[0], {root}, set(), seen | {root}
-        for pre in d["prerequisites"]:
-            if pre not in {"|", "test-requirements"}:
-                st, sc = _tier_leaves(pre, nxt)
-                sub |= st
-                cmds |= sc
-        for cmd in d["recipe"]:
-            if literal_logging(cmd):
+            if rn not in targets:
                 continue
-            calls, _ = _parse_recursive_calls([cmd])
-            for c in calls:
-                if c != "test-requirements":
-                    st, sc = _tier_leaves(c, nxt)
-                    sub |= st
-                    cmds |= sc
-            if not calls:
-                cmds.add(cmd)
-        return sub, cmds
+            if len(targets[rn]) != 1:
+                _err(findings, "release_aggregate_invalid", f"{rn} duplicate.")
+            elif not _release_recipe_valid(targets[rn][0], pn, _tier_leaves):
+                _err(findings, "release_aggregate_invalid", f"{rn} order/prereq.")
 
-    tmap = {
-        t: _tier_leaves(t)
-        for t in ("test", "test-deploy", "test-release")
-        if t in targets
-    }
-    tnames = list(tmap)
+    tnames = [t for t in ("test", "test-deploy", "test-release") if t in targets]
+    tmap = {t: _tier_leaves(t) for t in tnames}
     if any(
         ((sa - {a}) & (sb - {b})) | (sa & {b}) | (sb & {a}) | (ca & cb)
         for i, a in enumerate(tnames)
@@ -2156,16 +2170,8 @@ def inspect_bun(
         k: nonempty_repository_file(repository / k, repository)
         for k in ("bun.lock", "bun.lockb")
     }
-    legacy_pm = [
-        n
-        for n in (
-            "package-lock.json",
-            "npm-shrinkwrap.json",
-            "pnpm-lock.yaml",
-            "yarn.lock",
-        )
-        if safe_repository_file(repository / n, repository)
-    ]
+    lp = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"]
+    legacy_pm = [n for n in lp if safe_repository_file(repository / n, repository)]
     result["legacy_package_manager_files"] = legacy_pm
     if (required or check_edges) and make_cycles:
         _err(findings, "bun_make_cycle", "Bun leaf scripts call Make.")
@@ -2315,15 +2321,10 @@ def inspect_gaori_and_gitignore(
                 "test-release",
                 ("test-release-unit", "test-release-int", "test-release-e2e"),
             ),
-            ("release", ("base", "deploy", "test-release")),
         )
         for parent, kids in rules:
             present = [c for c in kids if c in timeouts]
-            ok = (
-                len(present) == len(kids)
-                if parent in {"base", "release"}
-                else bool(present)
-            )
+            ok = len(present) == len(kids) if parent == "base" else bool(present)
             if (
                 parent in timeouts
                 and ok
@@ -2426,11 +2427,10 @@ def inspect_testing_document(
         for line in content.splitlines():
             marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
             if marker:
+                mk = marker.group(1)
                 if not fence:
-                    fence = marker.group(1)
-                elif marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(
-                    fence
-                ):
+                    fence = mk
+                elif mk[0] == fence[0] and len(mk) >= len(fence):
                     fence = ""
                 continue
             visible_lines.append(

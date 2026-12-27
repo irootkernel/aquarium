@@ -536,3 +536,406 @@ def test_wrapped_helper_substage_bun_reentry_detected(tmp_path: Path) -> None:
     assert "make_stage_reentry" in {
         f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
     }
+
+
+def _seed_release_repo(
+    root: Path,
+    release_recipe: str,
+    *,
+    target: str = "release",
+    preflight: str = "release-preflight",
+    prereqs: str = "",
+    release_timeout: int = 300,
+) -> None:
+    _seed_minimal_v2_repo(root)
+    mk = root / "Makefile"
+    hdr = f"{target}: {prereqs}".rstrip()
+    body = f"\n{release_recipe}" if release_recipe else ""
+    extra = f"{preflight}:\n\t@true\nrelease-pack:\n\t@true\n{hdr}{body}\nfmt:"
+    mk.write_text(
+        mk.read_text()
+        .replace(" fmt ", f" {preflight} {target} release-pack fmt ")
+        .replace("fmt:", extra)
+    )
+    if target == "release":
+        cfg = root / ".gaori/tester.yaml"
+        cfg.write_text(
+            cfg.read_text().replace(
+                "redaction:\n",
+                '  release:\n    command: ["make", "release"]\n'
+                f"    parser: generic\n    timeout_sec: {release_timeout}\n"
+                "redaction:\n",
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    ("target", "preflight", "recipe"),
+    [
+        (
+            "release",
+            "release-preflight",
+            (
+                "\t@$(MAKE) --no-print-directory release-preflight\n"
+                '\t@./scripts/release-pack.sh --release-dir "$(RELEASE_DIR)"'
+            ),
+        ),
+        (
+            "release",
+            "release-preflight",
+            (
+                "\t@$(MAKE) --no-print-directory release-preflight\n"
+                "\t@./scripts/release-pack.sh --release-dir release/make"
+            ),
+        ),
+        (
+            "release",
+            "release-preflight",
+            (
+                "\t@$(MAKE) --no-print-directory release-preflight\n"
+                "\t@$(MAKE) --no-print-directory release-pack"
+            ),
+        ),
+        (
+            "release",
+            "release-preflight",
+            (
+                '\t@echo "starting"\n\t@$(MAKE) --no-print-directory release-preflight\n'
+                "\t@./scripts/release-pack.sh"
+            ),
+        ),
+        (
+            "release",
+            "release-preflight",
+            "\t@$(RUN_STAGE) --substages $(MAKE) -- release-preflight release-pack",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "\t@$(MAKE) --no-print-directory release-preflight && ./scripts/release-pack.sh",
+        ),
+        (
+            "release-patch",
+            "release-patch-preflight",
+            (
+                "\t@$(MAKE) --no-print-directory release-patch-preflight\n"
+                "\t@./scripts/release-pack.sh"
+            ),
+        ),
+    ],
+)
+def test_v2_dieted_release_contract_conforming(
+    tmp_path: Path, target: str, preflight: str, recipe: str
+) -> None:
+    _seed_release_repo(
+        tmp_path, recipe, target=target, preflight=preflight, release_timeout=300
+    )
+    result = inspect_testing.inspect_repository(tmp_path)
+    assert result["structural_status"] == "conforming"
+    assert result["findings"] == []
+
+
+def test_v2_release_timeout_must_remain_positive(tmp_path: Path) -> None:
+    _seed_release_repo(
+        tmp_path,
+        "\t@$(MAKE) --no-print-directory release-preflight\n"
+        "\t@./scripts/release-pack.sh",
+        release_timeout=0,
+    )
+    codes = {
+        f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
+    }
+    assert "gaori_timeout_invalid" in codes
+    assert "gaori_timeout_hierarchy_invalid" not in codes
+
+
+@pytest.mark.parametrize(
+    ("target", "preflight", "prereqs", "recipe"),
+    [
+        (
+            "release",
+            "release-preflight",
+            "",
+            (
+                "\t@$(MAKE) --no-print-directory release-preflight\n"
+                "\t@$(MAKE) --no-print-directory test"
+            ),
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            (
+                "\t@$(MAKE) --no-print-directory release-preflight\n"
+                "\t@$(MAKE) --no-print-directory test-deploy"
+            ),
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            (
+                "\t@$(MAKE) --no-print-directory release-preflight\n"
+                "\t@$(MAKE) --no-print-directory test-release"
+            ),
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            (
+                "\t@$(MAKE) --no-print-directory release-preflight\n"
+                "\t@$(MAKE) --no-print-directory test-unit"
+            ),
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(RUN_STAGE) --substages $(MAKE) -- release-preflight test",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(RUN_STAGE) --substages make -- release-preflight",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            (
+                "\t@$(MAKE) --no-print-directory release-preflight\n"
+                "\t@$(RUN_STAGE) --substages make -- test-deploy"
+            ),
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            (
+                "\t@$(MAKE) --no-print-directory release-preflight\n"
+                "\t@$(MAKE) test test-deploy"
+            ),
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) test test-deploy",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) --no-print-directory release-preflight\n\t@$(MAKE) -C . test",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) -C . release-preflight",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) --no-print-directory release-preflight\n\t@$(MAKE) test V=1",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) --no-print-directory release-preflight\n\t@$(MAKE) V=1",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) --no-print-directory release-preflight\n\t@make test",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@make release-preflight",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@/usr/bin/make release-preflight",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) --no-print-directory release-preflight\n\t@gmake test",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            (
+                "\t@./scripts/release-pack.sh\n"
+                "\t@$(MAKE) --no-print-directory release-preflight"
+            ),
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@echo $(RELEASE_DIR)\n\t@$(MAKE) --no-print-directory release-preflight",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t-@$(MAKE) --no-print-directory release-preflight",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            '\t@echo "packaging"',
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "",
+        ),
+        (
+            "release-patch",
+            "release-patch-preflight",
+            "",
+            (
+                "\t@$(MAKE) --no-print-directory release-patch-preflight\n"
+                "\t@$(MAKE) --no-print-directory test-deploy"
+            ),
+        ),
+        (
+            "release-patch",
+            "release-patch-preflight",
+            "",
+            "\t@$(MAKE) --no-print-directory release-preflight",
+        ),
+        (
+            "release-patch",
+            "release-patch-preflight",
+            "release-patch-preflight",
+            "\t@./scripts/release-pack.sh",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) --no-print-directory release-preflight\n\t@command $(MAKE) test",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) --no-print-directory release-preflight\n\t@exec make test-deploy",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) --no-print-directory release-preflight\n\t@env -u FOO make test-deploy",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            '\t@$(MAKE) --no-print-directory release-preflight\n\t@command -p sh -c "make test"',
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            '\t@$(MAKE) --no-print-directory release-preflight\n\t@env -S "make test"',
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(RUN_STAGE) --substages $(MAKE) -- release-preflight V=1",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(RUN_STAGE) --substages $(MAKE) -- release-preflight $(NEXT)",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) --no-print-directory release-preflight\n\t@$(MAKE) --no-print-directory $(NEXT)",
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            "\t@$(MAKE) --no-print-directory release-preflight\n\t@$(RUN_STAGE) --substages $(MAKE) test",
+        ),
+    ],
+)
+def test_v2_release_negative_mutation_sentinels(
+    tmp_path: Path, target: str, preflight: str, prereqs: str, recipe: str
+) -> None:
+    _seed_release_repo(
+        tmp_path, recipe, target=target, preflight=preflight, prereqs=prereqs
+    )
+    codes = {
+        f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
+    }
+    assert "release_aggregate_invalid" in codes
+
+
+def test_v2_release_duplicate_patch_and_transitive_pack_rejected(
+    tmp_path: Path,
+) -> None:
+    _seed_release_repo(
+        tmp_path,
+        "\t@$(MAKE) --no-print-directory release-patch-preflight",
+        target="release-patch",
+        preflight="release-patch-preflight",
+    )
+    mk = tmp_path / "Makefile"
+    mk.write_text(
+        mk.read_text().replace(
+            "release-patch:\n",
+            "release-patch: test\nrelease-patch:\n",
+        )
+    )
+    assert "release_aggregate_invalid" in {
+        f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
+    }
+
+    _seed_release_repo(
+        tmp_path,
+        "\t@$(MAKE) --no-print-directory release-preflight\n"
+        "\t@$(MAKE) --no-print-directory release-pack",
+    )
+    mk = tmp_path / "Makefile"
+    mk.write_text(
+        mk.read_text().replace(
+            "release-pack:\n\t@true\n", "release-pack: test\n\t@true\n"
+        )
+    )
+    assert "release_aggregate_invalid" in {
+        f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
+    }
+
+
+def test_legacy_lockfile_order_is_deterministic(tmp_path: Path) -> None:
+    for name in ("yarn.lock", "pnpm-lock.yaml", "package-lock.json"):
+        (tmp_path / name).write_text("x\n")
+    res, _ = inspect_testing.inspect_bun(tmp_path, {}, {"present": True}, False)
+    assert res["legacy_package_manager_files"] == [
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+    ]
