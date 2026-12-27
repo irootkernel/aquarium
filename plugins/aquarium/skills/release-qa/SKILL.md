@@ -6,6 +6,9 @@ disable-model-invocation: true
 
 # Release QA
 
+> **v2 Redirect:** On `aquarium-test-contract/v2` repositories, route release verification to `$aquarium:release-handler` (5-stage convergence), and route standalone manual E2E checks to `$aquarium:release-handler --manual-e2e [ID|domain|all]` (`--qa-only` alias) using repo-local `tests/manual-e2e/`.
+> This skill directory and `scripts/manage_release_qa.py` remain retained on `v0.1.25` strictly for unmigrated `aquarium-test-contract/v1` repositories, 34-skill parity, and `@pytest.mark.legacy_v01_adaptive` test quarantine.
+
 Read [commit-attribution.md](../../references/commit-attribution.md) for message formatting and change origins, within this skill's existing effect boundaries.
 
 Assess one exact committed `main` candidate in either `full` or `confirmation` mode. A first pass is always `full` and uses two independent matrices: every active Design Gate and every material release-delta change. A later pass may use `confirmation` only under the bounded contract in [convergence-and-reporting.md](references/convergence-and-reporting.md).
