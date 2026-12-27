@@ -26,20 +26,27 @@ For cross-repository work, carry the exact repository and commit identity. A dow
 ### Release contract integration
 
 The [release target contract](../../plugins/aquarium/skills/release-handler/references/release-orchestration.md)
-owns four boundaries. Keep [preparation/QA handoffs](../../plugins/aquarium/skills/release-handler/references/release-preparation.md)
-aligned with post-QA [gate convergence](../../plugins/aquarium/skills/release-handler/references/gate-convergence.md)
-and [publication evidence/recovery](../../plugins/aquarium/skills/release-handler/references/publication-recovery.md)
-in entrypoints, shared v3 maps and canonical summaries. Trace independent
+owns four boundaries across the 5-stage `aquarium-test-contract/v2` pre-freeze
+convergence lifecycle (and standalone `--manual-e2e [ID|domain|all]` /
+`--qa-only` mode). Keep [preparation/QA handoffs](../../plugins/aquarium/skills/release-handler/references/release-preparation.md)
+aligned with Stage 1–3 convergence, Stage 5 [gate convergence](../../plugins/aquarium/skills/release-handler/references/gate-convergence.md)
+(dieted `make release` on packaged repos vs. `AQTEST-007` metadata checks), and
+[publication evidence/recovery](../../plugins/aquarium/skills/release-handler/references/publication-recovery.md)
+(`v5` `exact` or single `tests/manual-e2e/**`-only
+`approved_qa_neutral_descendant`, `ADR-0008` zero-`~/.local` overwrite) in
+entrypoints, shared v3 maps and canonical summaries. Trace independent
 publication readiness before the first mutation and completion from original
 readback, including note highlights separately from validation text.
 
-Preserve the retarget-only branch before mandatory role dispatch. For handler-called
-QA, require full-report-first remediation through one correction Executor's actual
-handoff while standalone remediation stays unchanged. Bind preparation receipts,
-independent readiness, begin input and actual claim readback to the same current
-manifest path and native canonical digest. Retain immutable prior manifests and
-native same-operation recovery; never select a superseded manifest or replay an
-already dispatched scenario to recover a receipt.
+Preserve the retarget-only branch before mandatory role dispatch. On `v2`
+repositories, route manual E2E defects back through both Stage 1 and Stage 2
+via separate attributed fix commits without `manage_release_qa.py`'s legacy
+1-attempt confirmation stop lock; retain `release-qa` confirmation-manifest
+binding (same current manifest path, helper-native canonical digest, unchanged
+bytes, claim readback) strictly for unmigrated `v1` repositories until Wave
+4B/4C deletion. Retain immutable prior manifests and native same-operation
+recovery; never select a superseded manifest or replay an already dispatched
+scenario to recover a receipt.
 
 Trace original requirements, Executor results and Evaluator criteria through all
 four boundaries. Preserve QA-native briefs/verdicts, create-once confirmation

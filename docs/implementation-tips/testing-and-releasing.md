@@ -11,7 +11,7 @@ Choose verification by the claim being made. Start with the narrowest test that 
 | Inspector or normalizer | Targeted Python unit tests plus matching black-box or approved legacy integration suite |
 | Public docs or canonical maintainer docs | Docs inspector where applicable, Ruby validator, and `git diff --check` |
 | Host manifests, isolated hooks, or packaging | `plugin_manifest.py`, `RELEASE_TAG=v<version> ruby tests/validate.rb`, `$use-gaori` `test-release` (`make test-release`), `test_agy_plugin_package_cli.py`, `test_aquarium_status_cli.py`, `test_task_commit_gate.py`, and `candidate_artifact.py` checks |
-| Release helper or release contract | Targeted helper tests, release scenarios, release-note reconciliation, and exact-candidate QA |
+| Release helper or release contract | Targeted helper tests, `tests/manual-e2e/` `Delta + Touched` scenarios (or `--manual-e2e`), release-note reconciliation, `v5` publication checks, and `ADR-0008` zero-host-overwrite check |
 
 [`TESTING.md`](../../TESTING.md) owns the enrolled stages, frameworks, environment, diagnostics, and waivers. [`Makefile`](../../Makefile) owns their executable composition. Do not convert missing dependencies, failed effects, or stale waivers into successful skips.
 
@@ -25,9 +25,9 @@ Gaori may summarize noisy test evidence. Its parser status and summary quality d
 
 ## Release Modes
 
-The release handler establishes `full` or `light` mode before updating all four synchronized host manifests (`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), `tests/validate.rb`, and `CHANGELOG.md`. Full mode runs the complete applicable gate (including AGY-primary `SUITE=release-acceptance` with guest `agy` pinned in `AQUARIUM_VM_BASELINE_PROFILE`, plus optional `SUITE=four-host-qualification MODE=manual` on cross-host changes). Light mode is restricted to release metadata and requires explicit confirmation of required results for the clean exact candidate after changelog settlement. Every later candidate change requires fresh confirmation or full mode before the next QA pass or metadata step.
+The release handler establishes `full` or `light` mode before Stage 4 updates all four synchronized host manifests (`plugins/aquarium/.{antigravity,claude,codex,zcode}-plugin/plugin.json`), `tests/validate.rb`, and `CHANGELOG.md`. On `aquarium-test-contract/v2` repositories, it executes 5-stage pre-freeze convergence: Stage 1 settles `CHANGELOG.md` and converges outer-layer `$use-gaori` `base` -> `deploy` -> `test-release` (`light` mode requires explicit exact-SHA confirmation of prior Stage 1–3 results, including VM/compatibility evidence where due); Stage 2 runs `Delta + Touched` BDD `tests/manual-e2e/` (`isolated-dir` default or `haepari-vm`, including AGY-primary `SUITE=release-acceptance` and optional `SUITE=four-host-qualification MODE=manual` on cross-host changes) and loops any defect commit back through **both Stage 1 and Stage 2** without `manage_release_qa.py`'s legacy 1-attempt stop lock; Stage 3 graduates deterministic checks into `tests/` (looping executable edits through Stage 1, plus Stage 2 for distributed/skill paths, while allowing at most one pure non-distributed `tests/manual-e2e/**`-only curation direct child as `release_basis`); Stage 4 cuts metadata-only `[REL] Release v<version>` (`release_sha`); and Stage 5 runs dieted `make release` (`commit-before-gate` on packaged `v2` repos: `release-preflight` + packaging + bundle smoke, standalone positive `release.timeout_sec`, zero `base`/`deploy`/`test-release` re-run) or fast metadata/tag/4-host checks (`gate-before-commit` on `AQTEST-007` omitted-`make release` repos like `aquarium`). Standalone checks run via `$aquarium:release-handler --manual-e2e [ID|domain|all]` (`--qa-only` alias); legacy `$aquarium:release-qa` stays retained strictly for unmigrated `v1` repositories.
 
-Before either mode, reconcile all material changes since the previous release, or the complete reachable history for a confirmed first release, with the open changelog section. After release QA, preserve approved entry text byte-for-byte. A substantive edit creates a new candidate and requires QA again.
+Before either mode, reconcile all material changes since the previous release, or the complete reachable history for a confirmed first release, with the open changelog section. After Stage 2/3 convergence, preserve approved entry text byte-for-byte. A substantive edit creates a new candidate and returns to Stage 1.
 
 The [release target contract](../../plugins/aquarium/skills/release-handler/references/release-orchestration.md)
 and its operational references implement both repository-defined gate orders.
@@ -40,7 +40,7 @@ unpushed commit and stops before unauthorized history changes.
 [Preparation and QA readiness](../../plugins/aquarium/skills/release-handler/references/release-preparation.md)
 retain original pre-QA results and exact-SHA light confirmation, including required
 prior VM/compatibility evidence. Plan readiness precedes settlement/pre-QA effects;
-QA readiness precedes full QA and confirmation claim creation. Verify that the
+QA readiness precedes full QA (and, on legacy `v1` repositories only, `manage_release_qa.py` confirmation claim creation). For legacy `v1` confirmation runs, verify that the
 current assessed manifest path, helper-native canonical digest and unchanged bytes
 reach begin unchanged, then check actual claim readback before scenario dispatch.
 Keep helper rejection stops and legitimate exact-request recovery distinct.
@@ -61,7 +61,7 @@ applicability and original-Job reconnect without duplicate dispatch. Preserve
 consumer cleanup/inventory separately from native collection/cleanup/export.
 Finish active releases with their installed workflow before updating.
 
-Publication is ordered: commit, push `main`, create and push the annotated tag, create the GitHub Release, then re-observe remote `main`, the peeled tag, and the release. Recovery may skip the push when a fresh ancestry check proves that remote main includes the release commit, subject to repository policy; tag and Release targets remain the original release SHA. Local success never proves distribution readiness. Opening the next empty `Unreleased` section is a separate post-release change with separate approval.
+Publication is ordered: commit, push `main`, create and push the annotated tag, create the GitHub Release, then re-observe remote `main`, the peeled tag, and the release using `inspect_publication_state.py` (`v5`, binding `exact` or single `tests/manual-e2e/**`-only `approved_qa_neutral_descendant` plus `gate_evidence_release_commit_sha == release_sha`), with zero `~/.local` host overwrite under [`ADR-0008`](../architecture-decision-records/0008-separate-development-and-production-environments.md). Recovery may skip the push when a fresh ancestry check proves that remote main includes the release commit, subject to repository policy; tag and Release targets remain the original release SHA. Local success never proves distribution readiness. Opening the next empty `Unreleased` section is a separate post-release change with separate approval.
 
 ## Prepared release scenarios
 

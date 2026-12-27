@@ -56,22 +56,38 @@ Workflows prefer re-observation over replay. Unknown or interrupted external exe
 
 The [release target contract](../../plugins/aquarium/skills/release-handler/references/release-orchestration.md)
 defines a non-Podway release invocation with `procedure: null`, leaving unrelated
-development sessions intact. [Preparation/QA handoffs](../../plugins/aquarium/skills/release-handler/references/release-preparation.md)
-implement bounded Executor delivery and independent plan/QA readiness. The same
-Coordinator directly calls QA's fresh scenario agents and delegates bounded
-remediation to one correction Executor, retaining original reports and the actual
-confirmation stop. Prepared-manifest readiness precedes claim creation; claim
-readback binds dispatch to the assessed manifest. Retarget-only heading edits
-keep their existing branch before mandatory role dispatch.
+development sessions intact. On `aquarium-test-contract/v2` repositories,
+[preparation/QA handoffs](../../plugins/aquarium/skills/release-handler/references/release-preparation.md),
+[gate convergence](../../plugins/aquarium/skills/release-handler/references/gate-convergence.md),
+and [publication recovery](../../plugins/aquarium/skills/release-handler/references/publication-recovery.md)
+run a 5-stage pre-freeze convergence lifecycle: Stage 1 settles `CHANGELOG.md`
+and converges `$use-gaori` `base` -> `deploy` -> `test-release`; Stage 2 runs
+`Delta + Touched` BDD `tests/manual-e2e/` (`isolated-dir` default or
+`haepari-vm`) and loops any defect fix commit back through **both Stage 1 and
+Stage 2** without `manage_release_qa.py`'s legacy 1-attempt stop lock; Stage 3
+graduates deterministic checks and prunes obsolete entries (looping executable
+`tests/` edits through Stage 1 — plus Stage 2 for distributed/skill paths — to
+re-establish `qa_evidence_candidate_sha`, while allowing at most one pure
+`tests/manual-e2e/**`-only curation direct child as `release_basis`); Stage 4
+cuts metadata-only `[REL] Release v<version>` (`release_sha`); and Stage 5 runs
+dieted `make release` (`commit-before-gate` on packaged repos) or fast metadata
+checks (`gate-before-commit` on `AQTEST-007` omitted-`make release` repos like
+`aquarium`), followed by ordered `inspect_publication_state.py` `v5` publication
+(`exact` or `approved_qa_neutral_descendant`) with zero `~/.local` host
+overwrite ([ADR-0008](../architecture-decision-records/0008-separate-development-and-production-environments.md)).
+Standalone checks run via `$aquarium:release-handler --manual-e2e [ID|domain|all]`
+(`--qa-only` alias). Legacy `$aquarium:release-qa` and `manage_release_qa.py`
+remain on disk solely for unmigrated `v1` repositories, 34-skill parity, and
+`@pytest.mark.legacy_v01_adaptive` quarantine until Wave 4B/4C.
 
 The Coordinator retains actual approvals, commit handoffs and publication actions.
-Post-QA Executors deliver authorized metadata, gates, corrections and original
+Post-convergence Executors deliver authorized metadata, gates, corrections and original
 observations. Independent publication readiness follows repository gate/commit
 order and actual post-hook tested-byte/parent binding before the first mutation;
 completion assesses original readback and note highlights separately from
 validation. Failed commit-first candidates remain preserved pending authorized
-disposition. Evaluator reports remain in the handler's evidence. Existing QA
-records and Git/hosting objects support recovery without a resume manifest or new commit-leaf schema. A resumed
+disposition. Evaluator reports remain in the handler's evidence. Existing
+Git/hosting objects (and legacy `v1` QA records where applicable) support recovery without a resume manifest or new commit-leaf schema. A resumed
 publication requires applicable independent readiness before its first remaining
 mutation; all modifying work is settled before Executor replacement. Haepari's
 native request/spec/Job and recipe cleanup remain under their existing owners.
