@@ -866,6 +866,24 @@ def test_v2_release_timeout_must_remain_positive(tmp_path: Path) -> None:
             "release",
             "release-preflight",
             "",
+            '\t@$(MAKE) --no-print-directory release-preflight\n\t@CONFIG_DIR=./env mise exec -- sh -c "make test"',
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            '\t@$(MAKE) --no-print-directory release-preflight\n\t@env -i mise exec -- sh -c "make test"',
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
+            '\t@$(MAKE) --no-print-directory release-preflight\n\t@/usr/bin/env -u FOO mise exec -- sh -c "make test"',
+        ),
+        (
+            "release",
+            "release-preflight",
+            "",
             '\t@$(MAKE) --no-print-directory release-preflight\n\t@command -p sh -c "make test"',
         ),
         (

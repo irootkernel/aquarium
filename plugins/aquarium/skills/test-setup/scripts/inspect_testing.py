@@ -1762,21 +1762,23 @@ def _prepare_is_mutating(
 
 
 def _unsafe_release_cmd(w: list[str], uw: list[str]) -> bool:
-    rx = r"^(?:--substages(?:=.*)?)$|\$[({]MAKE[)}]"
-    if any(re.search(rx, t) for t in w):
+    if any(re.search(r"^(?:--substages(?:=.*)?)$|\$[({]MAKE[)}]", t) for t in w):
         return True
-    pre, wr = w[: len(w) - len(uw)], _words("exec command env nohup nice time builtin")
-    pn = [Path(t).name for t in pre]
-    cw = w[len(pre) - 1 - pn[::-1].index("env") :] if "env" in pn else uw
-    while cw and (Path(cw[0]).name in wr or _ENV_ASSIGN_RX.fullmatch(cw[0])):
+    wr = _words("exec command env nohup nice time builtin")
+    p0 = w[: len(w) - len(uw)]
+    cw = ["env", *uw] if uw and uw[0].startswith("-") and "env" in p0 else list(uw)
+    while cw and not _ENV_ASSIGN_RX.fullmatch(cw[0]) and Path(cw[0]).name in wr:
         hd, cw = Path(cw[0]).name, cw[1:]
-        if hd == "env" and any(t.startswith(("-S", "--split-string")) for t in cw):
-            return True
         while cw and cw[0].startswith("-"):
             f, cw = cw[0], cw[1:]
             if f == "--":
                 break
+            if hd == "env" and f.startswith(("-S", "--split-string")):
+                return True
             cw = cw[1:] if f in {"-u", "-a", "-n", "-C"} else cw
+        nu = unwrap_command_words(cw)
+        p1 = cw[: len(cw) - len(nu)]
+        cw = ["env", *nu] if nu and nu[0].startswith("-") and "env" in p1 else nu
     sh = _words("sh bash dash zsh ksh $(SHELL) ${SHELL}")
     cflg = any(re.fullmatch(r"-[A-Za-z]*c[A-Za-z]*", t) for t in cw[1:])
     hd = Path(cw[0]).name if cw else ""
