@@ -73,10 +73,12 @@ prompt changes):
    one wrong rebuttal on a real bug (confirming the reviewer rejects the
    rebuttal and reopens or continues reporting the defect).
 3. **Rule-forwarding and continuation checks:** Verify that `herdr-review`
-   forwards its
+   keeps and forwards its inline
    [`## Prompt and supervise`](../../plugins/aquarium/skills/herdr-review/SKILL.md#prompt-and-supervise)
    reporting and stopping rules alongside the Brief to every native child
-   subagent, that `Previous finding responses` reaches
+   subagent (with target-selection, admission, ledger, and report details split
+   into [`skills/herdr-review/references/target-and-reporting.md`](../../plugins/aquarium/skills/herdr-review/references/target-and-reporting.md)),
+   that `Previous finding responses` reaches
    `ordinal 2+` continuations (`ordinal 2–3` `work-unit` as well as
    `ordinal 4+` `remediation-confirmation`), and that `herdr-review-repeat`
    enforces its `No stubbornness` over-reach self-check and distinct status

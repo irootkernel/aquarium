@@ -1,6 +1,6 @@
 ---
 name: dev-setup-global
-description: "Diagnose, install, and update supported user-global development tools and integrations. Excludes Aquarium plugin installation or updates. Use when the user invokes $aquarium:dev-setup-global or a workflow reports a missing global CLI, paired skill, global MCP registration, service, Haeryong, stack-diagram, Lore, Deslop, Humanizer, im-not-ai, or Ouroboros component. Use $aquarium:dev-setup for repository-local configuration."
+description: "Diagnose, install, and update user-global development tools, paired skills, global MCP, and services (excludes Aquarium plugin updates). Use when invoked via $aquarium:dev-setup-global or missing global tools."
 disable-model-invocation: true
 ---
 

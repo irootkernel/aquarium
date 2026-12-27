@@ -74,9 +74,12 @@ strength instead of flattening all three routes into one template:
 - **`herdr-review` and `herdr-review-repeat`:** Embeds the canonical reporting
   and fresh conditional re-review rules directly in
   [`herdr-review/SKILL.md`](../../plugins/aquarium/skills/herdr-review/SKILL.md#prompt-and-supervise)
-  (`## Prompt and supervise`), requires the main reviewer to forward those rule
-  bullets alongside the Brief to every native child subagent, carries `Previous
-  finding responses` on `ordinal 2+` continuations, and extends
+  (`## Prompt and supervise`; detailed target-selection, admission, ledger, and
+  reporting procedures live in
+  [`skills/herdr-review/references/target-and-reporting.md`](../../plugins/aquarium/skills/herdr-review/references/target-and-reporting.md)),
+  requires the main reviewer to forward those rule bullets alongside the Brief
+  to every native child subagent, carries `Previous finding responses` on
+  `ordinal 2+` continuations, and extends
   [`herdr-review-repeat.md`](../../plugins/aquarium/references/herdr-review-repeat.md)
   with a retained-reviewer `No stubbornness` over-reach and
   unmandated-preference self-check plus clean non-edit status boundaries.

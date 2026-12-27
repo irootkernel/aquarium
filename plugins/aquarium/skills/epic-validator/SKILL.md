@@ -1,6 +1,6 @@
 ---
 name: epic-validator
-description: "Cold-validate one completed roadmap epic through three bounded work-unit assessments, one remediation confirmation, user direction only for necessary provider reassessment beyond the budget, and isolated commits. Use when the user explicitly invokes $aquarium:epic-validator with one repository, canonical roadmap path, and exactly one epic ID after its member tasks were completed through $aquarium:task-handler, $aquarium:epic-handler, or another evidence-backed workflow; do not invoke it implicitly."
+description: "Cold-validate one completed roadmap epic with bounded work-unit assessments, one remediation confirmation, and isolated commits. Use only when explicitly invoked with a repo, roadmap path, and one epic ID."
 disable-model-invocation: true
 ---
 

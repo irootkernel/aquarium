@@ -1,6 +1,6 @@
 ---
 name: dev-setup-bundle
-description: "Apply Aquarium global and repository development setup across explicit Git repositories. Use when the user explicitly invokes $aquarium:dev-setup-bundle with an aquarium.dev-setup-bundle/v2 manifest path. Do not use for one repository or implicit workspace discovery."
+description: "Apply Aquarium global and repository development setup across explicit Git repos from an aquarium.dev-setup-bundle/v2 manifest. Not for single repositories or implicit workspace discovery."
 disable-model-invocation: true
 ---
 
