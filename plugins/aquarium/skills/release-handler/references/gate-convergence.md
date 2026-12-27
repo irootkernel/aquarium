@@ -186,8 +186,9 @@ decision:
   source, procedure, command, input, expected result, or release-delta
   inspection;
 - tests are not removed, skipped, weakened, or relaxed (aside from approved
-  Stage 3 pruning of genuinely obsolete `ME2E-*` catalog entries), and no
-  product expectation changes; and
+  Stage 3 deletion or non-weakening update of `pre-pruned` obsolete or
+  already-automated `ME2E-*` catalog entries), and no product expectation
+  changes; and
 - no candidate surface listed as QA-affecting above changes.
 
 Before asking for exact equivalence approval, the independent Evaluator assesses

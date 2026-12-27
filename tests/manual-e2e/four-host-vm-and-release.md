@@ -5,7 +5,7 @@ Domain catalog for [`tests/manual-e2e/README.md`](README.md). Each scenario bind
 ## ME2E-001: 4-host installed plugin discovery & startup in `haepari-vm`
 
 - **Environment:** `haepari-vm`
-- **Touches:** `plugins/aquarium/.antigravity-plugin/**`, `plugins/aquarium/.claude-plugin/**`, `plugins/aquarium/.codex-plugin/**`, `plugins/aquarium/.zcode-plugin/**`, `plugins/aquarium/hosts/**`, `plugins/aquarium/rules/**`, `plugins/aquarium/hooks/**`, `tests/vm/**`
+- **Touches:** `plugins/aquarium/.antigravity-plugin/**`, `plugins/aquarium/.claude-plugin/**`, `plugins/aquarium/.codex-plugin/**`, `plugins/aquarium/.zcode-plugin/**`, `plugins/aquarium/hosts/**`, `plugins/aquarium/rules/**`, `plugins/aquarium/hooks.json`, `plugins/aquarium/hooks/**`, `tests/vm/**`
 - **Given:**
   - Explicit VM-test authority, a selected shared `HAEPARI_HOME`, registered `utm-macos` resource, and sealed candidate/baseline profiles matching the host's installed released combination (`AQUARIUM_GUEST_HOST=agy` default, pinning `agy` alongside `aquarium-plugin`, `codex`, and `podway`).
   - Zero host mutation authority under [`docs/ops/release-policy.md`](../../docs/ops/release-policy.md).
