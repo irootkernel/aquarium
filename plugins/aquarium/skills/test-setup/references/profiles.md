@@ -131,7 +131,12 @@ The shipped [run_prepared.py](../scripts/run_prepared.py) implements this prefli
 - Runs `mise ls --current --missing --json` in a dedicated process group (`start_new_session=True`) with bounded deadline (`PREFLIGHT_TIMEOUT_SECONDS = 30.0`).
 - On timeout (`TimeoutExpired`), sends `SIGTERM`, waits briefly, falls back to `SIGKILL`, reaps the child, prints a concise refusal diagnostic without leaking raw stderr/config, and exits `2` without running the target command.
 - On interruption (`KeyboardInterrupt`), terminates and reaps the owned preflight process group, emits a concise diagnostic, never executes the target command, and exits `130`.
-- After preflight passes, calls `os.execvpe` for `mise exec -- <command>`, preserving stdout/stderr, exit status, and zero-auto-install environment variables.
+- After preflight passes in legacy mode (no `--stage`/`--substages`), calls `os.execvpe` for `mise exec -- <command>` (or `<command>` directly under `--no-mise`), preserving stdout/stderr, exit status, and zero-auto-install environment variables.
+- In stage-timed leaf mode (`--stage <target> [--no-mise] -- <command...>`), runs preflight once (exiting `2`/`130` with no timeline line on refusal), executes the child in `cwd=root` with inherited stdio and `SIGTERM`/`KeyboardInterrupt` forwarding, normalizes negative signal codes (`-signum -> 128 + signum`), flushes streams, and prints exactly one post-order line:
+  `[YYYY-MM-DD HH:MM:SS -> YYYY-MM-DD HH:MM:SS ±HH:MM | %10s] exit: %3d, <stage>`
+  (start offset appears only if DST changed mid-run; elapsed uses `time.monotonic()` formatted as `0.0s`..`59.9s`, `1m00s`..`59m59s`, or `1h00m00s`..`999h59m59s` right-aligned in 10 columns).
+- In stage-timed aggregate mode (`--stage <agg> [--no-mise] --substages <make-bin> -- <sub1> <sub2> ...`), runs preflight once, executes `<make-bin> --no-print-directory <sub>` sequentially halting on the first non-zero exit code, and always emits the outer aggregate's post-order timeline line.
+- In root `Makefile`, define `override RUN_STAGE = $(BOOTSTRAP_PYTHON) -I -B tests/run_prepared.py --repository . --stage $@` with recursive `=` (never `:=`) so `$@` expands per target at recipe time; `inspect_testing.py` unwraps `$(RUN_STAGE)`/`$(RUN_PREPARED)`/`--substages` and reports `make.stage_timing_enrolled`.
 - Put native child controls after `-- env ...` when project config might override pre-mise environment variables.
 
 ## Native Output & `.gaori/tester.yaml` (`version: 2`)

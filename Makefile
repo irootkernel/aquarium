@@ -14,6 +14,7 @@ endif
 
 override BOOTSTRAP_PYTHON := $(firstword $(wildcard /usr/bin/python3 /opt/homebrew/bin/python3 /usr/local/bin/python3))
 override RUN_PREPARED := $(BOOTSTRAP_PYTHON) -I -B tests/run_prepared.py --repository . --
+override RUN_STAGE = $(BOOTSTRAP_PYTHON) -I -B tests/run_prepared.py --repository . --stage $@
 NO_NETWORK_ENV := PIP_NO_INDEX=1 GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=file
 
 export MISE_AUTO_INSTALL := 0
@@ -28,12 +29,9 @@ override PYTEST_ADDOPTS :=
 export PYTEST_ADDOPTS
 
 .NOTPARALLEL:
-.PHONY: test test-requirements test-prepare test-unit test-int test-e2e test-deploy test-release fmt test-podway-compat test-sanho-compat test-gaori-compat test-vm test-vm-host
+.PHONY: test test-requirements test-prepare _test-prepare test-unit test-int test-e2e test-deploy test-release fmt test-podway-compat test-sanho-compat test-gaori-compat test-vm test-vm-host
 test:
-	@$(MAKE) --no-print-directory test-prepare
-	@$(MAKE) --no-print-directory test-unit
-	@$(MAKE) --no-print-directory test-int
-	@$(MAKE) --no-print-directory test-e2e
+	@$(RUN_STAGE) --substages $(MAKE) -- test-prepare test-unit test-int test-e2e
 
 test-requirements:
 	@test -n "$(BOOTSTRAP_PYTHON)" && test -x "$(BOOTSTRAP_PYTHON)" || { echo "error: verified bootstrap python3 is unavailable outside mise shims" >&2; exit 2; }
@@ -46,6 +44,9 @@ fmt: test-requirements
 	$(RUN_PREPARED) $(RUFF) format plugins tests
 
 test-prepare: test-requirements
+	@$(RUN_STAGE) -- $(MAKE) --no-print-directory _test-prepare
+
+_test-prepare:
 	$(RUN_PREPARED) $(RUFF) format --check plugins tests
 	$(RUN_PREPARED) $(RUFF) check plugins tests
 	$(RUN_PREPARED) $(PYTHON) -B plugins/aquarium/tools/aquarium-status/plugin_manifest.py plugins/aquarium >/dev/null
@@ -54,30 +55,30 @@ test-prepare: test-requirements
 	$(RUN_PREPARED) git --no-pager diff --check
 
 test-unit: test-requirements
-	$(NO_NETWORK_ENV) $(RUN_PREPARED) $(PYTHON) -m pytest -p xdist -n auto --dist worksteal tests/unit
+	$(NO_NETWORK_ENV) $(RUN_STAGE) -- $(PYTHON) -m pytest -p xdist -n auto --dist worksteal tests/unit
 
 test-int: test-requirements
-	$(NO_NETWORK_ENV) $(RUN_PREPARED) $(PYTHON) -m pytest -p xdist -n auto --dist worksteal --ignore=tests/unit --ignore=tests/e2e --ignore=tests/vm tests
+	$(NO_NETWORK_ENV) $(RUN_STAGE) -- $(PYTHON) -m pytest -p xdist -n auto --dist worksteal --ignore=tests/unit --ignore=tests/e2e --ignore=tests/vm tests
 
 test-e2e: test-requirements
-	$(NO_NETWORK_ENV) $(RUN_PREPARED) $(PYTHON) -m pytest -p xdist -n auto --dist worksteal tests/e2e
+	$(NO_NETWORK_ENV) $(RUN_STAGE) -- $(PYTHON) -m pytest -p xdist -n auto --dist worksteal tests/e2e
 
 test-deploy:
 	@$(MAKE) --no-print-directory test-requirements
-	@$(RUN_PREPARED) $(PYTHON) tests/run_deploy_compat.py
+	@$(RUN_STAGE) -- $(PYTHON) tests/run_deploy_compat.py
 
 test-release:
 	@$(MAKE) --no-print-directory test-requirements
-	@$(RUN_PREPARED) $(PYTHON) tests/verify_release_native_clis.py
+	@$(RUN_STAGE) -- $(PYTHON) tests/verify_release_native_clis.py
 
 test-podway-compat: test-requirements
-	PODWAY_BIN="$(PODWAY_BIN)" $(RUN_PREPARED) $(PYTHON) tests/verify_podway_compatibility.py
+	PODWAY_BIN="$(PODWAY_BIN)" $(RUN_STAGE) -- $(PYTHON) tests/verify_podway_compatibility.py
 
 test-gaori-compat: test-requirements
-	GAORI_BIN="$(GAORI_BIN)" $(RUN_PREPARED) $(PYTHON) tests/verify_gaori_compatibility.py
+	GAORI_BIN="$(GAORI_BIN)" $(RUN_STAGE) -- $(PYTHON) tests/verify_gaori_compatibility.py
 
 test-sanho-compat: test-requirements
-	SANHO_BIN="$(SANHO_BIN)" $(RUN_PREPARED) $(PYTHON) tests/verify_sanho_compatibility.py
+	SANHO_BIN="$(SANHO_BIN)" $(RUN_STAGE) -- $(PYTHON) tests/verify_sanho_compatibility.py
 
 test-vm:
 	$(PYTHON) -B tests/vm/run_acceptance.py run

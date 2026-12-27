@@ -152,7 +152,13 @@ Keep these decisions separate:
 
 - The command's exit code and terminal outcome describe the selected check.
 - Gaori's artifact status, extraction status, and truncation describe execution
-  and evidence availability. `no_match` alone does not fail a successful command.
+  and evidence availability. `no_match` alone does not fail a successful command. When repositories enroll
+`run_prepared.py --stage <target>` (deferred `override RUN_STAGE = ... --stage $@`),
+wrapped leaf and `--substages` aggregate stages emit one aligned post-order line
+`[YYYY-MM-DD HH:MM:SS -> YYYY-MM-DD HH:MM:SS ±HH:MM | %10s] exit: %3d, <stage>`
+(using `time.monotonic()` `0.0s`..`999h59m59s` and POSIX `128 + signum` signal codes),
+which avoids `fileLineRE`/failure/warning tokens in current Gaori parsers and
+matches linear RE2 passive `.raw.log` `stages` extraction in Wave 4A-2 (`gaori v0.3.0`).
 - Aquarium accepts a verification requirement only when the exact current target
   has the required result and sufficient evidence under repository authority.
 

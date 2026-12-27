@@ -31,7 +31,7 @@ Verify the [setup prerequisites](references/contract.md#setup-prerequisites) bef
 
 Build a rule-by-rule matrix for `AQTEST-001`..`AQTEST-015` marking each `conforming`, `nonconforming`, `not applicable`, `waived`, or `unverifiable` with exact file/command evidence:
 
-- Enforce root `Makefile` ownership (`.NOTPARALLEL:`, zero-prerequisite fail-fast aggregates, zero `gaori` inside recipes, zero `dist*`/`DIST_DIR`/`test-offline`/`test-online`/`typescript-bun`).
+- Enforce root `Makefile` ownership (`.NOTPARALLEL:`, zero-prerequisite fail-fast aggregates using plain `$(MAKE) --no-print-directory` or deferred `override RUN_STAGE = ... --stage $@` `--substages` wrappers, zero `gaori` inside recipes, zero `dist*`/`DIST_DIR`/`test-offline`/`test-online`/`typescript-bun`). `inspect_testing.py` reports `make.stage_timing_enrolled`.
 - Enforce strictly read-only `test-prepare` (format `--check`/`-l`, all-build-tag vet/typecheck, full-repo Markdown relative-link check + `#heading-anchor` via `seachart check` or repo anchor checker when present); authoring formatters live in `make fmt`.
 - Verify `NO_NETWORK_ENV`, `:memory:` default and 1x-fixture reuse in `test-int`, minimal primary smoke probes in `test-e2e`, disjoint `test-deploy` and `test-release`, `*_TEST_INSTALLED_BINARY` parity where supported, out-of-worktree preserve-on-failure cleanup (`TIDE-2` clean worktree), zero wall-clock threshold gates, and zero prose-matching tests (synthetic `tmp_path` fixtures and closed schema/CLI IDs exempt) with negative mutation sentinels.
 - Require `TESTING.md` objective proof for any `AQTEST-007` `not applicable` stage (including omitted `make release` on non-packaged repos); empty targets or silent skips are defects.

@@ -567,3 +567,276 @@ def test_non_utf8_preflight_output_refuses_cleanly_without_exec(
 def test_repo_copy_is_byte_identical_to_canonical_run_prepared():
     assert REPO_COPY.is_file()
     assert REPO_COPY.read_bytes() == SCRIPT.read_bytes()
+
+
+STAGE_LINE_RE = (
+    r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?: [+-]\d{2}:\d{2})?) -> "
+    r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} [+-]\d{2}:\d{2}) \|"
+    r"\s+(\d+\.\ds|\d+m\d{2}s|\d+h\d{2}m\d{2}s)\] exit:\s+(-?\d{1,3}), "
+    r"([A-Za-z0-9_./-]+)$"
+)
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "expected"),
+    [
+        (0.0, "0.0s"),
+        (4.12, "4.1s"),
+        (59.9, "59.9s"),
+        (59.96, "1m00s"),
+        (3599.0, "59m59s"),
+        (3600.0, "1h00m00s"),
+        (99 * 3600 + 59 * 60 + 59, "99h59m59s"),
+        (999 * 3600 + 59 * 60 + 59, "999h59m59s"),
+    ],
+)
+def test_format_elapsed_boundaries(elapsed: float, expected: str) -> None:
+    import re
+
+    formatted = runtime.format_elapsed(elapsed)
+    assert formatted == expected
+    assert len(formatted) <= 10
+    from datetime import datetime, timedelta, timezone
+
+    tz = timezone(timedelta(hours=9))
+    dt = datetime(2026, 12, 27, 8, 30, 0, tzinfo=tz)
+    line = runtime.format_stage_line("test-unit", dt, dt, elapsed, 0)
+    assert re.fullmatch(STAGE_LINE_RE, line)
+    assert f"| {expected:>10}] exit:   0, test-unit" in line
+
+
+def test_format_stage_line_emits_start_offset_only_on_dst_change() -> None:
+    import re
+    from datetime import datetime, timedelta, timezone
+
+    start_same = datetime(2026, 12, 27, 8, 0, 0, tzinfo=timezone(timedelta(hours=9)))
+    end_same = datetime(2026, 12, 27, 8, 0, 4, tzinfo=timezone(timedelta(hours=9)))
+    same_line = runtime.format_stage_line("test-unit", start_same, end_same, 4.0, 0)
+    assert (
+        same_line
+        == "[2026-12-27 08:00:00 -> 2026-12-27 08:00:04 +09:00 |       4.0s] exit:   0, test-unit"
+    )
+    assert re.fullmatch(STAGE_LINE_RE, same_line)
+
+    start_dst = datetime(2026, 11, 1, 1, 59, 58, tzinfo=timezone(timedelta(hours=-4)))
+    end_dst = datetime(2026, 11, 1, 1, 0, 2, tzinfo=timezone(timedelta(hours=-5)))
+    dst_line = runtime.format_stage_line("test-e2e", start_dst, end_dst, 4.0, 130)
+    assert (
+        dst_line
+        == "[2026-11-01 01:59:58 -04:00 -> 2026-11-01 01:00:02 -05:00 |       4.0s] exit: 130, test-e2e"
+    )
+    assert re.fullmatch(STAGE_LINE_RE, dst_line)
+
+
+@pytest.mark.parametrize(
+    ("raw_rc", "expected"), [(-2, 130), (-15, 143), (-9, 137), (0, 0), (7, 7)]
+)
+def test_signal_returncode_normalization(raw_rc: int, expected: int) -> None:
+    assert runtime._normalize_returncode(raw_rc) == expected
+
+
+def test_stage_no_mise_leaf_emits_timeline_and_skips_preflight(tmp_path: Path) -> None:
+    import re
+
+    root = tmp_path.resolve()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            str(SCRIPT),
+            "--repository",
+            str(root),
+            "--no-mise",
+            "--stage",
+            "smoke",
+            "--",
+            sys.executable,
+            "-c",
+            "print('leaf-ok')",
+        ],
+        env={"PATH": "/nonexistent"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    lines = result.stdout.splitlines()
+    assert lines[0] == "leaf-ok"
+    assert len(lines) == 2
+    match = re.fullmatch(STAGE_LINE_RE, lines[1])
+    assert match is not None
+    assert match.group(4) == "0"
+    assert match.group(5) == "smoke"
+
+
+def test_stage_preflight_failure_emits_no_timeline_line(tmp_path: Path, capsys) -> None:
+    proc = _fake_popen(returncode=2, stdout="{}")
+    with (
+        mock.patch.object(runtime.shutil, "which", return_value="/prepared/mise"),
+        mock.patch.object(runtime.subprocess, "Popen", return_value=proc),
+        mock.patch.object(runtime.os, "execvpe") as execute,
+    ):
+        rc = runtime.main(
+            ["--repository", str(tmp_path), "--stage", "test-unit", "--", "pytest"]
+        )
+    assert rc == 2
+    execute.assert_not_called()
+    assert capsys.readouterr().out == ""
+
+
+def test_substages_fail_fast_and_post_order_timeline(tmp_path: Path) -> None:
+    import re
+
+    root = tmp_path.resolve()
+    log = root / "order.txt"
+    fake_make = root / "fake_make.py"
+    fake_make.write_text(
+        f"#!{sys.executable}\n"
+        "from pathlib import Path\n"
+        "import sys\n"
+        "sub = sys.argv[-1]\n"
+        f"with Path({str(log)!r}).open('a') as f: f.write(sub + '\\n')\n"
+        "print(f'[2026-12-27 08:00:00 -> 2026-12-27 08:00:01 +00:00 |       0.1s] exit:   {7 if sub == \"test-unit\" else 0}, {sub}', flush=True)\n"
+        "sys.exit(7 if sub == 'test-unit' else 0)\n"
+    )
+    fake_make.chmod(0o755)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            str(SCRIPT),
+            "--repository",
+            str(root),
+            "--no-mise",
+            "--stage",
+            "test",
+            "--substages",
+            str(fake_make),
+            "--",
+            "test-prepare",
+            "test-unit",
+            "test-int",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 7
+    assert log.read_text().splitlines() == ["test-prepare", "test-unit"]
+    lines = result.stdout.splitlines()
+    assert len(lines) == 3
+    assert lines[0].endswith(", test-prepare")
+    assert lines[1].endswith(", test-unit")
+    match = re.fullmatch(STAGE_LINE_RE, lines[2])
+    assert match is not None
+    assert match.group(4) == "7"
+    assert match.group(5) == "test"
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["--stage", "bad name", "--", "true"],
+        ["--substages", "make", "--", "test-unit"],
+        ["--stage", "test", "--substages", "make", "--"],
+        ["--stage", "test", "--"],
+    ],
+)
+def test_stage_cli_validation_errors_exit_2(argv: list[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        runtime.main(argv)
+    assert exc.value.code == 2
+
+
+def test_run_child_keyboard_interrupt_sends_sigint_and_returns_130(
+    tmp_path: Path,
+) -> None:
+    proc = _fake_popen(returncode=-15)
+    proc.stdout = None
+    proc.wait.side_effect = [KeyboardInterrupt]
+    with (
+        mock.patch.object(runtime.subprocess, "Popen", return_value=proc),
+        mock.patch.object(runtime, "_terminate_process_group") as term,
+    ):
+        rc = runtime._run_child(["sleep", "60"], tmp_path, dict(os.environ))
+    assert rc == 130
+    assert term.call_args.kwargs["sig"] == runtime.signal.SIGINT
+    assert term.call_args.kwargs["close_streams"] is False
+
+
+def test_legacy_cli_preserves_double_dash_after_first_positional() -> None:
+    _, args, command = runtime._parse_cli_args(
+        ["--repository", ".", "npm", "test", "--", "--runInBand"]
+    )
+    assert args.repository == "."
+    assert args.stage is None
+    assert command == ["npm", "test", "--", "--runInBand"]
+
+
+def test_stage_leaf_without_trailing_newline_starts_timeline_at_col_0(
+    tmp_path: Path,
+) -> None:
+    import re
+
+    root = tmp_path.resolve()
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-B",
+            str(SCRIPT),
+            "--repository",
+            str(root),
+            "--no-mise",
+            "--stage",
+            "smoke",
+            "--",
+            sys.executable,
+            "-c",
+            "import sys; sys.stdout.write('ok')",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0
+    assert result.stdout.startswith("ok\n[")
+    lines = result.stdout.splitlines()
+    assert len(lines) == 2
+    assert re.fullmatch(STAGE_LINE_RE, lines[1])
+
+
+def test_run_child_keyboard_interrupt_in_stdout_write_sends_sigint_and_returns_130(
+    tmp_path: Path,
+) -> None:
+    proc = _fake_popen(returncode=-15)
+    proc.stdout = mock.MagicMock()
+    proc.stdout.fileno.return_value = 99
+    with (
+        mock.patch.object(runtime.sys.stdout, "isatty", return_value=False),
+        mock.patch.object(runtime.subprocess, "Popen", return_value=proc),
+        mock.patch.object(runtime.os, "read", return_value=b"partial"),
+        mock.patch.object(
+            runtime, "_write_stdout_chunk", side_effect=KeyboardInterrupt
+        ),
+        mock.patch.object(runtime, "_drain_fd_nonblocking", return_value=None),
+        mock.patch.object(runtime, "_terminate_process_group") as term,
+    ):
+        rc = runtime._run_child(["echo", "partial"], tmp_path, dict(os.environ))
+    assert rc == 130
+    assert term.call_args.kwargs["sig"] == runtime.signal.SIGINT
+    assert term.call_args.kwargs["close_streams"] is False
+
+
+def test_run_child_inherits_stdout_when_isatty(tmp_path: Path) -> None:
+    proc = _fake_popen(returncode=0)
+    proc.stdout = None
+    proc.wait.return_value = 0
+    with (
+        mock.patch.object(runtime.sys.stdout, "isatty", return_value=True),
+        mock.patch.object(runtime.subprocess, "Popen", return_value=proc) as popen,
+    ):
+        assert runtime._run_child(["true"], tmp_path, dict(os.environ)) == 0
+    assert popen.call_args.kwargs["stdout"] is None

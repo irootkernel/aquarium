@@ -318,3 +318,43 @@ def test_cli_mutation_sentinels_reject_v2_violations(tmp_path: Path) -> None:
     assert "gaori_in_makefile_recipe" in {
         f["code"] for f in json.loads(run_inspector(tmp_path).stdout)["findings"]
     }
+
+
+def test_cli_reports_stage_timing_enrollment_status(tmp_path: Path) -> None:
+    write_conforming_repository(tmp_path)
+    legacy = json.loads(run_inspector(tmp_path).stdout)
+    assert legacy["make"]["stage_timing_enrolled"] is False
+
+    (tmp_path / "Makefile").write_text(
+        """\
+override RUN_STAGE = python3 -I -B tests/run_prepared.py --repository . --stage $@
+.NOTPARALLEL:
+.PHONY: test test-prepare _test-prepare test-unit test-int test-e2e test-deploy test-release fmt
+test:
+\t@$(RUN_STAGE) --substages $(MAKE) -- test-prepare test-unit test-int test-e2e
+test-prepare:
+\t@$(RUN_STAGE) -- $(MAKE) --no-print-directory _test-prepare
+_test-prepare:
+\t@true
+test-unit:
+\t@$(RUN_STAGE) -- python3 -m pytest tests/unit
+test-int:
+\t@$(RUN_STAGE) -- python3 -m pytest tests/integration
+test-e2e:
+\t@$(RUN_STAGE) -- python3 -m pytest tests/e2e
+test-deploy:
+\t@echo "not applicable"
+test-release:
+\t@echo "not applicable"
+fmt:
+\t@true
+""",
+        encoding="utf-8",
+    )
+    completed = run_inspector(tmp_path)
+    payload = json.loads(completed.stdout)
+    assert completed.returncode == 0
+    assert payload["structural_status"] == "conforming"
+    assert payload["findings"] == []
+    assert payload["make"]["stage_timing_enrolled"] is True
+    assert payload["make"]["aggregate_mode"] == "recursive_recipe"

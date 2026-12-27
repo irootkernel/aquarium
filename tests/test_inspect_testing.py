@@ -3770,3 +3770,61 @@ class TestInspectTesting:
         gaori = result["frameworks"]["gaori"]
         assert gaori["config_present"] is True
         assert gaori["parser_availability"] == "not_evaluated"
+
+
+def test_explicit_run_prepared_substages_aggregate_preserves_order_and_enrollment(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "requirements.txt").write_text("pytest>=9.1.1\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.pytest.ini_options]\naddopts = ["--strict-config"]\n', encoding="utf-8"
+    )
+    (tmp_path / "Makefile").write_text(
+        ".NOTPARALLEL:\n"
+        ".PHONY: test test-prepare test-unit test-int test-e2e test-deploy test-release fmt\n"
+        "test:\n\t@python3 -I -B tests/run_prepared.py --repository . --stage test --substages $(MAKE) -- test-prepare test-unit test-int test-e2e\n"
+        "test-prepare:\n\t@python3 -I -B tests/run_prepared.py --repository . --stage test-prepare --no-mise -- true\n"
+        "test-unit:\n\t@python3 -I -B tests/run_prepared.py --repository . --stage test-unit --no-mise -- python3 -m pytest tests/unit\n"
+        "test-int:\n\t@python3 -I -B tests/run_prepared.py --repository . --stage test-int --no-mise -- python3 -m pytest tests/int\n"
+        "test-e2e:\n\t@python3 -I -B tests/run_prepared.py --repository . --stage test-e2e --no-mise -- python3 -m pytest tests/e2e\n"
+        'test-deploy:\n\t@echo "not applicable"\n'
+        'test-release:\n\t@echo "not applicable"\n'
+        "fmt:\n\t@true\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "TESTING.md").write_text(
+        "# Testing\n\n## Contract\nContract: aquarium-test-contract/v2\nProfile: make\n\n"
+        "## Canonical Commands\nok\n\n## Stage Mapping\nok\n\n## Test Frameworks\nok\n\n"
+        "## Gaori Mapping\nok\n\n## E2E Environment\nok\n\n## Language Diagnostics\nok\n\n## Legacy Waivers\nNone.\n",
+        encoding="utf-8",
+    )
+    gaori_dir = tmp_path / ".gaori"
+    gaori_dir.mkdir()
+    (gaori_dir / "tester.yaml").write_text(
+        "version: 2\ncommands:\n"
+        '  full:\n    command: ["make", "test"]\n    parser: generic\n    timeout_sec: 1200\n'
+        '  prepare:\n    command: ["make", "test-prepare"]\n    parser: generic\n    timeout_sec: 300\n'
+        '  unit:\n    command: ["make", "test-unit"]\n    parser: pytest\n    timeout_sec: 300\n'
+        '  int:\n    command: ["make", "test-int"]\n    parser: pytest\n    timeout_sec: 300\n'
+        '  e2e:\n    command: ["make", "test-e2e"]\n    parser: pytest\n    timeout_sec: 300\n'
+        '  deploy:\n    command: ["make", "test-deploy"]\n    parser: generic\n    timeout_sec: 300\n'
+        '  test-release:\n    command: ["make", "test-release"]\n    parser: generic\n    timeout_sec: 300\n'
+        "redaction:\n  patterns:\n    - name: secret\n      regex: 'secret=\\S+'\n      replace: 'secret=<redacted>'\n",
+        encoding="utf-8",
+    )
+    (tmp_path / ".gitignore").write_text(
+        "/.gaori/*\n!.gaori/tester.yaml\n/release/\n", encoding="utf-8"
+    )
+    result = inspect_testing.inspect_repository(tmp_path)
+    assert result["structural_status"] == "conforming"
+    assert result["make"]["stage_timing_enrolled"] is True
+    assert result["make"]["aggregate_mode"] == "recursive_recipe"
+    assert result["make"]["aggregate_recursive_calls"] == [
+        "test-prepare",
+        "test-unit",
+        "test-int",
+        "test-e2e",
+    ]
+    assert (
+        result["frameworks"]["gaori"]["stage_parser_defaults"]["test-unit"] == "pytest"
+    )

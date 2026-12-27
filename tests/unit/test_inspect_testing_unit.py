@@ -344,3 +344,176 @@ def test_v2_prerequisite_test_int_is_not_treated_as_not_applicable(
         if e["language"] == "python"
     )
     assert py["status"] == "waiver_required"
+
+
+@pytest.mark.parametrize(
+    ("command", "parser"),
+    [
+        ("$(RUN_STAGE) -- python3 -m pytest tests/unit", "pytest"),
+        ("${RUN_STAGE} --no-mise -- go test -count=1 -v ./...", "go-test"),
+        (
+            "python3 -I -B tests/run_prepared.py --repository . --stage test-unit --no-mise -- pytest tests/unit",
+            "pytest",
+        ),
+        ("$(RUN_STAGE) -- ginkgo --no-color ./...", "ginkgo"),
+        ("$(RUN_STAGE) -- cargo test --offline --locked", "cargo-test"),
+        ("$(RUN_STAGE) -- bun run --no-install playwright test", "playwright"),
+    ],
+)
+def test_stage_wrapper_unwrapping_preserves_specialized_parsers(
+    command: str, parser: str
+) -> None:
+    assert inspect_testing.stage_output_parser([command], {}) == parser
+
+
+def test_v2_run_stage_substages_conforming_and_plain_backward_compat(
+    tmp_path: Path,
+) -> None:
+    _seed_minimal_v2_repo(tmp_path)
+    legacy = inspect_testing.inspect_repository(tmp_path)
+    assert legacy["structural_status"] == "conforming"
+    assert legacy["make"]["stage_timing_enrolled"] is False
+
+    mk = tmp_path / "Makefile"
+    mk.write_text(
+        "override RUN_STAGE = python3 -I -B tests/run_prepared.py --repository . --stage $@\n"
+        ".NOTPARALLEL:\n"
+        ".PHONY: test test-prepare _test-prepare test-unit test-int test-e2e test-deploy test-release fmt test-requirements\n"
+        "test:\n\t@$(RUN_STAGE) --substages $(MAKE) -- test-prepare test-unit test-int test-e2e\n"
+        "test-requirements:\n\t@true\n"
+        "test-prepare: test-requirements\n\t@$(RUN_STAGE) -- $(MAKE) --no-print-directory _test-prepare\n"
+        "_test-prepare:\n\t$(RUFF) format --check src tests\n"
+        "test-unit:\n\tPIP_NO_INDEX=1 $(RUN_STAGE) -- python3 -m pytest tests/unit\n"
+        "test-int:\n\tPIP_NO_INDEX=1 $(RUN_STAGE) -- python3 -m pytest tests/int\n"
+        "test-e2e:\n\tPIP_NO_INDEX=1 $(RUN_STAGE) -- python3 -m pytest tests/e2e\n"
+        'test-deploy: test-requirements\n\t@echo "not applicable"\n'
+        'test-release: test-requirements\n\t@echo "not applicable"\n'
+        "fmt:\n\t$(RUFF) format src tests\n"
+    )
+    enrolled = inspect_testing.inspect_repository(tmp_path)
+    assert enrolled["structural_status"] == "conforming"
+    assert enrolled["findings"] == []
+    assert enrolled["make"]["stage_timing_enrolled"] is True
+    assert enrolled["make"]["aggregate_mode"] == "recursive_recipe"
+    assert enrolled["make"]["aggregate_recursive_calls"] == [
+        "test-prepare",
+        "test-unit",
+        "test-int",
+        "test-e2e",
+    ]
+    parsers = enrolled["frameworks"]["gaori"]["stage_parser_defaults"]
+    assert parsers["test-unit"] == "pytest"
+    assert parsers["test-int"] == "pytest"
+
+    # Negative sentinels through wrapped RUN_STAGE
+    orig_mk = mk.read_text()
+    mk.write_text(
+        orig_mk.replace(
+            "_test-prepare:\n\t$(RUFF) format --check src tests",
+            "_test-prepare:\n\t$(RUN_PREPARED) $(RUFF) format src tests",
+        )
+    )
+    assert "prepare_mutating_command" in {
+        f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
+    }
+
+    mk.write_text(
+        orig_mk.replace(
+            'test-deploy: test-requirements\n\t@echo "not applicable"',
+            "test-deploy: test-requirements\n\t$(RUN_STAGE) -- $(GAORI) run unit",
+        )
+    )
+    assert "gaori_in_makefile_recipe" in {
+        f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
+    }
+
+    mk.write_text(
+        orig_mk.replace(
+            "test:\n\t@$(RUN_STAGE) --substages $(MAKE) -- test-prepare test-unit test-int test-e2e",
+            "test:\n\t-@$(RUN_STAGE) --substages $(MAKE) -- test-prepare test-unit test-int test-e2e",
+        )
+    )
+    assert "make_aggregate_order_unverifiable" in {
+        f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
+    }
+
+    mk.write_text(
+        orig_mk.replace(
+            "PIP_NO_INDEX=1 $(RUN_STAGE) -- python3 -m pytest tests/unit",
+            "python3 -m pytest tests/unit",
+        )
+    )
+    assert (
+        inspect_testing.inspect_repository(tmp_path)["make"]["stage_timing_enrolled"]
+        is False
+    )
+
+
+def test_stage_commands_unwraps_bun_run_inside_run_stage(tmp_path: Path) -> None:
+    (tmp_path / "Makefile").write_text(
+        "test-unit:\n\t@$(RUN_STAGE) --no-mise -- bun run --no-install test:unit\n"
+    )
+    pkg = {"scripts": {"test:unit": "vitest run tests/unit"}}
+    cmds = inspect_testing.stage_commands(tmp_path, pkg)
+    assert cmds["test-unit"] == ["vitest run tests/unit"]
+    assert inspect_testing.stage_output_parser(cmds["test-unit"], {}) == "vitest"
+
+
+def test_no_network_env_run_stage_unwraps_to_pytest() -> None:
+    cmd = "$(NO_NETWORK_ENV) $(RUN_STAGE) -- $(PYTHON) -m pytest tests/unit"
+    assert (
+        inspect_testing.stage_output_parser([cmd], {"PYTHON": {"python3"}}) == "pytest"
+    )
+
+
+def test_wrapped_substages_aggregate_expands_bun_playwright_parser(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "Makefile").write_text(
+        "test-e2e:\n\t@$(RUN_STAGE) --substages $(MAKE) -- test-e2e-ui\n"
+        "test-e2e-ui:\n\t@$(RUN_STAGE) --no-mise -- bun run --no-install test:e2e\n"
+    )
+    pkg = {"scripts": {"test:e2e": "playwright test"}}
+    cmds = inspect_testing.stage_commands(tmp_path, pkg)
+    assert cmds["test-e2e"] == ["playwright test"]
+    assert inspect_testing.stage_output_parser(cmds["test-e2e"], {}) == "playwright"
+
+
+def test_wrapped_bun_reentry_and_missing_stage_substages_rejected(
+    tmp_path: Path,
+) -> None:
+    _seed_minimal_v2_repo(tmp_path)
+    mk = tmp_path / "Makefile"
+    orig = mk.read_text()
+    mk.write_text(
+        orig.replace(
+            "python3 -m pytest tests/unit",
+            "$(RUN_STAGE) -- bun run --no-install test:int",
+        )
+    )
+    assert "make_stage_reentry" in {
+        f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
+    }
+
+    calls, ok = inspect_testing._parse_recursive_calls(
+        [
+            "@python3 -I -B tests/run_prepared.py --substages $(MAKE) -- test-prepare test-unit"
+        ]
+    )
+    assert calls == []
+    assert ok is False
+
+
+def test_wrapped_helper_substage_bun_reentry_detected(tmp_path: Path) -> None:
+    _seed_minimal_v2_repo(tmp_path)
+    mk = tmp_path / "Makefile"
+    mk.write_text(
+        mk.read_text().replace(
+            "test-e2e: test-requirements\n\tpython3 -m pytest tests/e2e",
+            "test-e2e: test-requirements\n\t@$(RUN_STAGE) --substages $(MAKE) -- test-e2e-ui\n"
+            "test-e2e-ui:\n\t@$(RUN_STAGE) -- bun run --no-install test:int",
+        )
+    )
+    assert "make_stage_reentry" in {
+        f["code"] for f in inspect_testing.inspect_repository(tmp_path)["findings"]
+    }
