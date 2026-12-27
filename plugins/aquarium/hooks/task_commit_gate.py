@@ -1375,10 +1375,6 @@ def denial_reason(payload: dict[str, Any]) -> str | None:
     return _command_denial_reason(command, cwd)
 
 
-def should_deny(payload: dict[str, Any]) -> bool:
-    return denial_reason(payload) is not None
-
-
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
