@@ -40,7 +40,7 @@ PROHIBITED_OFFLINE_TARGETS = _words("test-offline test-online")
 PROHIBITED_DIST_TARGETS = _words(
     "dist dist-patch dist-preflight patch-release-preflight release-prepare"
 )
-PROHIBITED_GAORI_IDS = _words("offline online test-offline integration")
+PROHIBITED_GAORI_IDS = _words("full offline online test-offline integration")
 EXCLUDED_TREE_DIRS = _words(
     ".git .venv venv .tox node_modules vendor generated dist build target "
     "coverage _workspace fixtures testdata tests test docs documentation"
@@ -67,8 +67,8 @@ PYTEST_FLAG_OPTS = _words(
     "--trace --trace-config --verbose --xfail-tb -l -q -s -v -x"
 )
 REQUIRED_GAORI_IDS = {
-    k: "test" if k == "full" else (k if k == "test-release" else f"test-{k}")
-    for k in ("full", "prepare", "unit", "int", "e2e", "deploy", "test-release")
+    k: "test" if k == "base" else (k if k == "test-release" else f"test-{k}")
+    for k in ("base", "prepare", "unit", "int", "e2e", "deploy", "test-release")
 }
 CONDITIONAL_GAORI_IDS = {
     k: k if k == "release" else f"test-{k}"
@@ -2308,20 +2308,20 @@ def inspect_gaori_and_gitignore(
             else:
                 _err(findings, "gaori_timeout_invalid", f"{cid} timeout <= 0.")
         rules = (
-            ("full", ("prepare", "unit", "int", "e2e")),
+            ("base", ("prepare", "unit", "int", "e2e")),
             ("e2e", ("e2e-system", "e2e-ui")),
             ("deploy", ("deploy-unit", "deploy-int", "deploy-e2e")),
             (
                 "test-release",
                 ("test-release-unit", "test-release-int", "test-release-e2e"),
             ),
-            ("release", ("full", "deploy", "test-release")),
+            ("release", ("base", "deploy", "test-release")),
         )
         for parent, kids in rules:
             present = [c for c in kids if c in timeouts]
             ok = (
                 len(present) == len(kids)
-                if parent in {"full", "release"}
+                if parent in {"base", "release"}
                 else bool(present)
             )
             if (

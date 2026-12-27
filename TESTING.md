@@ -11,7 +11,7 @@ Ruby and Python validation is limited to objective package structure and executa
 
 ## Canonical Commands
 
-- Complete serial Tier-1 gate: `make test` (Gaori `full`)
+- Complete serial Tier-1 gate: `make test` (Gaori `base`)
 - Static preparation (read-only): `make test-prepare` (Gaori `prepare`)
 - Authoring-only Python formatting: `make fmt`
 - Unit tests: `make test-unit` (Gaori `unit`)
@@ -780,7 +780,7 @@ remains authoritative.
 
 | Gaori command | Handler | Output family | Parser |
 |---|---|---|---|
-| `full` | `make test` | Mixed Python, Ruby, Ruff, Git, and Make | `generic` |
+| `base` | `make test` | Mixed Python, Ruby, Ruff, Git, and Make | `generic` |
 | `prepare` | `make test-prepare` | Mixed static tooling | `generic` |
 | `unit` | `make test-unit` | pytest | `pytest` |
 | `int` | `make test-int` | pytest | `pytest` |

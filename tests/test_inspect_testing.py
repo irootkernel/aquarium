@@ -43,9 +43,9 @@ class TestInspectTesting:
             """\
             version: 2
             commands:
-              full:
+              base:
                 command: ["make", "test"]
-                tags: [full, make]
+                tags: [base, make]
                 parser: generic
                 timeout_sec: 1200
               prepare:
@@ -3802,7 +3802,7 @@ def test_explicit_run_prepared_substages_aggregate_preserves_order_and_enrollmen
     gaori_dir.mkdir()
     (gaori_dir / "tester.yaml").write_text(
         "version: 2\ncommands:\n"
-        '  full:\n    command: ["make", "test"]\n    parser: generic\n    timeout_sec: 1200\n'
+        '  base:\n    command: ["make", "test"]\n    parser: generic\n    timeout_sec: 1200\n'
         '  prepare:\n    command: ["make", "test-prepare"]\n    parser: generic\n    timeout_sec: 300\n'
         '  unit:\n    command: ["make", "test-unit"]\n    parser: pytest\n    timeout_sec: 300\n'
         '  int:\n    command: ["make", "test-int"]\n    parser: pytest\n    timeout_sec: 300\n'

@@ -66,9 +66,9 @@ short command IDs:
 
 | Lifecycle Tier | Workflows | Required `$use-gaori` Command IDs |
 | --- | --- | --- |
-| Tier 1 (everyday dev & per-task loops) | `$aquarium:task-verify`, `$aquarium:task-handler`, `$aquarium:epic-handler` / `$aquarium:epic-squad` member tasks | Targeted stages (`prepare`, `unit`, `int`, `e2e`, `e2e-system`, `e2e-ui`) and `full` (`make test`); run `deploy` only when a task modifies deploy/compat suites |
-| Tier 2 (Epic & Initiative closeout gates) | `$aquarium:epic-validator`, `$aquarium:initiative-commander` | `full` (`make test`) and `deploy` (`make test-deploy`) |
-| Tier 3 (version-release verification & packaging) | `$aquarium:release-handler`, `$aquarium:release-qa` | Pre-QA: `full`, `deploy`, and `test-release`; final gate on repositories declaring `make release`: one unified `$use-gaori` `release` run (`release-preflight -> test -> test-deploy -> test-release -> package`, replacing legacy `make dist*`) rather than running the three tiers separately and immediately re-running them inside `make release` |
+| Tier 1 (everyday dev & per-task loops) | `$aquarium:task-verify`, `$aquarium:task-handler`, `$aquarium:epic-handler` / `$aquarium:epic-squad` member tasks | Targeted stages (`prepare`, `unit`, `int`, `e2e`, `e2e-system`, `e2e-ui`) and `base` (`make test`); run `deploy` only when a task modifies deploy/compat suites |
+| Tier 2 (Epic & Initiative closeout gates) | `$aquarium:epic-validator`, `$aquarium:initiative-commander` | `base` (`make test`) and `deploy` (`make test-deploy`) |
+| Tier 3 (version-release verification & packaging) | `$aquarium:release-handler`, `$aquarium:release-qa` | Pre-QA: `base`, `deploy`, and `test-release`; final gate on repositories declaring `make release`: one unified `$use-gaori` `release` run (`release-preflight -> test -> test-deploy -> test-release -> package`, replacing legacy `make dist*`) rather than running the three tiers separately and immediately re-running them inside `make release` |
 
 Before an MCP start, `$use-gaori` verifies the attached connection's actual
 repository, required environment, selected config, and output-directory binding
@@ -245,7 +245,7 @@ whenever `.gaori/` defines known configured command IDs for the target
 repository and `$use-gaori-status` is installed:
 
 - **CLI-first standalone history (default):** Query
-  `gaori --json --repo <target-root> runs stats <command-id>` (covering `full`,
+  `gaori --json --repo <target-root> runs stats <command-id>` (covering `base`,
   `deploy`, and `test-release` as applicable, applying I4 dual-read above;
   informational runtime observation only, zero wall-clock pass/fail gates).
   Canonically resolve any relative `--config` override and propagate

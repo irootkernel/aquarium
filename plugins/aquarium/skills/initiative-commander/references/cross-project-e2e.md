@@ -4,7 +4,7 @@ This reference defines the verification, pre-Validation holding, cross-project E
 
 ## 1. Tier-1 Per-Epic Full-Test Gate and Exact-SHA Reuse
 
-Every participating child Epic MUST pass its owning repository's full Tier-1 verification gate before Commander admits that Epic into Tier-2 cross-project E2E (on `aquarium-test-contract/v2` repositories, require mandatory outer-layer `$use-gaori` `full` and `deploy` per [gaori-integration.md](../../../references/gaori-integration.md#three-tier-v2-lifecycle-gate-matrix)):
+Every participating child Epic MUST pass its owning repository's full Tier-1 verification gate before Commander admits that Epic into Tier-2 cross-project E2E (on `aquarium-test-contract/v2` repositories, require mandatory outer-layer `$use-gaori` `base` and `deploy` per [gaori-integration.md](../../../references/gaori-integration.md#three-tier-v2-lifecycle-gate-matrix)):
 
 - **Required Tier-1 evidence:** Exact check command(s), exit code `0`, candidate repository tree SHA (or committed `HEAD` SHA), relevant dependency revisions/digests (including upstream producer commits or pinned binaries), and execution environment facts.
 - **Dependency-aware exact-SHA reuse:** Reuse a prior passing Tier-1 result **only** when all four invariants are verifiably unchanged (aligned with [host-runtime-adapter.md](../../../references/host-runtime-adapter.md#whole-candidate-gate-reuse-vs-bounded-delta-slice-check-reuse) and [adaptive-execution.md](../../../references/adaptive-execution.md#reuse-verification-evidence)):

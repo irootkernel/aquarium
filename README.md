@@ -233,7 +233,7 @@ mise exec -- python3 -m venv .venv
 make test
 ```
 
-The gate runs through outer-layer `$use-gaori` (`full`, `deploy`, `test-release`; `test-prepare` is read-only — use `make fmt` for Python formatting) and the `mise`-pinned Python declared in `mise.toml` (Python 3.11 or newer), requires `.venv` to be created from that `mise`-managed Python alongside Ruby 3.3 or newer and dependency versions at or above the minimums in `requirements.txt`, and refuses missing runtimes without installing them implicitly. Ruff may be installed separately. This repository is licensed under the [MIT License](LICENSE).
+The gate runs through outer-layer `$use-gaori` (`base`, `deploy`, `test-release`; `test-prepare` is read-only — use `make fmt` for Python formatting) and the `mise`-pinned Python declared in `mise.toml` (Python 3.11 or newer), requires `.venv` to be created from that `mise`-managed Python alongside Ruby 3.3 or newer and dependency versions at or above the minimums in `requirements.txt`, and refuses missing runtimes without installing them implicitly. Ruff may be installed separately. This repository is licensed under the [MIT License](LICENSE).
 
 ## Upgrading and Legacy Migration
 

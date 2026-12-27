@@ -42,7 +42,7 @@ def _seed_minimal_v2_repo(root: Path) -> None:
     gaori_dir.mkdir(exist_ok=True)
     (gaori_dir / "tester.yaml").write_text(
         "version: 2\ncommands:\n"
-        "  full:\n    command:\n      - make\n      - test\n    parser: generic\n    timeout_sec: 1200\n"
+        "  base:\n    command:\n      - make\n      - test\n    parser: generic\n    timeout_sec: 1200\n"
         '  prepare:\n    command: ["make", "test-prepare"]\n    parser: generic\n    timeout_sec: 300\n'
         '  unit:\n    command: ["make", "test-unit"]\n    parser: pytest\n    timeout_sec: 300\n'
         '  int:\n    command: ["make", "test-int"]\n    parser: generic\n    timeout_sec: 300\n'
@@ -203,6 +203,12 @@ def test_v2_timeout_hierarchy_and_disjoint_tiers_sentinels(tmp_path: Path) -> No
         ),
         (
             ".gaori/tester.yaml",
+            "  base:\n",
+            "  full:\n",
+            "gaori_prohibited_command_id",
+        ),
+        (
+            ".gaori/tester.yaml",
             "  deploy:\n",
             '  integration:\n    command: ["make", "test-int"]\n    parser: pytest\n    timeout_sec: 100\n  deploy:\n',
             "gaori_prohibited_command_id",
@@ -258,7 +264,7 @@ def test_v2_timeout_hierarchy_and_disjoint_tiers_sentinels(tmp_path: Path) -> No
         (
             "Makefile",
             'test-deploy: test-requirements\n\t@echo "not applicable"',
-            "test-deploy: test-requirements\n\t$(GAORI) run full",
+            "test-deploy: test-requirements\n\t$(GAORI) run base",
             "gaori_in_makefile_recipe",
         ),
         (

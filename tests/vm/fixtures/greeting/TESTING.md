@@ -35,7 +35,7 @@ declares pytest and Ruff; install them before the gate. Make uses
 ## Gaori Mapping
 
 Tracked `.gaori/tester.yaml` (`version: 2`) wraps the seven canonical short
-command IDs (`full`, `prepare`, `unit`, `int`, `e2e`, `deploy`, `test-release`)
+command IDs (`base`, `prepare`, `unit`, `int`, `e2e`, `deploy`, `test-release`)
 with `generic` for aggregate/prepare/deploy/test-release and `pytest` for
 `unit`, `int`, and `e2e`.
 

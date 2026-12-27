@@ -71,7 +71,7 @@ Aquarium repo guidance (sole managed root instruction file).
 - `docs/roadmap/README.md`: sole owner of epic/task IDs, order, dependencies, status (`docs/todo/README.md`: candidates/dossiers; `docs/deferred-feedback/README.md`: postponed work).
 - `plugins/aquarium/skills/*/SKILL.md` & `plugins/aquarium/references/`: workflow contracts (detail in references).
 - `plugins/aquarium/assets/podway/procedures/` & `plugins/aquarium/assets/adaptive/reusable/`: bundled Procedures.
-- `Makefile` & `TESTING.md`: `aquarium-test-contract/v2`, outer-layer `$use-gaori` (`full`/`deploy`/`test-release`), read-only `test-prepare` (`make fmt`), `@pytest.mark.legacy_v01_adaptive` (structure/helpers only).
+- `Makefile` & `TESTING.md`: `aquarium-test-contract/v2`, outer-layer `$use-gaori` (`base`/`deploy`/`test-release`), read-only `test-prepare` (`make fmt`), `@pytest.mark.legacy_v01_adaptive` (structure/helpers only).
 - `README.md`, `PRIVACY.md`, `TERMS.md`: public docs (aligned with shipped behavior).
 - Ordinary changes: focused checks on changed files + `git --no-pager diff --check`.
 

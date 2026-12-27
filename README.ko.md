@@ -201,7 +201,7 @@ mise exec -- python3 -m venv .venv
 make test
 ```
 
-이 검증은 외부 레이어 `$use-gaori`(`full`, `deploy`, `test-release`; `test-prepare`는 읽기 전용이며 Python 포맷팅에는 `make fmt` 사용)와 `mise.toml`에 고정된 `mise` 관리 Python(Python 3.11 이상)으로 생성한 `.venv`, Ruby 3.3 이상, 그리고 `requirements.txt`에 선언된 최소 버전 이상의 의존성이 필요하며, 누락된 런타임을 암묵적으로 설치하지 않고 실행을 거부합니다. Ruff는 별도로 설치해도 됩니다. 이 저장소는 [MIT License](LICENSE)를 따릅니다.
+이 검증은 외부 레이어 `$use-gaori`(`base`, `deploy`, `test-release`; `test-prepare`는 읽기 전용이며 Python 포맷팅에는 `make fmt` 사용)와 `mise.toml`에 고정된 `mise` 관리 Python(Python 3.11 이상)으로 생성한 `.venv`, Ruby 3.3 이상, 그리고 `requirements.txt`에 선언된 최소 버전 이상의 의존성이 필요하며, 누락된 런타임을 암묵적으로 설치하지 않고 실행을 거부합니다. Ruff는 별도로 설치해도 됩니다. 이 저장소는 [MIT License](LICENSE)를 따릅니다.
 
 ## 업그레이드 및 기존 패키지 마이그레이션
 

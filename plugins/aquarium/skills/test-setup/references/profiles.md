@@ -156,14 +156,14 @@ Use each framework's noninteractive output without introducing a wrapper formatt
 | Dart `package:test` | `dart-test` | Experimental; verify installed Gaori label |
 | Patrol | `patrol` | Experimental; verify installed Gaori label |
 
-Every `v2` repository tracks `.gaori/tester.yaml` (`version: 2`) with root `.gitignore` ignoring `.gaori/runs/`, `.gaori/stats/`, and `/release/` (accepting `.gaori/*` + `!.gaori/tester.yaml` or explicit `!.gaori/` + `!.gaori/tester.yaml` + `.gaori/runs/` + `.gaori/stats/`). Declare the **7 required short IDs** (`full`, `prepare`, `unit`, `int` — never `integration`, `e2e`, `deploy`, `test-release`) plus `release`, `e2e-{system,ui}`, `deploy-{unit,int,e2e}` (`deploy-e2e-{system,ui}`), and `test-release-{unit,int,e2e}` whenever those Make targets exist. Forbidden IDs: `offline`, `online`, `test-offline`, `dist*`. Satisfy `timeout_sec(parent) >= sum(timeout_sec(sequential_children))` across every aggregate (`full`, split `e2e`, split `deploy`, split `test-release`, and `release >= full + deploy + test-release`).
+Every `v2` repository tracks `.gaori/tester.yaml` (`version: 2`) with root `.gitignore` ignoring `.gaori/runs/`, `.gaori/stats/`, and `/release/` (accepting `.gaori/*` + `!.gaori/tester.yaml` or explicit `!.gaori/` + `!.gaori/tester.yaml` + `.gaori/runs/` + `.gaori/stats/`). Declare the **7 required short IDs** (`base` — never `full`, `prepare`, `unit`, `int` — never `integration`, `e2e`, `deploy`, `test-release`) plus `release`, `e2e-{system,ui}`, `deploy-{unit,int,e2e}` (`deploy-e2e-{system,ui}`), and `test-release-{unit,int,e2e}` whenever those Make targets exist. Forbidden IDs: `full`, `integration`, `offline`, `online`, `test-offline`, `dist*`. Satisfy `timeout_sec(parent) >= sum(timeout_sec(sequential_children))` across every aggregate (`base`, split `e2e`, split `deploy`, split `test-release`, and `release >= base + deploy + test-release`).
 
 ```yaml
 version: 2
 commands:
-  full:
+  base:
     command: ["make", "test"]
-    tags: [full, make]
+    tags: [base, make]
     parser: generic
     timeout_sec: 1800
   prepare:

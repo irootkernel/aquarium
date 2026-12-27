@@ -98,9 +98,9 @@ None.
         """\
 version: 2
 commands:
-  full:
+  base:
     command: ["make", "test"]
-    tags: [full, make]
+    tags: [base, make]
     parser: generic
     timeout_sec: 1200
   prepare:
@@ -316,6 +316,13 @@ def test_cli_mutation_sentinels_reject_v2_violations(tmp_path: Path) -> None:
         )
     )
     assert "gaori_in_makefile_recipe" in {
+        f["code"] for f in json.loads(run_inspector(tmp_path).stdout)["findings"]
+    }
+
+    mk.write_text(orig_mk)
+    cfg = tmp_path / ".gaori/tester.yaml"
+    cfg.write_text(cfg.read_text().replace("  base:\n", "  full:\n", 1))
+    assert {"gaori_prohibited_command_id", "gaori_required_ids_missing"} <= {
         f["code"] for f in json.loads(run_inspector(tmp_path).stdout)["findings"]
     }
 

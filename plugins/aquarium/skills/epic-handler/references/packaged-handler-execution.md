@@ -4,7 +4,7 @@ Read this reference from `epic-handler` when dispatching Gaori checks or review 
 
 ## Gaori Checks and Review Route Dispatch
 
-When a selected check uses Gaori—or on any `aquarium-test-contract/v2` repository, where outer-layer `$use-gaori` is mandatory (member tasks run `full`/stage IDs; `deploy` only when modifying deploy/compat suites; zero `gaori` in `Makefile`; `v1` emits a migration warning with `make test` fallback)—read [gaori-integration.md](../../../references/gaori-integration.md). Require the agent performing the check to load and follow the installed `$use-gaori` skill before transport selection or execution, then consume the exact command result and evidence through that contract, including prerequisite routing and optional direct-command fallback.
+When a selected check uses Gaori—or on any `aquarium-test-contract/v2` repository, where outer-layer `$use-gaori` is mandatory (member tasks run `base`/stage IDs; `deploy` only when modifying deploy/compat suites; zero `gaori` in `Makefile`; `v1` emits a migration warning with `make test` fallback)—read [gaori-integration.md](../../../references/gaori-integration.md). Require the agent performing the check to load and follow the installed `$use-gaori` skill before transport selection or execution, then consume the exact command result and evidence through that contract, including prerequisite routing and optional direct-command fallback.
 
 Before each review, bind the effective route to the approved envelope or an explicit later route-change authority. Preserve the prior completed ordinal, assessment kind, finding lineage and dispositions, remaining review authority, and corrected target.
 

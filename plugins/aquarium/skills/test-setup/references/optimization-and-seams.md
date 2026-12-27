@@ -6,7 +6,7 @@ Use this reference to pick the right `$aquarium:test-setup` operating mode and e
 
 | Mode | When to Use | Mutation Scope |
 | --- | --- | --- |
-| **`Mode 1`** (Default) | Greenfield bootstrap (`new-project` -> `test-setup`), umbrella `$aquarium:setup` phase 3, or localized `v2` infrastructure enrollment (`Makefile` 3-tier + conditional `release`, retiring `dist*`/`DIST_DIR`/`test-offline`/`typescript-bun`, `.gaori/tester.yaml` `version: 2`, `.gitignore` `/release/`, `TESTING.md` `v2`, localized harness fixes). | Applies the approved infrastructure diff in-session, verifies `inspect_testing.py` (`conforming`, `0` errors), and runs `$use-gaori` (`config check`, `full`, `deploy`, `test-release`). |
+| **`Mode 1`** (Default) | Greenfield bootstrap (`new-project` -> `test-setup`), umbrella `$aquarium:setup` phase 3, or localized `v2` infrastructure enrollment (`Makefile` 3-tier + conditional `release`, retiring `dist*`/`DIST_DIR`/`test-offline`/`typescript-bun`, `.gaori/tester.yaml` `version: 2`, `.gitignore` `/release/`, `TESTING.md` `v2`, localized harness fixes). | Applies the approved infrastructure diff in-session, verifies `inspect_testing.py` (`conforming`, `0` errors), and runs `$use-gaori` (`config check`, `base`, `deploy`, `test-release`). |
 | **`Mode 2`** | Existing repositories with substantial test bloat, repeated subprocess/build setup, closed production composition roots, prose-matching tests, or flaky/destructive harness cleanup. | **Strictly read-only** during discovery; outputs a 4-Part Pre-Implementation Plan for Master approval and hands off approved multi-task refactoring to `$aquarium:refactor` (or `$aquarium:new-feature`) -> `$aquarium:epic-handler` / `$aquarium:epic-squad`. |
 
 When `$aquarium:setup` invokes `$aquarium:test-setup`, run **`Mode 1`** by default to complete `v2` enrollment cleanly. If read-only inspection uncovers deep production-seam or pyramid bloat, report a non-blocking **`Mode 2` follow-up recommendation** rather than stalling `$aquarium:setup` mid-orchestration.
@@ -71,5 +71,5 @@ Explicitly compare:
 ### Part 4 — Roadmap-Aligned Epic/Task Breakdown & Structural Gates
 - Split approved `Mode 2` work into ordered Tasks aligned with `.podway/` and `docs/roadmap/` governance using purely structural/behavioral completion gates (zero `p95`/`p50`/seconds/`%` targets).
 - Require explicit Master approval for any proposed `AQ-WAIVER-*` waiver (`test-setup` never self-approves waivers).
-- Verify completed work through outer-layer `$use-gaori` (`config check`, `full`, `deploy`, `test-release`, advisory `runs stats`).
+- Verify completed work through outer-layer `$use-gaori` (`config check`, `base`, `deploy`, `test-release`, advisory `runs stats`).
 - Hand off approved multi-task execution to `$aquarium:refactor` (or `$aquarium:new-feature`) -> `$aquarium:epic-handler` / `$aquarium:epic-squad`.

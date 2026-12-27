@@ -19,7 +19,7 @@ For test-setup changes, exercise `make -j` with success and failure cases to ver
 
 ## Complete Development Gate
 
-For an ordinary release-affecting implementation candidate, run Tier-1 verification through outer-layer `$use-gaori` `full` (`make test`, whose `test-prepare` stage is strictly read-only — use authoring-only `make fmt` to reformat Python files), followed by the relevant diff check. For Epic/Initiative closeout, also run `$use-gaori` `deploy` (`make test-deploy`); for version-release verification, also run `$use-gaori` `test-release` (`make test-release`). For documentation-only work, use focused non-writing checks (`prepare`, `inspect_docs.py`, `local_references.rb`) when repository policy says the aggregate gate is disproportionate.
+For an ordinary release-affecting implementation candidate, run Tier-1 verification through outer-layer `$use-gaori` `base` (`make test`, whose `test-prepare` stage is strictly read-only — use authoring-only `make fmt` to reformat Python files), followed by the relevant diff check. For Epic/Initiative closeout, also run `$use-gaori` `deploy` (`make test-deploy`); for version-release verification, also run `$use-gaori` `test-release` (`make test-release`). For documentation-only work, use focused non-writing checks (`prepare`, `inspect_docs.py`, `local_references.rb`) when repository policy says the aggregate gate is disproportionate.
 
 Gaori may summarize noisy test evidence. Its parser status and summary quality do not override the child process exit status or prove that an unsupported framework became supported.
 
