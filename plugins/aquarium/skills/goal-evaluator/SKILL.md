@@ -87,10 +87,7 @@ evidence gaps remain. Preserve both kinds when they coexist. A changed target,
 requirement, or material check input invalidates affected assessments. Carry an
 unaffected row only with its current applicability basis.
 
-Confirm findings against due requirements and reachable user impact. Optional
-future hardening does not block current acceptance. Reassess a disputed verdict against the original sources and the supplied
-conflicting evidence. Do not replace a supported gap with majority
-agreement or treat a negative verdict as permission for another review or fix.
+Apply symmetric two-sided judgment to both plans and results: assess **missing requirements** and **unnecessary additions** alike, aligned with [workflow-roles.md](../../references/workflow-roles.md#independent-assessments). Flag unrequested abstractions, duplicate invariant guards (for invariants already guaranteed by static types, callers, version pins, or outer gates), or speculative test/benchmark additions not tied to an original requirement or reachable defect as scope-exceeding `rework` (recording the excess as `unmet` on the violated issued criterion or scope boundary rather than inventing a new criterion row). Confirm findings against due requirements and reachable user impact; never demand unmandated future hardening or new benchmark harnesses, and optional future hardening does not block current acceptance. Reassess a disputed verdict against the original sources and the supplied conflicting evidence. Do not replace a supported gap with majority agreement or treat a negative verdict as permission for another review or fix.
 
 For an explicit adaptive suitability assignment, assess the exact candidate and
 complete original requirement/plan basis under the [shared adaptive contract](../../references/adaptive-procedures.md#guarded-structural-qualification-and-exact-suitability).

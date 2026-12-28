@@ -18,6 +18,8 @@ Read [epic-execution-sot.md](../../references/epic-execution-sot.md). Follow [pl
 
 Read applicable repository instructions, the task entry, its parent epic, the handler-resolved execution SOT and any active dossier, `docs/README.md`, every relevant canonical role owner, current architecture, Git state, existing tests, CI and task runners, documentation synchronization rules, and configured development-tool guidance. Resolve those authorities from the canonical roadmap; do not require the user to name document paths.
 
+Read Deep, Scope Lean: inspect callers, shared contracts, and regression boundaries deeply to establish real impact, but isolate adjacent refactoring ideas, speculative future extensibility, and unrelated cleanup out of active acceptance criteria into explicit **Non-goals** (routing genuine independent future items only to canonical deferred-feedback or TODO owners where authorized).
+
 Follow [directory agent guidance](../../references/directory-agent-guidance.md)
 from the affected implementation paths: read applicable root, ancestor and
 directory guides, the adoption declaration in the documentation index, and the
@@ -41,11 +43,11 @@ to the owning handler's approved preparation interval. The handler owns adaptive
 Produce a decision-complete plan containing:
 
 - the execution SOT source paths and requirement owners, with the active dossier or its explicit absence;
-- goal, requirements, non-goals, lifecycle meaning, and task boundaries;
+- goal, requirements, explicit non-goals (isolating side discoveries such as adjacent refactors, speculative extensibility, and unrelated cleanup), lifecycle meaning, and task boundaries;
 - current architecture observations and affected behavior;
 - implementation approach and meaningful tradeoffs;
 - requirement-to-verification matrix;
-- specifications, architecture, decision, implementation-tip, operations, public-documentation, rollout, and review impact;
+- only canonical document owners actually affected by behavioral or contract changes, omitting inapplicable categories;
 - exact repository-native verification commands;
 - review finding remediation, affected checks, exact restaging of already staged affected paths, and any provider re-review budget;
 - known permission, tool, provider, and environment gaps.
