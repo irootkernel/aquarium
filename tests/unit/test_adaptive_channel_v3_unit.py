@@ -39,7 +39,7 @@ from test_adaptive_roles_unit import (
 )
 
 
-@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+@pytest.mark.parametrize("adapter", ["herdr-core"])
 def test_same_transport_can_carry_only_an_explicit_so_profile(adapter):
     reservation = {
         "instance": {"route": "herdr", "adapter": adapter},
@@ -53,20 +53,18 @@ def test_same_transport_can_carry_only_an_explicit_so_profile(adapter):
 
 
 def test_wrong_herdr_address_family_is_not_projected():
-    assert (
-        scoped_reservation_surface(
-            {"instance": {"route": "herdr", "adapter": "herdr-core", "pane": "wrong"}}
-        )
-        is None
-    )
+    for instance in (
+        {"route": "herdr", "adapter": "herdr-core", "pane": "wrong"},
+        {"route": "herdr", "adapter": "herdr-tui"},
+        {"route": "herdr"},
+    ):
+        assert scoped_reservation_surface({"instance": instance}) is None
 
 
 @pytest.mark.parametrize(
     "adapter, support, nonfactual",
     [
-        ("herdr-tui", False, False),
         ("herdr-core", False, False),
-        ("herdr-tui", True, False),
         ("herdr-core", True, False),
         ("herdr-core", True, True),
     ],
@@ -253,9 +251,7 @@ def _v3_participant_post_inputs(
 @pytest.mark.parametrize(
     ("adapter", "support"),
     [
-        ("herdr-tui", False),
         ("herdr-core", False),
-        ("herdr-tui", True),
         ("herdr-core", True),
     ],
 )
@@ -304,7 +300,7 @@ def test_v3_participant_post_staging_refusals_settle_exact_call(
     assert refused["channel"] == state["channel"]
 
 
-@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+@pytest.mark.parametrize("adapter", ["herdr-core"])
 @pytest.mark.parametrize(
     ("code", "exit_code"),
     [
@@ -348,7 +344,7 @@ def test_v3_participant_post_mismatched_staging_refusal_keeps_pending(
     assert unknown["channel"] == state["channel"]
 
 
-@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+@pytest.mark.parametrize("adapter", ["herdr-core"])
 @pytest.mark.parametrize("transport", ["cli", "mcp"])
 @pytest.mark.parametrize(
     ("code", "exit_code"),

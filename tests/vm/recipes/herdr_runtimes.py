@@ -14,7 +14,6 @@ SUITE = "herdr-runtimes"
 WORK = "herdr-runtimes-work"
 SCOPE = "Automated export checks cover guest restoration and native cleanup/export integrity. The operator records the host-baseline comparison before final acceptance."
 CASE_IDS = (
-    "standalone-tui",
     "standalone-core",
     "handler-checkpoints",
     "repeat-continuity",

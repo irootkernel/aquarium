@@ -269,7 +269,7 @@ def role_claim(role="Task Operator"):
 
 
 def runtime_for(actor):
-    adapter = actor.get("adapter", "herdr-tui")
+    adapter = actor.get("adapter")
     fields = (
         ("endpoint", "terminal", "occupant")
         if adapter == "herdr-core"
@@ -635,7 +635,7 @@ def test_exact_reuse_correlates_actor_with_real_role_judgment():
     assert plan("bind", state=state, **different)["reason"] == "identity-mismatch"
 
 
-@pytest.mark.parametrize("field", ["pane", "occupant"])
+@pytest.mark.parametrize("field", ["terminal", "occupant"])
 def test_runtime_drift_holds_reuse_and_marks_old_sender_stale(field):
     claim = role_claim()
     state = added(claim=claim)
@@ -678,7 +678,7 @@ def test_sender_matches_real_reservation_preserves_receipt_and_holds_unknown_ada
         correlate_sender(channel=channel, reservation={}, receipt=receipt)["status"]
         == "held"
     )
-    channel["participants"]["worker-1"]["runtime"]["adapter"] = "herdr-core"
+    channel["participants"]["worker-1"]["runtime"]["adapter"] = "herdr-tui"
     assert (
         correlate_sender(channel=channel, reservation=reserved, receipt=receipt)[
             "status"
@@ -2168,7 +2168,7 @@ def test_channel_sender_requires_the_assigned_role_even_on_the_same_instance(
     }
 
 
-@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+@pytest.mark.parametrize("adapter", ["herdr-core"])
 @pytest.mark.parametrize(
     ("role", "wanted"),
     [
@@ -2180,14 +2180,14 @@ def test_channel_sender_requires_the_assigned_role_even_on_the_same_instance(
         ("Release Executor", "worker"),
     ],
 )
-def test_t232_bind_and_correlate_both_adapters_for_epic_and_release(
+def test_t232_bind_and_correlate_core_adapter_for_epic_and_release(
     adapter, role, wanted
 ):
     claim = role_claim()
     claim["brief"]["display_role"] = role
     for name in ("expected", "observation"):
         actor = claim[name]
-        del actor["herdr_session"], actor["pane"]
+        del actor["endpoint"], actor["terminal"]
         actor.update(herdr_actor(adapter), display_role=role)
     claim["result"] = correlate_role_instance(
         claim["brief"],
@@ -2224,28 +2224,46 @@ def test_t232_bind_and_correlate_both_adapters_for_epic_and_release(
         "reason": "same-participant",
     }
     assert receipt == original
-    alternate = "herdr-core" if adapter == "herdr-tui" else "herdr-tui"
-    assert correlate_sender(
-        channel=state["channel"],
-        reservation={**reservation, "instance": herdr_actor(alternate)},
-        receipt=receipt,
-    ) == {"status": "stale", "reason": "identity-mismatch"}
+    for rejected in ("herdr-tui", None):
+        assert correlate_sender(
+            channel=state["channel"],
+            reservation={**reservation, "instance": herdr_actor(rejected)},
+            receipt=receipt,
+        ) == {"status": "held", "reason": "identity-unverified"}
 
 
-@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
-def test_t232_roster_scopes_occupancy_to_adapter_and_namespace(adapter):
+def test_t232_roster_scopes_occupancy_to_core_endpoint_and_rejects_tui():
     def claim_for(identity):
         claim = role_claim()
         for name in ("expected", "observation"):
-            del claim[name]["herdr_session"], claim[name]["pane"]
+            claim[name].pop("adapter", None)
+            del claim[name]["endpoint"], claim[name]["terminal"]
             claim[name].update(identity)
         return claim
 
+    adapter = "herdr-core"
     active = added(claim=claim_for(herdr_actor(adapter)))
-    other_adapter = "herdr-core" if adapter == "herdr-tui" else "herdr-tui"
-    peer = herdr_actor(other_adapter, handle="peer", runtime="peer-session")
+    peer = herdr_actor(
+        adapter,
+        handle="peer",
+        runtime="peer-session",
+        namespace="herdr-2",
+    )
     state = added(state=active, claim=claim_for(peer), handle="worker-2")
     assert state["channel"]["participants"]["worker-2"]["runtime"] == runtime_for(peer)
+    for rejected_adapter in ("herdr-tui", None):
+        legacy = herdr_actor(
+            rejected_adapter, handle="legacy", runtime="legacy-session"
+        )
+        rejected = plan(
+            "bind", state=state, **bind_request(claim_for(legacy), "worker-3")
+        )
+        assert (rejected["status"], rejected["reason"], rejected["operation"]) == (
+            "held",
+            "identity-mismatch",
+            None,
+        )
+        assert rejected["channel"] == state["channel"]
     for changed in ({"location": "different"}, {"occupant": "different"}):
         actor = herdr_actor(
             adapter, handle="candidate", runtime="candidate-session", **changed
@@ -2263,13 +2281,14 @@ def test_t232_roster_scopes_occupancy_to_adapter_and_namespace(adapter):
 
 @pytest.mark.parametrize(
     ("adapter", "location", "foreign_field"),
-    [("herdr-tui", "pane", "terminal"), ("herdr-core", "terminal", "herdr_session")],
+    [("herdr-core", "terminal", "herdr_session")],
 )
 @pytest.mark.parametrize(
     "defect",
     [
         "missing-adapter",
         "unknown-adapter",
+        "tui-adapter",
         "partial",
         "blank",
         "mixed",
@@ -2282,7 +2301,7 @@ def test_t232_nested_channel_envelope_refuses_malformed_binding(
 ):
     claim = role_claim()
     observation = claim["observation"]
-    del observation["herdr_session"], observation["pane"]
+    del observation["endpoint"], observation["terminal"]
     observation.update(herdr_actor(adapter))
     request = bind_request(claim)
     runtime = request["runtime"]
@@ -2290,6 +2309,8 @@ def test_t232_nested_channel_envelope_refuses_malformed_binding(
         del runtime["adapter"]
     elif defect == "unknown-adapter":
         runtime["adapter"] = "unsupported"
+    elif defect == "tui-adapter":
+        runtime["adapter"] = "herdr-tui"
     elif defect == "partial":
         del runtime["address"][location]
     elif defect == "blank":
@@ -2338,7 +2359,7 @@ def _initiative_claim(
     occupant,
     repository="/repos/repo-a",
     epic="EPIC-101",
-    adapter="herdr-tui",
+    adapter="herdr-core",
 ):
     claim = role_claim()
     work_scope = {
@@ -2360,7 +2381,7 @@ def _initiative_claim(
         occupant=occupant,
     )
     for key in ("expected", "observation"):
-        del claim[key]["herdr_session"], claim[key]["pane"]
+        del claim[key]["endpoint"], claim[key]["terminal"]
         claim[key].update(actor, display_role=role, work_scope=deepcopy(work_scope))
     claim["result"] = correlate_role_instance(
         claim["brief"],

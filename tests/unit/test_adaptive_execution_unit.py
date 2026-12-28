@@ -8204,7 +8204,7 @@ def test_a6_handler_rendered_delivery_consumes_resolved_native_receipt(tmp_path,
                 **herdr_actor("herdr-core"),
                 "execution": {"route": "native"},
             },
-            "t232-foreign": herdr_actor("herdr-core"),
+            "t232-foreign": herdr_actor("herdr-tui"),
         }[case]
     receipt = a6_original(
         tmp_path,
@@ -11956,6 +11956,10 @@ def test_t232_settled_support_compares_canonical_json_and_actor(
     assert changed == report  # Python equality alone would admit this mutation.
     with pytest.raises(BundleError, match="original attributed result"):
         execution.settled_support_reservation(scoped, actor, changed, proof)
+    with pytest.raises(BundleError, match="original attributed result"):
+        execution.settled_support_reservation(
+            scoped, herdr_actor("herdr-core", handle="other-actor"), report, proof
+        )
     with pytest.raises(BundleError, match="original attributed result"):
         execution.settled_support_reservation(
             scoped, herdr_actor("herdr-tui"), report, proof

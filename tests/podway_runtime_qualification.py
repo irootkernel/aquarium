@@ -787,7 +787,7 @@ raise SystemExit(main())
                     "reference": "Fixture dispatch ledger",
                     "reservations": [],
                 }
-                for surface in ("native", "herdr-tui", "herdr-core", "herdr-zcode")
+                for surface in ("native", "herdr-core", "herdr-zcode")
             },
             "pending_operations": [],
             "active_writer": None,
@@ -4613,7 +4613,7 @@ def settled_owner_packet(observation, candidate, grant, approval):
                     "reference": "Fixture dispatch ledger",
                     "reservations": [],
                 }
-                for surface in ("native", "herdr-tui", "herdr-core", "herdr-zcode")
+                for surface in ("native", "herdr-core", "herdr-zcode")
             },
         },
     }
@@ -6845,7 +6845,6 @@ def exercise_initiative_dirws_coexistence(binary, repository):
                         }
                         for surface in (
                             "native",
-                            "herdr-tui",
                             "herdr-core",
                             "herdr-zcode",
                         )

@@ -444,7 +444,7 @@ def test_fourth_review_requires_fresh_local_correction_authority():
     ]
 
 
-def test_all_four_settlement_surfaces_are_required():
+def test_all_three_settlement_surfaces_are_required():
     observation = {"cursor": {"session": "fixture"}, "workspace": "workspace"}
     proof = {
         **observation,
@@ -459,7 +459,7 @@ def test_all_four_settlement_surfaces_are_required():
                 "reference": "Original dispatch inventory",
                 "reservations": [],
             }
-            for surface in ("native", "herdr-tui", "herdr-core", "herdr-zcode")
+            for surface in ("native", "herdr-core", "herdr-zcode")
         },
     }
     retained = {
@@ -484,8 +484,16 @@ def test_all_four_settlement_surfaces_are_required():
         "working_copy_basis": proof["working_copy_basis"],
     }
     assert scoped_settlement(packet, observation).startswith("sha256:")
+    proof["inventory"]["herdr-tui"] = {
+        "state": "unused",
+        "reference": "Legacy",
+        "reservations": [],
+    }
+    with pytest.raises(BundleError, match="Three-surface"):
+        scoped_settlement(packet, observation)
+    del proof["inventory"]["herdr-tui"]
     del proof["inventory"]["herdr-zcode"]
-    with pytest.raises(BundleError, match="Four-surface"):
+    with pytest.raises(BundleError, match="Three-surface"):
         scoped_settlement(packet, observation)
 
     proof["inventory"]["herdr-zcode"] = {

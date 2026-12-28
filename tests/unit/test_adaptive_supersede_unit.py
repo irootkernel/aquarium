@@ -79,7 +79,7 @@ class Transition:
                     "reference": f"empty-{surface}",
                     "reservations": [],
                 }
-                for surface in ("native", "herdr-tui", "herdr-core", "herdr-zcode")
+                for surface in ("native", "herdr-core", "herdr-zcode")
             },
             "active_writer": None,
             "pending_operations": [],

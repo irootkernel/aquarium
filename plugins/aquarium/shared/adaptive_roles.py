@@ -935,11 +935,7 @@ def _writer_fence(scoped, actor, plan, paths, selector):
         "work_scope": _work_scope(scoped),
         "assignment_scope": scoped["work"]["assignment_scope"],
         "paths": paths,
-        **{
-            key: value
-            for key, value in identity.items()
-            if key != "route" and (key != "adapter" or "adapter" in actor)
-        },
+        **{key: value for key, value in identity.items() if key != "route"},
     }
 
 
@@ -1291,7 +1287,7 @@ def same_actor_identity(left, right, *, default_route=None):
 
 
 def same_role_claim(left, right):
-    """Compare full claims while interpreting an omitted TUI adapter in memory."""
+    """Compare full claims requiring exact identity including explicit adapter."""
     if not isinstance(left, dict) or not isinstance(right, dict):
         return False
     for field in ("expected", "observation"):
@@ -1302,9 +1298,7 @@ def same_role_claim(left, right):
             else None
         )
         route = profile.get("route") if isinstance(profile, dict) else None
-        if not same_actor_identity(old, new, default_route=route) or {
-            key: value for key, value in old.items() if key != "adapter"
-        } != {key: value for key, value in new.items() if key != "adapter"}:
+        if not same_actor_identity(old, new, default_route=route) or old != new:
             return False
     return {
         key: value
@@ -2289,11 +2283,7 @@ def reserve(assignment, context, instance, request, *, repository=None):
             "status": "reserved",
             "reservation": {
                 "assignment": assignment,
-                "instance": {
-                    key: value
-                    for key, value in actor.items()
-                    if key != "adapter" or "adapter" in observed
-                },
+                "instance": actor,
                 "request": request,
                 **checked_plan,
                 **({"channel_delivery": channel_delivery} if channel_delivery else {}),

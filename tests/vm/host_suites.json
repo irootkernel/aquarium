@@ -499,7 +499,6 @@
       "manual": {
         "scenario_document": "harness/tests/vm/recipes/scenarios/herdr-runtimes.md",
         "required_scenarios": [
-          "standalone-tui",
           "standalone-core",
           "handler-checkpoints",
           "repeat-continuity",

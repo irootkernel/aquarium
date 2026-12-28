@@ -23,10 +23,9 @@ ROLES = {
     "Support Operator": "worker",
     "Epic Coordinator": "worker",
 }
-TUI_ADDRESS = ("herdr_session", "pane", "occupant")
 CORE_ADDRESS = ("endpoint", "terminal", "occupant")
-HERDR_ADDRESSES = {"herdr-tui": TUI_ADDRESS, "herdr-core": CORE_ADDRESS}
-HERDR_FIELDS = {"adapter", "address", *TUI_ADDRESS, *CORE_ADDRESS}
+HERDR_ADDRESSES = {"herdr-core": CORE_ADDRESS}
+HERDR_FIELDS = {"adapter", "address", "herdr_session", "pane", *CORE_ADDRESS}
 ACTOR_FIELDS = ("public_handle", "runtime_session")
 MESSAGE_KINDS = ("report", "question", "relay_request")
 INLINE_BYTES = 65_536
@@ -454,7 +453,7 @@ def _plan_ensure(state, admission, request):
 
 
 def _herdr_adapter(actor):
-    adapter = actor.get("adapter", "herdr-tui")
+    adapter = actor.get("adapter")
     fields = HERDR_ADDRESSES.get(adapter) if isinstance(adapter, str) else None
     if fields is None or actor.keys() & (HERDR_FIELDS - {"adapter", *fields}):
         return None

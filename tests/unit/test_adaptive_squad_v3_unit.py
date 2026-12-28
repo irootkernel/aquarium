@@ -65,12 +65,12 @@ def native_actor(handle, runtime=None):
     }
 
 
-def herdr_actor(handle, pane, occupant):
+def herdr_actor(handle, terminal, occupant):
     return native_actor(handle) | {
         "route": "herdr",
-        "adapter": "herdr-tui",
-        "herdr_session": "workspace",
-        "pane": pane,
+        "adapter": "herdr-core",
+        "endpoint": "workspace",
+        "terminal": terminal,
         "occupant": occupant,
     }
 
@@ -116,17 +116,19 @@ def test_integration_panel_needs_three_distinct_current_seats():
         scoped_squad_reports(rows, reports, "target", verify=verify)
 
 
-@pytest.mark.parametrize("collision", ("runtime", "occupant", "pane"))
+@pytest.mark.parametrize("collision", ("runtime", "occupant", "terminal"))
 @pytest.mark.parametrize("against_writer", (False, True))
 def test_squad_seats_reject_identity_collisions_with_distinct_public_handles(
     collision, against_writer
 ):
-    first = herdr_actor("first", "pane-one", "occupant-one")
-    second = herdr_actor("second", "pane-two", "occupant-two")
-    field = {"runtime": "runtime_session", "occupant": "occupant", "pane": "pane"}[
-        collision
-    ]
-    writer = herdr_actor("writer", "writer-pane", "writer-occupant")
+    first = herdr_actor("first", "terminal-one", "occupant-one")
+    second = herdr_actor("second", "terminal-two", "occupant-two")
+    field = {
+        "runtime": "runtime_session",
+        "occupant": "occupant",
+        "terminal": "terminal",
+    }[collision]
+    writer = herdr_actor("writer", "writer-terminal", "writer-occupant")
     alias = (writer if against_writer else second) | {field: first[field]}
     actors = {
         "one": first,

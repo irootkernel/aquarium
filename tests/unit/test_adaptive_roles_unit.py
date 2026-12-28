@@ -144,7 +144,7 @@ def herdr_actor(
     }
 
 
-def observations(brief, adapter=None):
+def observations(brief, adapter="herdr-core"):
     profile = brief["profile"]
     route = profile["route"]
     identity = {
@@ -438,17 +438,17 @@ def test_initialization_preserves_profile_and_observation_boundaries(
             "herdr",
             "Task Operator",
             {},
-            {"herdr_session": "herdr-2"},
-            ("mismatch", "herdr_session"),
-            id="wrong-herdr-session",
+            {"endpoint": "herdr-2"},
+            ("mismatch", "endpoint"),
+            id="wrong-herdr-endpoint",
         ),
         pytest.param(
             "herdr",
             "Task Operator",
             {},
-            {"pane": "pane-2"},
-            ("mismatch", "pane"),
-            id="wrong-herdr-pane",
+            {"terminal": "pane-2"},
+            ("mismatch", "terminal"),
+            id="wrong-herdr-terminal",
         ),
         pytest.param(
             "herdr",
@@ -876,7 +876,7 @@ def slot_claim(invocation, slot, handle, instance=0):
     expected, observation = observations(brief_for(value, "workflow"))
     identity = {"public_handle": handle, "runtime_session": "runtime-" + handle}
     if observation["route"] == "herdr":
-        identity.update(pane="pane-" + handle, occupant="occupant-" + handle)
+        identity.update(terminal="pane-" + handle, occupant="occupant-" + handle)
     expected.update(identity)
     observation.update(identity)
     return {
@@ -1207,8 +1207,9 @@ def test_role_slot_duties_preserve_independent_required_seats(
                     "public_handle": "plan-author",
                     "runtime_session": "prior-runtime",
                     "route": "herdr",
-                    "herdr_session": actual["herdr_session"],
-                    "pane": actual["pane"],
+                    "adapter": actual["adapter"],
+                    "endpoint": actual["endpoint"],
+                    "terminal": actual["terminal"],
                     "occupant": old_occupant,
                 },
             },
@@ -1320,8 +1321,9 @@ def test_affected_slot_reentry_keeps_original_seat_numbers(tmp_path, monkeypatch
         identity_fields = (
             "public_handle",
             "runtime_session",
-            "herdr_session",
-            "pane",
+            "adapter",
+            "endpoint",
+            "terminal",
             "occupant",
         )
         native = {
@@ -1409,7 +1411,7 @@ def test_affected_slot_reentry_keeps_original_seat_numbers(tmp_path, monkeypatch
         "same-public-handle": "public_handle",
         "runtime-alias": "runtime_session",
         "same-herdr-occupant": "occupant",
-        "former-pane-different-occupant": "pane",
+        "former-pane-different-occupant": "terminal",
     }.get(case)
     if shared_field:
         for record in ("expected", "observation"):
@@ -1418,7 +1420,7 @@ def test_affected_slot_reentry_keeps_original_seat_numbers(tmp_path, monkeypatch
     if case == "simultaneous-returning-pane":
         first_returning = slot_claim(value, peer, "peer-0", 0)
         for record in ("expected", "observation"):
-            returning[record]["pane"] = first_returning[record]["pane"]
+            returning[record]["terminal"] = first_returning[record]["terminal"]
 
     squad["reentry"] = {
         "attempt_id": attempt["attempt_id"],
@@ -1510,7 +1512,7 @@ def test_affected_slot_reentry_keeps_original_seat_numbers(tmp_path, monkeypatch
     assert row["authority"]["effects"] == []
 
 
-def reservation_case(route="herdr", *, writer=False, adapter=None):
+def reservation_case(route="herdr", *, writer=False, adapter="herdr-core"):
     value = assignment(profiles={"Task Operator": HERDR} if route == "herdr" else {})
     value["work"]["workflow_owner"] = "aquarium:epic-squad"
     status = {
@@ -2074,13 +2076,13 @@ def test_reserve_serializes_actual_instance_without_resend(
     for row in (other["instance"]["expected"], other["instance"]["observation"]):
         row.update(public_handle="peer", runtime_session="peer-runtime")
         if route == "herdr":
-            row.update(pane="peer-pane", occupant="peer-occupant")
+            row.update(terminal="peer-pane", occupant="peer-occupant")
     other["request"].update(reference="peer-operation", idempotency_key="peer-key")
     other["context"]["pending_operations"] = pending
     peer = reserve(**other)
     assert peer["status"] == "reserved"
     if route == "herdr":
-        other["instance"]["observation"]["pane"] = "pane-1"
+        other["instance"]["observation"]["terminal"] = "pane-1"
         assert reserve(**other)["reason"] == "conflicting-pending-operation"
 
     co = reservation_case(route)
@@ -2470,7 +2472,7 @@ def assessment_case(role, scope=None):
                 "public_handle": "delivery",
                 "runtime_session": "delivery-runtime",
                 **(
-                    {"occupant": "delivery-occupant", "pane": "delivery-pane"}
+                    {"occupant": "delivery-occupant", "terminal": "delivery-pane"}
                     if observed["route"] == "herdr"
                     else {}
                 ),
@@ -3463,13 +3465,13 @@ def test_correction_a3_actual_role_boundaries(
         row.update(
             public_handle="peer",
             runtime_session="peer-runtime",
-            pane="peer-pane",
+            terminal="peer-pane",
             occupant="peer-occupant",
         )
     slotted["assignment"]["authority"]["writer_grant"].update(
         public_handle="peer",
         runtime_session="peer-runtime",
-        pane="peer-pane",
+        terminal="peer-pane",
         occupant="peer-occupant",
     )
     slotted["request"].update(reference="peer-request", idempotency_key="peer-key")
@@ -3529,8 +3531,9 @@ def test_correction_a3_actual_role_boundaries(
         {
             **author,
             "route": "herdr",
-            "herdr_session": "herdr-a",
-            "pane": "author-pane",
+            "adapter": "herdr-core",
+            "endpoint": "herdr-a",
+            "terminal": "author-pane",
             "occupant": "expected-occupant",
         },
     ]
@@ -4040,7 +4043,7 @@ def test_handler_epic_role_scope_and_anchor(node, role, duty, archived_assets):
     assert _work_scope(assignment)["task"] is None
 
 
-def channel_role_case(*, route="herdr", linked_review=None, adapter=None):
+def channel_role_case(*, route="herdr", linked_review=None, adapter="herdr-core"):
     from test_adaptive_channel_unit import added, runtime_for
 
     state = added()
@@ -4967,15 +4970,14 @@ def test_packaged_squad_channel_reserve_refuses_a_foreign_assignment_owner():
     assert reserve(**args)["reason"] == "packaged-assignment-unverified"
 
 
-@pytest.mark.parametrize("adapter", [None, "herdr-tui", "herdr-core"])
-def test_t232_reserve_settle_and_reuse_with_exact_actor(adapter):
-    from adaptive_roles import same_actor_identity
+def test_t232_reserve_settle_and_reuse_with_exact_actor():
+    from adaptive_roles import same_actor_identity, same_role_claim
 
-    args = reservation_case(adapter=adapter)
+    args = reservation_case(adapter="herdr-core")
     reserved = reserve(**args)
     assert reserved["status"] == "reserved"
     original = reserved["reservation"]
-    assert ("adapter" in original["instance"]) == (adapter is not None)
+    assert original["instance"]["adapter"] == "herdr-core"
     args["context"]["pending_operations"] = [original]
     assert reserve(**args) == {"status": "recover-original", "reservation": original}
     record = make_original(original)
@@ -4983,14 +4985,23 @@ def test_t232_reserve_settle_and_reuse_with_exact_actor(adapter):
     assert accepted["status"] == "intaken"
     observation = observation_for(accepted["reservation"])
     assert settle(accepted["reservation"], observation)["status"] == "settled"
-    foreign = "herdr-tui" if adapter == "herdr-core" else "herdr-core"
-    assert not same_actor_identity(herdr_actor(foreign), original["instance"])
-    assert (
-        settle(
-            accepted["reservation"], {**observation, "instance": herdr_actor(foreign)}
-        )["reason"]
-        == "execution-or-readiness-unverified"
-    )
+    for rejected_adapter in (None, "herdr-tui"):
+        assert not same_actor_identity(
+            herdr_actor(rejected_adapter), original["instance"]
+        )
+        assert (
+            settle(
+                accepted["reservation"],
+                {**observation, "instance": herdr_actor(rejected_adapter)},
+            )["reason"]
+            == "execution-or-readiness-unverified"
+        )
+        bad_args = reservation_case(adapter=rejected_adapter)
+        assert reserve(**bad_args) == {
+            "status": "held",
+            "reason": "actual-instance-unavailable",
+            "pending_operations": [],
+        }
     brief = brief_for(args["assignment"])
     prior, current = args["instance"]["expected"], args["instance"]["observation"]
     assert (
@@ -4999,17 +5010,20 @@ def test_t232_reserve_settle_and_reuse_with_exact_actor(adapter):
         )["status"]
         == "reusable"
     )
+    omitted_claim = deepcopy(args["instance"])
+    for field in ("expected", "observation"):
+        omitted_claim[field].pop("adapter")
+    assert not same_role_claim(args["instance"], omitted_claim)
 
 
-@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
-def test_t232_independence_binds_authors_and_locations_to_adapter(tmp_path, adapter):
+def test_t232_independence_binds_authors_and_locations_to_adapter(tmp_path):
     from adaptive_roles import (
         actor_keys,
         original_author_keys,
         validate_independent_seats,
     )
 
-    other = "herdr-core" if adapter == "herdr-tui" else "herdr-tui"
+    adapter = "herdr-core"
     author = herdr_actor(adapter, handle="author", runtime="author-runtime")
     value = assignment()
     value["work"]["repository"] = str(tmp_path)
@@ -5020,7 +5034,6 @@ def test_t232_independence_binds_authors_and_locations_to_adapter(tmp_path, adap
     same = herdr_actor(
         adapter, handle="same", runtime="same-runtime", location="different"
     )
-    foreign = herdr_actor(other, handle="foreign", runtime="foreign-runtime")
     native = {
         "route": "native",
         "public_handle": "native",
@@ -5033,7 +5046,13 @@ def test_t232_independence_binds_authors_and_locations_to_adapter(tmp_path, adap
         location="co-pane",
         occupant="co-occupant",
     )
-    validate_independent_seats(authors, [foreign, native], [co])
+    validate_independent_seats(authors, [native], [co])
+    for rejected_adapter in (None, "herdr-tui"):
+        foreign = herdr_actor(
+            rejected_adapter, handle="foreign", runtime="foreign-runtime"
+        )
+        with pytest.raises(BundleError, match="non-author"):
+            validate_independent_seats(authors, [foreign], [])
     for field in ("public_handle", "runtime_session"):
         with pytest.raises(BundleError, match="non-author"):
             validate_independent_seats(authors, [{**native, field: author[field]}], [])
@@ -5046,15 +5065,14 @@ def test_t232_independence_binds_authors_and_locations_to_adapter(tmp_path, adap
         validate_independent_seats(set(), [author, location], [])
 
 
-@pytest.mark.parametrize("adapter", [None, "herdr-tui", "herdr-core"])
-def test_t232_flat_writer_fence_refuses_foreign_adapter(adapter):
-    args = reservation_case(adapter=adapter, writer=True)
+@pytest.mark.parametrize("foreign_adapter", [None, "herdr-tui"])
+def test_t232_flat_writer_fence_refuses_foreign_adapter(foreign_adapter):
+    args = reservation_case(adapter="herdr-core", writer=True)
     assert reserve(**args)["status"] == "reserved"
     grant = args["assignment"]["authority"]["writer_grant"]
     for name in ("adapter", "endpoint", "terminal", "herdr_session", "pane"):
         grant.pop(name, None)
-    alternate = "herdr-tui" if adapter == "herdr-core" else "herdr-core"
-    foreign = herdr_actor(alternate)
+    foreign = herdr_actor(foreign_adapter)
     foreign.pop("route")
     grant.update(foreign)
     args["context"]["dispatches"] = [deepcopy(args["assignment"])]
@@ -5065,17 +5083,16 @@ def test_t232_flat_writer_fence_refuses_foreign_adapter(adapter):
     }
 
 
-@pytest.mark.parametrize("adapter", [None, "herdr-core"])
-def test_t232_pinned_assessment_keeps_occupant_only_handle(adapter):
+def test_t232_pinned_assessment_keeps_occupant_only_handle():
     from adaptive_roles import (
         actor_keys,
         retained_assessment_actor_keys,
         same_actor_identity,
     )
 
-    actor = herdr_actor(adapter)
+    actor = herdr_actor("herdr-core")
     pinned = deepcopy(actor)
-    pinned.pop("terminal" if adapter else "pane")
+    pinned.pop("terminal")
     original = json.dumps(pinned)
     assert retained_assessment_actor_keys(pinned, "herdr") == actor_keys(actor)
     assert json.dumps(pinned) == original
@@ -5083,10 +5100,15 @@ def test_t232_pinned_assessment_keeps_occupant_only_handle(adapter):
     for broken in (
         {**pinned, "execution": {"route": "native"}},
         {**pinned, "occupant": ""},
-        {**pinned, ("pane" if adapter else "terminal"): "mixed"},
+        {**pinned, "pane": "mixed"},
     ):
         with pytest.raises(BundleError, match="original identity"):
             retained_assessment_actor_keys(broken)
+    for rejected_adapter in (None, "herdr-tui"):
+        legacy = herdr_actor(rejected_adapter)
+        legacy.pop("pane")
+        with pytest.raises(BundleError, match="original identity"):
+            retained_assessment_actor_keys(legacy, "herdr")
 
 
 WRAPPER_PROFILE = {"cli": "herdr-zcode", "model": "example/model", "effort": "high"}
@@ -5107,7 +5129,7 @@ def wrapper_assignment():
     return value
 
 
-@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+@pytest.mark.parametrize("adapter", ["herdr-core"])
 def test_t232_wrapper_needs_observed_settings_for_reuse(adapter):
     value = wrapper_assignment()
     brief = brief_for(value)
@@ -5209,7 +5231,7 @@ def test_t232_direct_reserve_rejects_wrapper_outside_factual_support(fault):
     assert reserve(**args)["reason"] == "support-operator-profile-unverified"
 
 
-@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
+@pytest.mark.parametrize("adapter", ["herdr-core"])
 def test_t232_settlement_requires_original_channel_ack(adapter):
     state, args = channel_role_case(adapter=adapter)
     original = reserve(**args)["reservation"]
@@ -5223,21 +5245,28 @@ def test_t232_settlement_requires_original_channel_ack(adapter):
     assert settle(captured, channel_settlement(state, captured))["status"] == "settled"
 
 
-@pytest.mark.parametrize("adapter", ["herdr-tui", "herdr-core"])
-def test_t232_reservation_refuses_partial_mixed_and_contradictory_actor(adapter):
-    fields = (
-        ("herdr_session", "pane")
-        if adapter == "herdr-tui"
-        else ("endpoint", "terminal")
-    )
-    for defect in ("no-location", "foreign-field", "contradictory-routes"):
+def test_t232_reservation_refuses_partial_mixed_and_contradictory_actor():
+    for defect in (
+        "no-location",
+        "foreign-field",
+        "contradictory-routes",
+        "legacy-tui",
+        "omitted-adapter",
+    ):
+        adapter = (
+            "herdr-tui"
+            if defect == "legacy-tui"
+            else None
+            if defect == "omitted-adapter"
+            else "herdr-core"
+        )
         args = reservation_case(adapter=adapter)
         actor = args["instance"]["observation"]
         if defect == "no-location":
-            del actor[fields[1]]
+            del actor["terminal"]
         elif defect == "foreign-field":
-            actor["pane" if adapter == "herdr-core" else "terminal"] = "foreign"
-        else:
+            actor["pane"] = "foreign"
+        elif defect == "contradictory-routes":
             actor["execution"] = {"route": "native"}
         assert reserve(**args) == {
             "status": "held",
@@ -5246,28 +5275,34 @@ def test_t232_reservation_refuses_partial_mixed_and_contradictory_actor(adapter)
         }
 
 
-def test_t232_native_and_dual_runtime_reservations_coexist():
+def test_t232_native_and_core_runtime_reservations_coexist():
     native = reservation_case("native")
     pending = [reserve(**native)["reservation"]]
-    for adapter in ("herdr-tui", "herdr-core"):
-        args = reservation_case(adapter=adapter)
-        for actor in args["instance"].values():
-            if isinstance(actor, dict):
-                actor.update(
-                    public_handle=adapter, runtime_session=f"runtime-{adapter}"
-                )
-        args["request"].update(
-            reference=f"op-{adapter}", idempotency_key=f"key-{adapter}"
-        )
-        args["context"]["pending_operations"] = pending
-        outcome = reserve(**args)
-        assert outcome["status"] == "reserved"
-        pending.append(outcome["reservation"])
-        collision = deepcopy(args)
-        for name in ("expected", "observation"):
-            collision["instance"][name].update(
-                public_handle="different", runtime_session="different"
+    args = reservation_case(adapter="herdr-core")
+    for actor in args["instance"].values():
+        if isinstance(actor, dict):
+            actor.update(
+                public_handle="herdr-core", runtime_session="runtime-herdr-core"
             )
-            collision["instance"][name]["occupant"] = "different-occupant"
-        collision["request"].update(reference="new-op", idempotency_key="new-key")
-        assert reserve(**collision)["reason"] == "conflicting-pending-operation"
+    args["request"].update(reference="op-herdr-core", idempotency_key="key-herdr-core")
+    args["context"]["pending_operations"] = pending
+    outcome = reserve(**args)
+    assert outcome["status"] == "reserved"
+    pending.append(outcome["reservation"])
+    collision = deepcopy(args)
+    for name in ("expected", "observation"):
+        collision["instance"][name].update(
+            public_handle="different", runtime_session="different"
+        )
+        collision["instance"][name]["occupant"] = "different-occupant"
+    collision["request"].update(reference="new-op", idempotency_key="new-key")
+    assert reserve(**collision)["reason"] == "conflicting-pending-operation"
+    for rejected_adapter in ("herdr-tui", None):
+        rejected = reservation_case(adapter=rejected_adapter)
+        rejected["context"]["pending_operations"] = pending
+        assert reserve(**rejected)["reason"] == "actual-instance-unavailable"
+    contaminated_native = reservation_case("native")
+    for name in ("expected", "observation"):
+        contaminated_native["instance"][name]["herdr_session"] = "legacy"
+        contaminated_native["instance"][name]["pane"] = "legacy-pane"
+    assert reserve(**contaminated_native)["reason"] == "actual-instance-unavailable"

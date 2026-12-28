@@ -6894,8 +6894,9 @@ def test_writer_and_factual_support_require_current_evidence(
             for key in (
                 "public_handle",
                 "runtime_session",
-                "herdr_session",
-                "pane",
+                "adapter",
+                "endpoint",
+                "terminal",
                 "occupant",
             )
         },
@@ -6931,8 +6932,9 @@ def test_writer_and_factual_support_require_current_evidence(
                     "work_scope",
                     "public_handle",
                     "runtime_session",
-                    "herdr_session",
-                    "pane",
+                    "adapter",
+                    "endpoint",
+                    "terminal",
                     "occupant",
                 )
             },

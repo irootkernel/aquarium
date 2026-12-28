@@ -406,12 +406,10 @@ TOOL_SPECIFIC_TOUCHPOINTS: dict[str, dict[str, tuple[str, ...]]] = {
         "inspectors": (),
         "contracts_and_skills": (
             "plugins/aquarium/references/herdr-supervision.md",
-            "plugins/aquarium/references/herdr-migration.md",
             "plugins/aquarium/references/mulgae-review-contract.md",
             "plugins/aquarium/references/epic-squad-native.md",
         ),
         "canonical_and_public_docs": (
-            "docs/ops/herdr-migration.md",
             "docs/specs/review-routing.md",
             "docs/implementation-tips/qualifying-herdr-review.md",
         ),

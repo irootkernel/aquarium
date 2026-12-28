@@ -11837,7 +11837,7 @@ def scoped_settlement(packet, observation):
         settle,
     )
 
-    surfaces = {"native", "herdr-tui", "herdr-core", "herdr-zcode"}
+    surfaces = {"native", "herdr-core", "herdr-zcode"}
     proof = packet.get("settlement")
     require(
         isinstance(proof, dict)
@@ -11848,7 +11848,7 @@ def scoped_settlement(packet, observation):
         and proof.get("pending_operations") == []
         and packet.get("pending_operations") == []
         and proof.get("active_writer") is None,
-        "Four-surface settlement is incomplete",
+        "Three-surface settlement is incomplete",
         "not-established",
     )
     retained = packet.get("_retained_settlement")
