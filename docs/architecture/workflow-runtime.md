@@ -60,21 +60,30 @@ development sessions intact. On `aquarium-test-contract/v2` repositories,
 [preparation/QA handoffs](../../plugins/aquarium/skills/release-handler/references/release-preparation.md),
 [gate convergence](../../plugins/aquarium/skills/release-handler/references/gate-convergence.md),
 and [publication recovery](../../plugins/aquarium/skills/release-handler/references/publication-recovery.md)
-run a 5-stage pre-freeze convergence lifecycle: Stage 1 settles `CHANGELOG.md`
-and converges `$use-gaori` `base` -> `deploy` -> `test-release`; Stage 2 runs
-`Delta + Touched` BDD `tests/manual-e2e/` (`isolated-dir` default or
-`haepari-vm`) and loops any defect fix commit back through **both Stage 1 and
-Stage 2** without `manage_release_qa.py`'s legacy 1-attempt stop lock; Stage 3
-graduates deterministic checks and prunes obsolete entries (looping executable
-`tests/` edits through Stage 1 — plus Stage 2 for distributed/skill paths — to
-re-establish `qa_evidence_candidate_sha`, while allowing at most one pure
-`tests/manual-e2e/**`-only curation direct child as `release_basis`); Stage 4
-cuts metadata-only `[REL] Release v<version>` (`release_sha`); and Stage 5 runs
-dieted `make release` (`commit-before-gate` on packaged repos) or fast metadata
-checks (`gate-before-commit` on `AQTEST-007` omitted-`make release` repos like
-`aquarium`), followed by ordered `inspect_publication_state.py` `v5` publication
-(`exact` or `approved_qa_neutral_descendant`) with zero `~/.local` host
-overwrite ([ADR-0008](../architecture-decision-records/0008-separate-development-and-production-environments.md)).
+compress the 5-stage pre-freeze convergence lifecycle onto a **2-Gate Execution
+Envelope**: `Pre-Gate 1` performs zero-stop read-only discovery; `Gate 1`
+(`Release Execution Envelope`) approves target SemVer, mode, Stage 1 settlement
+diff, Stage 1–2 plans, conditional one-time `approved_qa_neutral_descendant`
+pre-authorization (one pure non-distributed `tests/manual-e2e/**` direct child
+proven across all six conditions by the independent Evaluator), Stage 4–5
+metadata/gate commands, optional provisional next-cycle `Unreleased` heading, and
+bounded local `$aquarium:task-commit` authority (`settlement`, non-distributed
+`tests/**` & `tests/manual-e2e/**` curation, Stage 4 `[REL]`), running Stages
+1–5 local gate + `Publication readiness` continuously; `Conditional Stop 1-A`
+pauses strictly on the five boundary exceptions (distributed/`CHANGELOG.md`
+semantic drift, post-`[REL]` Stage 5 failure on `commit-before-gate` repos,
+invalid/failed-eligibility QA-neutral claim, interactive `haepari-vm` /
+`light`-mode SHA drift, or remote/tag/Release conflict); and `Gate 2`
+(`Irreversible Publication Bundle`) collects one Go/No-Go approval while keeping
+internal `inspect_publication_state.py` `v5` checks before and after
+`push_main -> create_and_push_tag -> create_hosted_release -> verify_complete`
+(revoking remaining grants immediately on `stop`, unexpected `advanced` remote
+drift, or failed `Publication completion`, and otherwise finishing next-cycle
+`Unreleased` commit + push uninterrupted) with zero `~/.local` host overwrite
+([ADR-0008](../architecture-decision-records/0008-separate-development-and-production-environments.md)).
+Pre-`v0.1.25` Sync Window 1 maintainer sessions read checkout-local
+`skills/{release-handler,tool-adoption,task-commit,task-close}` and
+`references/release-notes.md` directly by path under the `ADR-0008` bridge.
 Standalone checks run via `$aquarium:release-handler --manual-e2e [ID|domain|all]`
 (`--qa-only` alias). Legacy `$aquarium:release-qa` and `manage_release_qa.py`
 remain on disk solely for unmigrated `v1` repositories, 34-skill parity, and
@@ -143,26 +152,34 @@ introduced.
 ## Tool-adoption Podway v3 composition
 
 [`$aquarium:tool-adoption`](../../plugins/aquarium/skills/tool-adoption/SKILL.md)
-adopts newly released versions of Aquarium's 9 closed `irootkernel/*` ecosystem
-tools inside `irootkernel/aquarium` by composing existing Podway `v3` Procedures
-and `CO/EE/TE/TO/SO` role machinery without adding a duplicated Procedure family
-or changing `adaptive_*.py` runtime ownership checks. Stage 0 runs a fail-closed
-canonical Aquarium source-repository guard (zero writes on any other repository,
-compensating for ZCode `0.18.0`'s unenforced `disable-model-invocation: true`).
-Stage 1 runs read-only upstream intake and `audit_tool_adoption.py --mode baseline`,
-then enters `new-feature` (`aquarium-design-v3` + `aquarium-design-default-v3`,
-omitting `target.design.caller` so `adaptive_squad.py:design_return` stays untouched)
-to register one adoption Epic or single `EPIC-000` Task plus a mandatory temporary
-Work Dossier, commit registration (`Aquarium-Workflow: aquarium:new-feature`),
-and settle Stage 1 (`completed` + `handed_off` Design finalization when Podway is
-active, or accepted content plus the verified registration commit under
-`--podway-opt-out`). After Stage 1 settlement and a separate explicit Delivery
-plan and execution-envelope approval (disclosing Podway prior-session auto-archive),
-Stage 2 starts in the same conversation via direct-read handoff to `epic-handler`
-(default: `epic-handler-goal-v3` + `epic-handler-validation-v3`), `epic-squad`
-(explicit opt-in), or `task-handler` (single `EPIC-000` Task: `aquarium-task-v3`),
-preserving each handler's native `Aquarium-Workflow:` attribution and leaving all
-21 shipped YAML and 8 JSON Podway `v3` assets unchanged.
+adopts newly released versions of Aquarium's closed 9-tool `irootkernel/*`
+ecosystem catalog inside `irootkernel/aquarium` by composing existing Podway
+`v3` Procedures and `CO/EE/TE/TO/SO` role machinery without adding a duplicated
+Procedure family or changing `adaptive_*.py` runtime ownership checks or any
+shipped Podway `v3` YAML/JSON asset. Stage 0 runs a fail-closed canonical
+Aquarium source-repository guard (zero writes on any other repository,
+compensating for ZCode `0.18.0`'s unenforced `disable-model-invocation: true`),
+and Stage 1A runs read-only upstream intake plus `audit_tool_adoption.py --mode baseline`.
+**Track A** (Tier 1 non-breaking single-Task `EPIC-000` leaving
+`CANONICAL_TRUSTED_SKILLS` and Podway `v3`/`adaptive_*.py`/`aquarium-status`
+untouched) skips `aquarium-design-v3` and `docs/todo/TODO-<SLUG>.md`, entering
+`$aquarium:task-handler` (`aquarium-task-v3` or `--podway-opt-out`) directly in
+`2` `source == "user"` gates (`Gate 1` `record-plan` envelope -> `TASK-NNN`
+`In Progress` -> continuous `TO`/`SO` -> `In Review` -> review/`TE`, escalating
+fail-closed to Track B on Tier 2/3 or `CANONICAL_TRUSTED_SKILLS` drift; `Gate 2`
+bundled `$aquarium:task-close` `Completed` + 3-question approval +
+`$aquarium:task-commit`). **Track B** (Tier 2/3 breaking, multi-Task `EPIC-NNN`,
+`squad`, `register-only`, `--with-dossier`, or escalated adoptions) uses `3`
+`source == "user"` gates across `new-feature` (`aquarium-design-v3`, omitting
+`target.design.caller`, temporary Work Dossier; `Gate 1` combined `approve-diff`
++ registration commit) and same-conversation Stage 2 (`Gate 2` `P06`
+`epic-handler`/`epic-squad` Delivery envelope for `EPIC-NNN` or `task-handler`
+`record-plan` envelope for single-Task `EPIC-000`; `Gate 3` combined final
+acceptance + closeout commit deleting the Dossier at Epic closeout for `EPIC-NNN`
+or inside pre-review `task-document` keeping `EPIC-000` `In Progress` for
+single-Task `EPIC-000`). Pre-`v0.1.25` Sync Window 1 sessions read checkout-local
+`skills/{tool-adoption,task-commit,task-close}` directly under the `ADR-0008`
+bridge.
 
 ## In-flow Auto-Dossier Podway v3 composition
 
