@@ -9,15 +9,16 @@ validation. The managed Procedures record route-specific recovery
 evidence; provider dispatch and report wording still require observed-agent
 acceptance.
 
-The [migration contract](../../plugins/aquarium/references/herdr-migration.md)
-defines selected-route setup and preserved Orca-era state. Prior source identity,
-native validity, handler compatibility and route membership are distinct.
-An active or uncertain legacy executor blocks a replacement review until its owner
-establishes safe state; the current package never invokes Orca to settle it.
-Completed evidence keeps its provenance, findings and consumed ordinals, while
-an incomplete checkpoint keeps its pending ordinal. Source updates affect only
-successors, and a snapshot that cannot record a required decision takes its
-supported stop and separately authorized lifecycle path.
+Under [ADR-0019](../architecture-decision-records/0019-single-herdr-core-runtime-and-c-prefix-agent-panes.md),
+legacy `herdr-tui`, `dev-herdr`, and `herdr-migration.md` are retired. Prior
+source identity, native validity, handler compatibility and route membership
+remain distinct. An active or uncertain legacy executor blocks a replacement
+review until its owner establishes safe state; the current package never invokes
+Orca or `herdr-tui` to settle it. Completed evidence keeps its provenance,
+findings and consumed ordinals, while an incomplete checkpoint keeps its pending
+ordinal. Source updates affect only successors, and a snapshot that cannot
+record a required decision takes its supported stop and separately authorized
+lifecycle path.
 
 ## Purpose and authority
 
@@ -43,7 +44,7 @@ preferred route.
 | Route | Availability and behavior |
 | --- | --- |
 | `mulgae` | Economical specialist review, the starting recommendation for small bounded work. It owns live-source admission, selected-role execution, provider-free publication reconciliation, findings, CI and retention under the Mulgae contract. A new root after terminal failure requires explicit authority; verified active-provider composites remain readable under their original lineage. Public reads and exports refuse direct or transitive retired-provider lineage with `retired_provider_artifact`. |
-| `herdr` | Requires an explicitly selected reviewer and a Herdr-supported target. The selected local TUI or Core adapter supervises one fresh main reviewer. The main uses multiple native subagents and adds UI expertise when applicable. Admission requires actual team reports, submission/activity correlation and the complete synthesis. |
+| `herdr` | Requires an explicitly selected reviewer and a Herdr-supported target. The single `herdr-core` (`hc`) runtime (`ADR-0019`) supervises one fresh main reviewer (`c-rev-<id>` <-> `[C] rev-<id>`). The main uses multiple native subagents (or `--parent` `c-rev-<id>-<seat>` terminals) and adds UI expertise when applicable. Admission requires actual team reports, submission/activity correlation and the complete synthesis. |
 | `subagent-review` | Requires explicit selection and three fresh base host reviewers, plus one UI/UX specialist for UI-related work. The expected team reviews one target and Brief; Aquarium aggregates their reports. |
 | `waived` | Launches no delegated reviewer. The coordinator performs the required criterion assessment from current authorized evidence and records `review waived`, its authority, reason, and assurance limitation. |
 
@@ -118,10 +119,11 @@ approval. That choice remains the default for every later assessment checkpoint.
 Herdr selection records the reviewer kind in the selection summary and carries
 any requested native model and effort in the Review Brief. Apply the
 [shared runtime selector](../../plugins/aquarium/references/herdr-supervision.md#select-a-runtime-for-new-work)
-for a new operation. Keep Herdr as the selected route on either adapter and use the
-recorded handle for recovery. A linked Squad Channel checkpoint accepts either
-adapter after preflight verifies the approved binding. Hold before launch or
-Brief transmission on an unsupported or mismatched binding. Each delegated route
+for a new operation. Keep Herdr as the selected route on `herdr-core` and use
+the recorded `{endpoint, terminal, occupant}` handle for recovery. A linked
+Squad Channel checkpoint requires `adapter: "herdr-core"` after preflight
+verifies the approved binding. Hold before launch or Brief transmission on an
+unsupported, legacy `herdr-tui`, or mismatched binding. Each delegated route
 records its source scope and transmission boundary. Selecting `waived` records
 the target, the explicit waiver, its reason, and the resulting assurance limitation.
 

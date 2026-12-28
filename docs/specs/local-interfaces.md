@@ -600,43 +600,39 @@ review/acceptance/grants remain ordinary workflow responsibilities.
 ## Herdr operation handles
 
 The [shared supervision contract](../../plugins/aquarium/references/herdr-supervision.md#shared-runtime-selection-and-operation-handles)
-defines selection, delivery, recovery, and cleanup. Herdr Review and handler
-checkpoints record the selected handle. Standalone Repeat uses that binding.
-Squad Channel participants and linked review checkpoints accept both adapters.
+defines single-runtime **`herdr-core` (`hc`)** selection, delivery, recovery,
+and cleanup (`ADR-0019`, partially superseding `ADR-0012` dual-runtime
+selection; legacy `herdr-tui`, `dev-herdr`, omitted-adapter Herdr claims, and
+`{herdr_session, pane}` handles fail closed). Herdr Review and handler
+checkpoints record the verified `herdr-core` handle. Standalone Repeat uses that
+binding. Squad Channel participants and linked review checkpoints require
+`adapter: "herdr-core"`.
 
 The Channel participant `runtime` is `{adapter, public_handle,
-runtime_session, address}` with exactly those four keys and an explicit adapter.
-Its address has exactly the fields for that adapter.
-Role identity, reservation, Writer-fence, and producer evidence use the flat
-projection for `route: "herdr"`.
+runtime_session, address}` with exactly those four keys, `adapter:
+"herdr-core"`, and `address: {endpoint, terminal, occupant}`. Role identity,
+reservation, Writer-fence, and producer evidence use the flat projection for
+`route: "herdr"`.
 
-| Channel field | `herdr-tui` projection | `herdr-core` projection |
-| --- | --- | --- |
-| `adapter` | Effective `herdr-tui` if the flat record omits `adapter` | Required `adapter: "herdr-core"` |
-| `public_handle` | `public_handle` | `public_handle` |
-| `runtime_session` | `runtime_session` | `runtime_session` |
-| `address` | `{herdr_session, pane, occupant}` becomes flat `herdr_session`, `pane`, `occupant` | `{endpoint, terminal, occupant}` becomes flat `endpoint`, `terminal`, `occupant` |
+| Channel field | `herdr-core` projection |
+| --- | --- |
+| `adapter` | Required `adapter: "herdr-core"` (omitted or `"herdr-tui"` fails closed) |
+| `public_handle` | `public_handle` |
+| `runtime_session` | `runtime_session` |
+| `address` | `{endpoint, terminal, occupant}` becomes flat `endpoint`, `terminal`, `occupant` |
 
-Preserve retained TUI records byte for byte. Live TUI handles and full identity
-proofs, including reservations, Writer fences, and original author reports,
-require `herdr_session`, `pane`, and `occupant`. A complete flat TUI identity
-may still omit `adapter`. Keep the explicit `adapter: "herdr-tui"` in existing
-Channel envelopes. Hold on incomplete or mixed live handles and full proofs.
-
-For re-entry, `retained_assessment_actor_keys` continues to read pinned
-original TUI assessments with `herdr_session` and `occupant` and the existing
-route, `public_handle`, and `runtime_session` checks. This read path accepts
-records without `pane` or `adapter` and preserves their bytes. Core pinned
-assessments require explicit `adapter: "herdr-core"`, `endpoint` and `occupant`.
-They can omit `terminal`. The observed route can be in `route` or
-`execution.route`. The two values must agree when both are supplied.
+`HERDR_FIELDS` in `adaptive_channel.py` retains `"herdr_session"` and `"pane"`
+strictly as forbidden legacy keys so contaminated `native` actors and legacy
+Herdr payloads fail closed. For re-entry, `retained_assessment_actor_keys`
+requires explicit `adapter: "herdr-core"`, `endpoint`, and `occupant` (it may
+omit `terminal`). The observed route can be in `route` or `execution.route`;
+both must agree when supplied.
 
 Reservation, Writer-fence, and producer evidence must match the complete
 recorded identity. Deduplication and author separation compare
 `public_handle` and `runtime_session` across routes. Scope the native occupant
-key to `(adapter, endpoint, occupant)` for Core or `(adapter, herdr_session,
-occupant)` for TUI. Also check concurrent seat collisions on `(adapter,
-endpoint, terminal)` or `(adapter, herdr_session, pane)` respectively.
+key to `("herdr-core", endpoint, occupant)` and check concurrent seat
+collisions on `("herdr-core", endpoint, terminal)`.
 
 For standalone and handler reviews, `public_handle` identifies the reviewer in
 the original operation evidence and `runtime_session` identifies the reviewer
@@ -698,16 +694,49 @@ paths and raw environment values are omitted from stdout. Exit codes: `0` ready
 and continuity matched; `1` unavailable, incompatible, or mismatch; `2`
 invalid CLI arguments.
 
-For TUI, confirm the live occupant with `herdr agent get`. Keep `tab_id` only in
-transient standalone or handler evidence for closing a created empty tab,
-outside the Channel or flat identity. Repeat can read intact pre-envelope
-`fec27ba` standalone records in memory under the
-[Repeat continuity contract](../../plugins/aquarium/references/herdr-review-repeat.md#prior-binding-continuity-and-closed-pane-recovery).
+### Dual-name planning and non-focus UI adoption (`herdr_core_pane.py`)
+
+Run `python3 -I -S -B <plugin-root>/shared/herdr_core_pane.py` (stdlib-only,
+`RETAINED` across Wave 4B alongside `probe_herdr_core.py`, never auto-starting
+`hc`, never invoking focus commands, and never emitting raw socket paths) to
+plan and adopt `herdr-core` agent panes under `ADR-0019`:
+
+- `normalize --role <rev|ee|te|to|so|co|ex|tether> --id <token> [--seat <seat>] [--owner tether]`:
+  maps valid identifiers deterministically onto lowercase ASCII `core_slug`
+  (`^c-(rev|ee|te|to|so|co|ex|tether)-[a-z0-9_-]{1,28}$`, `<= 32` chars) and
+  `ui_title` (`[C] <role>-<suffix>` for top-level panes; `c-rev-<suffix>-<seat>`
+  for `--parent` specialist children), always emitting `subagent_pane=1` plus
+  `owner=tether` when `--owner tether` is supplied.
+- `plan-spawn --role <role> --id <token> --cwd <abs-path> [--seat <seat> --parent <terminal>] [--owner tether] [--session <name> | --socket <path>]`:
+  validates readiness via `probe_herdr_core.py`, emits deterministic `hc_argv`
+  (`hc run --bg --json`, `--no-parent` or `--parent`, `--no-notify`, `--name`,
+  `--cwd`, `--label`), adds `herdr.space` and `herdr.tab` (`tb<32-hex>`) labels
+  only for top-level `"default"`-session spawns matching a local `Herdr.app`
+  Space (`ui_adoption_mode: "herdr_app_space_tab"` vs. `"headless_noop"`), and
+  reports path-free `endpoint_pin_required` and `endpoint_env_key` (`HC_SESSION`
+  or `HC_SOCKET`) so callers pin the spawned `hc` subprocess to match the probed
+  endpoint.
+- `adopt-ui --terminal <id-or-slug> --ui-title <title> [--tab-id <id>] [--session <name> | --socket <path>] [--retries <1..20>] [--retry-delay <0..5>]`:
+  performs bounded `herdr-app ls` lookup retries against local Spaces
+  (`machine == null`) on the `"default"` session only, then one non-focus
+  `herdr-app do tab.rename` and, when a pane ID is present, one `pane.rename`
+  (returning `rename_failed` with exit `1` immediately on rename failure); on
+  non-`"default"` endpoints, absent/unreachable `herdr-app`, or un-adopted
+  terminals after retries, returns `status: "headless_noop"` with exit `0`.
+
+Output conforms to `aquarium.herdr-core-pane/v1`. Exit codes: `0` success or
+`headless_noop`; `1` precondition, probe, or rename failure; `2` invalid CLI
+arguments or grammar.
+
+Legacy pre-envelope `fec27ba` standalone `herdr-tui` Repeat records fail closed
+under the
+[Repeat continuity contract](../../plugins/aquarium/references/herdr-review-repeat.md#prior-binding-continuity-and-closed-pane-recovery)
+and require a fresh `$aquarium:herdr-review` on `herdr-core`.
 
 Epic Squad applies the shared selector to explicitly profiled Herdr roles.
-Omitted profiles run natively. Keep the original transport through recovery.
-`Release Evaluator` and `Release Executor` remain valid shared descriptors, and
-ordinary Release Handler roles remain native.
+Omitted profiles run natively. Keep the original `herdr-core` transport through
+recovery. `Release Evaluator` and `Release Executor` remain valid shared
+descriptors, and ordinary Release Handler roles remain native.
 
 ### Read-only CodeGraph probe (`probe_codegraph.py`)
 
@@ -1110,12 +1139,13 @@ A matching open readback restores readiness. `CHN_CLOSED` on the tracked
 UUID records `closed` and blocks Herdr readiness. Both refusals preserve
 the UUID and its bindings.
 Participants are keyed by exact handle and carry `{role, runtime, status}`
-with `active` or `removed` status. The TUI runtime is `{adapter:
-"herdr-tui", public_handle, runtime_session, address: {herdr_session, pane,
-occupant}}`. Core uses `adapter: "herdr-core"` and `address: {endpoint, terminal,
-occupant}` under the same [runtime envelope](#herdr-operation-handles). The main row and rows without
-verified runtime evidence use null runtime. The caller carries the same
-checkpoint through successor and resume in `qualification.current_action_checkpoint`.
+with `active` or `removed` status. The `herdr-core` runtime is `{adapter:
+"herdr-core", public_handle, runtime_session, address: {endpoint, terminal,
+occupant}}` under the same [runtime envelope](#herdr-operation-handles). Legacy
+`"herdr-tui"` and omitted-adapter Herdr envelopes fail closed (`ADR-0019`). The
+main row and rows without verified runtime evidence use null runtime. The caller
+carries the same checkpoint through successor and resume in
+`qualification.current_action_checkpoint`.
 
 `native.squad_channel_pending` holds only an unresolved call, shaped
 `{kind: "sorage-channel", operation}`. Supply null `pending` when no call

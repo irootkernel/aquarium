@@ -438,7 +438,7 @@ Practical non-sensitive notes for macOS UTM guest verification:
   before `consumer-cleanup` so `config_sha256` matches `prepared.json`.
 - **ZCode Desktop (`herdr-zcode --runtime core`)**: Run
   `herdr-zcode prepare-isolated` from inside the guest's GUI Aqua session
-  (such as an interactive terminal or Herdr TUI pane) rather than a headless
+  (such as an interactive terminal or `herdr-core` pane) rather than a headless
   SSH shell so macOS Keychain access succeeds. Keep projected auth files and
   account hashes out of exported originals, pass `--consume-auth-file`, verify
   auth file removal before sending input, match exact catalog model casing, and

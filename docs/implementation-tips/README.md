@@ -9,7 +9,7 @@ This index owns **AS-IS** non-normative maintainer guidance for changing, verify
 | [Changing skills](changing-skills.md) | Entrypoint ownership, `< 24,000`-byte budgets, 3-class gating, three-tier four-host runtime adapter, shared references, approvals, directory guidance, and cross-skill handoffs |
 | [Changing Procedures](changing-procedures.md) | Podway v3 Base and Execution Group v1 graph ownership, versioning, adaptive maintenance, installation bytes, and compatibility matrix rules |
 | [Changing inspectors](changing-inspectors.md) | Conservative local inspection, versioned schemas, `plugin_manifest.py`, host-scoped flags, bytecode hygiene (`-B`), and safe fixture testing |
-| [Qualifying Herdr review](qualifying-herdr-review.md) | Target, reviewer, TUI/Core adapter lifecycle, Repeat consensus follow-up, recovery, migration, and peer-route evidence rules |
+| [Qualifying Herdr review](qualifying-herdr-review.md) | Target, reviewer, single `herdr-core` (`[C]` / `headless_noop`) lifecycle, Repeat consensus follow-up, recovery, legacy refusal, and peer-route evidence rules |
 | [Testing and releasing](testing-and-releasing.md) | Change-to-check mapping, aggregate development gate, Full/Light release modes, and ordered publication verification |
 
 ## Starting Point

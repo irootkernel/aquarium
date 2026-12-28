@@ -173,8 +173,8 @@ Composition and commit use that same basis; future unverified work cannot become
 a current Task defect, and current defects cannot be assigned to future work.
 Task-owned remediation retains its distinct correction grant. Integration,
 Validation correction groups and closeout still assess their full original scope.
-Mixed Squad runs require Sorage `v0.1.6+` Channel support across `herdr-tui`,
-`herdr-core`, read-only `herdr-zcode` Support Operators (scoped to worker
+Mixed Squad runs require Sorage `v0.1.6+` Channel support across `herdr-core`,
+read-only `herdr-zcode` Support Operators (scoped to worker
 reporting only), and linked `herdr-review`. Cross-project Exchange in Squad is
 Coordinator-only and routes mid-Epic cross-repo scope changes through Podway v3
 [Design Regression](../../plugins/aquarium/references/adaptive-execution.md#design-regression)
@@ -239,7 +239,7 @@ The [Mulgae review contract](../../plugins/aquarium/references/mulgae-review-con
 
 Each enabled route retains its native target vocabulary. Standalone Mulgae Review accepts `workspace`, `stage`, `head`, `commit`, or `diff`; Herdr Review accepts `staged`, `HEAD`, one commit, or a two-dot or three-dot range. A roadmap task, epic, or explicitly scoped special investigation must resolve to a target supported by the selected route. Dirty working-tree content is never silently added to a committed target.
 
-Subagent Review dispatches three fresh base reviewers in the Coordinator harness plus a UI/UX specialist when applicable for one exact target and Review Brief, either standalone or as the explicitly selected embedded route. It does not discover or invoke Dolgorae. Mulgae runs providers from a neutral reviewer home with native read-only restrictions and retains reports and selected evidence under `.mulgae/`. It creates no full-source snapshot or replay archive; callers maintain workspace/index state through completion. Native source identity records selector metadata and resolved Git operands. Herdr Review uses one fresh requested main reviewer on the local TUI or Core adapter selected under [Herdr supervision](../../plugins/aquarium/references/herdr-supervision.md). The main uses multiple native subagents and includes UI expertise when applicable. Admission requires actual team reports, submission/activity correlation and a complete synthesis. Enabled workflows receive the same purpose and Review Brief, while native source access, storage, transport, and lifecycle remain backend-owned and need not match. Subagent Review reports only observed host delegation provenance and claims no other backend guarantees.
+Subagent Review dispatches three fresh base reviewers in the Coordinator harness plus a UI/UX specialist when applicable for one exact target and Review Brief, either standalone or as the explicitly selected embedded route. It does not discover or invoke Dolgorae. Mulgae runs providers from a neutral reviewer home with native read-only restrictions and retains reports and selected evidence under `.mulgae/`. It creates no full-source snapshot or replay archive; callers maintain workspace/index state through completion. Native source identity records selector metadata and resolved Git operands. Herdr Review uses one fresh requested main reviewer (`c-rev-<id>` <-> `[C] rev-<id>`) on single-runtime `herdr-core` (`hc`, `ADR-0019`) under [Herdr supervision](../../plugins/aquarium/references/herdr-supervision.md). The main uses multiple native subagents (or `--parent` `c-rev-<id>-<seat>` terminals) and includes UI expertise when applicable. Admission requires actual team reports, submission/activity correlation and a complete synthesis. Enabled workflows receive the same purpose and Review Brief, while native source access, storage, transport, and lifecycle remain backend-owned and need not match. Subagent Review reports only observed host delegation provenance and claims no other backend guarantees.
 
 For Herdr Review, `staged` means the current `HEAD`-to-index change reviewed through `git diff --cached`; workspace and dirty targets are unavailable to Herdr. Explicit standalone `$aquarium:herdr-review` invocations default to `staged` while requiring an explicit reviewer kind (implicit natural-language selection still requires both explicit target and explicit reviewer), remain strictly report-only and never stage files, stop with exact unstaged/untracked paths when `staged` is empty, and allocate a unique per-operation helper/agent name. Herdr Review and Subagent Review are static, run no tests or builds, and report adjudicated findings without remediation. Herdr reviewers must preserve source files, tracked and non-ignored worktree files, and Git state. All Herdr reviewers may retain review-related temporary files, native state, tool output, and reports outside the worktree or in Git-ignored runtime paths within it. External locations include `/tmp` or `/private/tmp`. They return the paths of retained report files used to deliver the result with bounded adapter-specific operation and reviewer references. Permitted external files and ignored runtime writes do not require warnings, extra checks, approval, or another review. These restrictions are workflow contracts for same-user processes, not an operating-system sandbox.
 
@@ -247,9 +247,9 @@ Handler-delegated, approved-envelope and direct `$aquarium:task-review`
 checkpoints close their owned pane or terminal immediately after admission and
 evidence recording, with any linked Squad Channel child recovery completed
 first. Direct standalone `$aquarium:herdr-review` retains its owned resource
-by default and reports its exact TUI session, `pane_id`, optional created
-`tab_id` and agent name, or the Core `endpoint`, terminal address and reviewer
-identity. Closure is separate when follow-up is skipped or concludes.
+by default and reports its exact Core `endpoint` (verified `core.id`),
+terminal address, `core_slug`/`ui_title`, and reviewer identity. Closure is
+separate when follow-up is skipped or concludes.
 
 Standalone [Herdr Review Repeat](../../plugins/aquarium/references/herdr-review-repeat.md)
 uses the original adapter and binds from the admitted result in the current

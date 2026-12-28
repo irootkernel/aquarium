@@ -81,6 +81,7 @@ Do not tag forward-surviving suites (`test_task_commit_gate.py`,
 `test_release_orchestration_fixture_cli.py`, `test_vm_host_wrapper_unit.py`,
 `test_tool_catalog_schema_unit.py`, `test_repo_config_unit.py`,
 `test_probe_herdr_core_unit.py`, `test_probe_herdr_core_int.py`,
+`test_herdr_core_pane_unit.py`,
 `test_probe_codegraph_unit.py`) with
 `legacy_v01_adaptive`. Module-level `pytestmark` on `tests/test_inspect_tools.py`
 preserves its `unittest.TestCase` class under `AQ-WAIVER-001`.
@@ -163,7 +164,7 @@ broker operation, deletion, commit, or publication.
 | Selected review route on a prior Procedure and after context restoration | Reject unsupported routes before dispatch; preserve the exact live operation and supported recovery without silent provider or route changes. |
 | Blocker at ordinal four and one additional authorized correction | Stop at an unset user choice; consume one granted correction and confirmation once, then ask again if a blocker remains. |
 | Task resume with an optional plan artifact | Verify the exact attached digest and size; changed or missing content blocks implementation, while absence of an optional artifact remains valid. |
-| Staged Herdr review, pane lifecycle, and `herdr-review-repeat` | Dispatch explicit standalone `staged` default (report-only/no-stage, stopping on empty `staged` with exact paths, implicit still needing target+reviewer) with unique per-operation helper names and every canonical reviewer restriction; retain direct standalone pane by default with separate non-repeat/completion closure and abandoned-session `pane_id` disclosure while handler-delegated and direct `task-review` checkpoints (including Squad Channel recovery) close immediately; exercise `herdr-review-repeat` (`edit-and-converge` with `HEAD`-tip/clean-index guards, uniform pre-edit `index != worktree` options, cumulative post-stage and mid-round drift checks, and `index == worktree` check coverage; `discussion-only`; `Withdrawn`, immediate `DEADLOCKED` with retained pane until confirmed close, `NEEDS_USER_DECISION`, `USER_LIMIT_REACHED`, `INCOMPLETE`/`FAILED` including mid-dialogue pane exit and `--wait` cancellation, bind-time `working`/`blocked`/`unknown`, multiple-review disambiguation, embedded refusal, closed-pane confirmed seed restart, and deterministic `change-origin`). |
+| Staged Herdr review, terminal lifecycle, and `herdr-review-repeat` | Dispatch explicit standalone `staged` default on single-runtime `herdr-core` (report-only/no-stage, stopping on empty `staged` with exact paths, implicit still needing target+reviewer) with unique `c-rev-<id>` / `[C] rev-<id>` names (`herdr_core_pane.py`, `headless_noop` when headless or on custom endpoints) and every canonical reviewer restriction; retain direct standalone terminal by default with separate non-repeat/completion closure and abandoned-session handle disclosure while handler-delegated and direct `task-review` checkpoints (including Squad Channel recovery) close immediately; exercise `herdr-review-repeat` (`edit-and-converge` with `HEAD`-tip/clean-index guards, uniform pre-edit `index != worktree` options, cumulative post-stage and mid-round drift checks, and `index == worktree` check coverage; `discussion-only`; `Withdrawn`, immediate `DEADLOCKED` with retained terminal until confirmed close, `NEEDS_USER_DECISION`, `USER_LIMIT_REACHED`, `INCOMPLETE`/`FAILED` including mid-dialogue exit and `--wait` cancellation, bind-time `working`/`blocked`/`unknown`, multiple-review disambiguation, embedded refusal, closed-terminal confirmed seed restart, and deterministic `change-origin`). |
 | Task records, prose, dossier, and commit handoff | Settle the canonical record and required dossier decision before review; apply the final prose pass before capture; delegated member acceptance consumes only its applicable one-commit grant. |
 | Epic delivery through final acceptance | After one execution-envelope approval, complete each Task and owned correction with evidence, delegated acceptance, and its scoped commit; finish internal validation, prepare closeout, then wait for one actual user acceptance. Progress reports do not pause execution. |
 | Epic acceptance after correction or context restoration | Reconstruct the exact envelope, candidate, consumed grants and review ordinals; reject stale acceptance and duplicate grants, refresh affected evidence, and never attribute coordinator acceptance to the user. |
@@ -181,7 +182,7 @@ broker operation, deletion, commit, or publication.
 | Design QA and committed delivery input | Preserve raw PASS, REVISE, and FAIL separately from operation failure; route content corrections to their owner; document approval alone does not grant commit or implementation authority. |
 | War-room no-work and incomplete investigation | Require evidence that expected behavior holds for no-work, retain quality and approval, use canonical note owners or verified no-change, and leave unexplained symptoms incomplete. |
 | Status removal after path reuse or symlink replacement | Show and approve the exact stored row; preserve all revision and digest fences and leave replacement paths untouched. |
-| Cross-project Initiative orchestration (`$aquarium:initiative-commander`) | Follow the [Initiative Commander scenario](tests/vm/recipes/scenarios/initiative-commander.md): verify `plan-only` zero-mutation discovery, separate missing-SOT approval in `execute`, upfront Initiative Execution Envelope, isolated `DIRWS` (`0700`, zero `.git`) + `XREFS` child coexistence, v1 `source == "user"` Master escalations (child `P06`, final closeout, interactive prompts), `ADR-0012` `herdr-zcode` exclusion from `commander_launch`, Tier-1 exact-SHA reuse, pre-Validation `In Review` hold + Tier-2 isolated E2E + `pre-validation-remediation`, live Git/roadmap re-read `resume`, and Podway opt-out parity. |
+| Cross-project Initiative orchestration (`$aquarium:initiative-commander`) | Follow the [Initiative Commander scenario](tests/vm/recipes/scenarios/initiative-commander.md): verify `plan-only` zero-mutation discovery, separate missing-SOT approval in `execute`, upfront Initiative Execution Envelope, isolated `DIRWS` (`0700`, zero `.git`) + `XREFS` child coexistence, v1 `source == "user"` Master escalations (child `P06`, final closeout, interactive prompts), `ADR-0012` / `ADR-0019` `herdr-zcode` exclusion from `commander_launch`, Tier-1 exact-SHA reuse, pre-Validation `In Review` hold + Tier-2 isolated E2E + `pre-validation-remediation`, live Git/roadmap re-read `resume`, and Podway opt-out parity. |
 
 Complete applicable functional verification during development, before release
 preparation. Do not claim functional completion before Master confirms the
@@ -189,16 +190,17 @@ required outcomes or their explicitly delegated verification is settled.
 Producer source fixes, release, installation, activation, and cross-skill
 acceptance remain separate evidence classes.
 
-Herdr review, standalone `herdr-review-repeat` consensus follow-up, and
-migration qualification follow the
+Herdr review and standalone `herdr-review-repeat` consensus follow-up
+qualification follow the
 [observed-scenario guide](docs/implementation-tips/qualifying-herdr-review.md)
 and run on an installed exact candidate in the dedicated UTM macOS VM at host
-baseline. Both Codex and Claude reviewers must cover the four supported scopes
-and both review purposes, explicit standalone `staged` default (no-stage),
-unique per-operation naming, standalone pane retention/closure and orphan-pane
-boundaries versus embedded immediate closure, `herdr-review-repeat` hunk safety
-and semantic termination, actual readiness, output, recovery, embedded
-workflows, legacy state and peer routes. Keep reviewer identity and activity,
+baseline on single-runtime `herdr-core` (`hc`, `ADR-0019`). Both Codex and
+Claude reviewers must cover the four supported scopes and both review purposes,
+explicit standalone `staged` default (no-stage), unique `c-rev-<id>` / `[C] rev-<id>`
+naming and `headless_noop` fallback, standalone terminal retention/closure and
+orphan boundaries versus embedded immediate closure, `herdr-review-repeat` hunk
+safety and semantic termination, actual readiness, output, recovery, embedded
+workflows, legacy `herdr-tui` / stale `HERDR_ENV=1` refusal, and peer routes. Keep reviewer identity and activity,
 complete report, native operation outcome, dialogue consensus state (distinct
 from `APPROVE` and ordinals), criterion assessment and Master's manual result
 separate. Missing observations remain unverified; a fixture receipt or passing
@@ -820,7 +822,7 @@ behavior; they do not qualify downloaded distribution artifacts.
 
 ## Manual E2E
 
-Aquarium enrolls its repo-local BDD AI Agent Manual E2E catalog at [`tests/manual-e2e/README.md`](tests/manual-e2e/README.md) (seeded scenarios in [`tests/manual-e2e/four-host-vm-and-release.md`](tests/manual-e2e/four-host-vm-and-release.md)), superseding legacy `GATE-*` Design Gates on `aquarium-test-contract/v2` repositories. It covers high-regression behaviors that cannot run deterministically inside automated `base`, `deploy`, or `test-release` tiers (`ME2E-001` 4-host installed plugin discovery and startup, `ME2E-002` `test-setup` `v2` and dieted `make release` `SUITE=project-setup` enrollment, `ME2E-003` `release-handler` 5-stage pre-freeze convergence and `ADR-0008` zero-`~/.local`-mutation dry-run, and `ME2E-004` live Herdr Core/Sorage supervision and external-CLI compatibility smoke).
+Aquarium enrolls its repo-local BDD AI Agent Manual E2E catalog at [`tests/manual-e2e/README.md`](tests/manual-e2e/README.md) (seeded scenarios in [`tests/manual-e2e/four-host-vm-and-release.md`](tests/manual-e2e/four-host-vm-and-release.md)), superseding legacy `GATE-*` Design Gates on `aquarium-test-contract/v2` repositories. It covers high-regression behaviors that cannot run deterministically inside automated `base`, `deploy`, or `test-release` tiers (`ME2E-001` 4-host installed plugin discovery and startup, `ME2E-002` `test-setup` `v2` and dieted `make release` `SUITE=project-setup` enrollment, `ME2E-003` `release-handler` 5-stage pre-freeze convergence and `ADR-0008` zero-`~/.local`-mutation dry-run, and `ME2E-004` single `herdr-core` `[C]` / `headless_noop` supervision, Sorage Channel, and external-CLI compatibility smoke).
 
 Execution follows the two-tier isolation rule (`isolated-dir` default under `/tmp` or gitignored `/config.yaml` `isolation_dir`, escalating to `haepari-vm` whenever host or system pollution risk exists, plus `multi-device` when needed), runs on demand via `$aquarium:release-handler --manual-e2e [ID|domain|all]` (`--qa-only` alias), and runs at release Stage 2 on `Delta + Touched Catalog` intersections (`git diff previous_tag..HEAD` matched against backtick `Touches` globs) with mandatory Stage 3 graduation and curation before code freeze.
 
@@ -1546,21 +1548,29 @@ acceptance and release acceptance (`SUITE=release-acceptance`) remain separate.
 
 ### Herdr runtime verification
 
-Select `SUITE=herdr-runtimes MODE=manual make test-vm-host` for TASK-233
-under explicit VM authority. The
-[Herdr runtime scenario](tests/vm/recipes/scenarios/herdr-runtimes.md#guest-prerequisites)
+Select `SUITE=herdr-runtimes MODE=manual make test-vm-host` for the `9`
+single-`herdr-core` scenarios (`CASE_IDS` in
+`tests/vm/recipes/herdr_runtimes.py`: `standalone-core`,
+`handler-checkpoints`, `repeat-continuity`, `observer-timeout`,
+`caller-refusal`, `mixed-squad`, `zcode-core-support`, `zcode-role-refusal`,
+`restoration`; `ADR-0019` retired `standalone-tui`) under explicit VM
+authority. Pure `pytest` coverage for the Wave-4B-`RETAINED` dual-name and
+non-focus Space/Tab helper lives in `tests/unit/test_herdr_core_pane_unit.py`.
+The [Herdr runtime scenario](tests/vm/recipes/scenarios/herdr-runtimes.md#guest-prerequisites)
 defines the released baseline and sealed candidate inputs, attended guest
 prerequisites, and separate live-request authorization. Stage originals
 throughout the held Job and verify
 [guest restoration and native export](tests/vm/recipes/scenarios/herdr-runtimes.md#stage-restore-and-complete)
 in lifecycle order. The offline unit groups exercise identity fences,
-bundle construction, guest staging and host export. The
+fail-closed `herdr-tui` rejection, bundle construction, guest staging and host
+export. The historical
 [installed TASK-233 observations](tests/vm/README.md#task-233-installed-herdr-runtime-observations)
-record the `bb39c68` candidate's 10 passing scenarios, prior restoration
-failure, and verified zero-drift guest restoration and host comparison.
-Live `herdr-zcode --runtime tui` delivery, interactive ZCode permission-prompt
-resolution, fresh reseeding of an already-closed Repeat binding, and live
-Claude review remain `unverified` for this candidate.
+record the pre-`ADR-0019` `bb39c68` candidate's 10 passing scenarios, prior
+restoration failure, and verified zero-drift guest restoration and host
+comparison. Interactive ZCode permission-prompt resolution, fresh reseeding of
+an already-closed Repeat binding, live Claude review, and pre-`v0.1.25`
+single-`herdr-core` `[C]` `ME2E-004` smoke remain `unverified` for this
+candidate.
 Master's separate skill functional verification, overall Epic acceptance,
 host installation, and release acceptance (`SUITE=release-acceptance`)
 remain separate.
