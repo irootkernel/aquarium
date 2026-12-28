@@ -24,16 +24,16 @@ remedy benchmarking is duplicated across roles:
 - **Standalone reviews (`herdr-review`, `herdr-review-repeat`,
   `subagent-review`, `mulgae-review`, direct `task-review`) and future Wave 4B
   `$aquarium:agent-work`:** The invoking agent directly constructs the single
-  read-only `Evidence Verification Ledger` and runs the 3-step optimal solution
-  benchmark below once for every verified `Valid` finding (remaining strictly
+  read-only `Evidence Verification Ledger` and applies the proportional remedy
+  benchmarking tiers below once per verified `Valid` finding (remaining strictly
   report-only on static standalone runs).
 - **Embedded multi-role workflows (`epic-handler`, `epic-squad`,
   `epic-validator`, current `task-handler`):**
-  1. **Single initial Ledger built by `CO` (skipping the 3-step benchmark):**
+  1. **Single initial Ledger built by `CO` (skipping remedy benchmarking):**
      `CO` — the accountable owner of `review`, `task-record`, `epic-record`,
      and `final-review` — builds one initial read-only `Evidence Verification
      Ledger`, recording the reviewer's suggested remedy verbatim and
-     **skipping** the 3-step solution benchmark during initial Ledger
+     **skipping** proportional remedy benchmarking during initial Ledger
      construction.
   2. **Independent Evaluator confirmation (auditing the single Ledger, not
      rebuilding it):** The phase's independent report-only non-authoring
@@ -52,11 +52,12 @@ remedy benchmarking is duplicated across roles:
      while `EE` (`Epic Evaluator`) performs Validation `epic-assess`
      (`epic-validator`'s cold `Evaluator` performs `assess-final-review`, and
      `task-handler`'s Task `Evaluator` performs `assess-review`).
-  3. **Single 3-step benchmark, `Needs confirmation` checks, and bounded repair
-     (`TO`/`EX`):** Per
+  3. **Single proportional remedy benchmark, `Needs confirmation` checks, and
+     bounded repair (`TO`/`EX`):** Per
      [workflow-roles.md](workflow-roles.md#technical-support-and-failure-intake),
-     the assigned `TO` or `EX` owns technical diagnosis, runs the **3-step
-     active alternative-solution benchmark once** for verified `Valid` items,
+     the assigned `TO` or `EX` owns technical diagnosis, runs the
+     **proportional remedy benchmark once** for verified `Valid` items per
+     [Benchmark optimal solutions for Valid findings](#benchmark-optimal-solutions-for-valid-findings),
      executes authorized checks to resolve `Needs confirmation` items (or
      factual `SO` / non-author `TO`/`EX` support at evaluator-owned Actions),
      and implements bounded repairs. If diagnosis uncovers new falsifying
@@ -112,24 +113,37 @@ so follow-up continuations inherit one unified contract. Record per finding:
 | Proof / missing check | Positive checkable citation proof (`Invalid`: falsifying/caller-guard `path:line`, explicit Brief `non-goal`/exclusion, or quoted non-mandating clause), exact missing runtime/external check (`Needs confirmation`), or verified impact (`Valid`) |
 | Effective priority | `Blocker`, `Critical`, `High`, `Medium`, or `Low` |
 | Owner | Current requirement owner |
-| Disposition & remedy | Proposed or applied disposition, plus **Recommended Optimal Solution** and rationale for `Valid` findings (verbatim reviewer suggestion in `CO`'s initial embedded Ledger until `TO`/`EX` runs the 3-step benchmark once; repeat continuations also carry worker/reviewer consensus statuses; keep an unresolved `Needs confirmation` item explicitly open with its exact missing runtime/external check rather than conflating it with `Disputed (Not Changed)` counter-evidence, and never silently withdraw it) |
+| Disposition & remedy | Proposed or applied disposition, plus **Recommended Optimal Solution** and rationale for `Valid` findings needing a correction (verbatim reviewer suggestion in `CO`'s initial embedded Ledger until `TO`/`EX` runs proportional remedy benchmarking once; skip benchmarking on code-unchanged deferrals; repeat continuations also carry worker/reviewer consensus statuses; keep an unresolved `Needs confirmation` item explicitly open with its exact missing runtime/external check rather than conflating it with `Disputed (Not Changed)` counter-evidence, and never silently withdraw it) |
 
 ### Benchmark optimal solutions for Valid findings
 
-For every verified `Valid` finding, never blindly copy the reviewer's
-`smallest remediation`. Preserve the valid defect when rejecting an excessive
-or goal-harming remedy, and run the 3-step evaluation **once** per the
-Single-Ledger Role Pipeline above (directly by the invoking agent on standalone
-reviews and future Wave 4B `$aquarium:agent-work`; by assigned `TO`/`EX` after
-`CO`'s initial Ledger and Evaluator confirmation on embedded multi-role runs):
+Never blindly copy the reviewer's `smallest remediation`. Preserve the valid
+defect when rejecting an excessive or goal-harming remedy, and apply **one** of
+three exhaustive proportional tiers **once** per the Single-Ledger Role
+Pipeline above (directly by the invoking agent on standalone reviews and future
+Wave 4B `$aquarium:agent-work`; by assigned `TO`/`EX` after `CO`'s initial
+Ledger and Evaluator confirmation on embedded multi-role runs):
 
-1. Audit the reviewer's suggested fix for goal preservation, regression or
-   side-effect risk, and surrounding architectural contracts.
-2. Actively inspect neighboring modules, shared helpers, and established
-   repository patterns to check whether a cleaner, more durable, or lower-risk
-   alternative exists.
-3. Record the **Recommended Optimal Solution** alongside a concise rationale
-   explaining why it improves upon (or confirms) the reviewer's proposal.
+1. **Code-unchanged deferrals (`low-deferred-feedback`, `low-todo-candidate`):**
+   Record the canonical future-work entry and **skip remedy benchmarking
+   completely**.
+2. **Eligible isolated-effect local fixes (`local-verified-fix`,
+   `low-self-evident-fix`, `low-bounded-fix` meeting this contract's eligibility
+   rules below):** Execute **Step 1** (goal preservation and direct regression
+   risk audit) and **Step 3** (1-line **Recommended Optimal Solution**
+   rationale), **explicitly skipping Step 2 neighboring-module and shared-helper
+   exploration** so bounded local defects close with minimal edits.
+3. **All other verified `Valid` findings** (including any finding requiring
+   design, module-boundary, shared-interface/schema, cross-file contract,
+   security/privacy, data-integrity, migration, or concurrency judgment): Run
+   the **full 3-step benchmark**:
+   1. Audit the reviewer's suggested fix for goal preservation, regression or
+      side-effect risk, and surrounding architectural contracts.
+   2. Actively inspect neighboring modules, shared helpers, and established
+      repository patterns to check whether a cleaner, more durable, or
+      lower-risk alternative exists.
+   3. Record the **Recommended Optimal Solution** alongside a concise rationale
+      explaining why it improves upon (or confirms) the reviewer's proposal.
 
 For every finding, also record acceptance, partial acceptance or rejection with
 reasons and evidence, the actual correction and checks when applied, remaining
@@ -271,7 +285,9 @@ preserving all route-specific sections and embedded handoff fields):
    `Low`**.
 2. **Verified Valid Findings & Recommended Optimal Solutions**, ordered by
    effective priority (`Blocker` -> `Low`), pairing verified root-cause
-   evidence with the benchmarked optimal solution and rationale.
+   evidence with the proportional-tier remedy and rationale (full 3-step
+   benchmark, 1-line local-fix rationale skipping Step 2, or skipped-benchmark
+   deferral note).
 3. `Needs confirmation` items naming the exact missing runtime or external check
    that static inspection cannot settle.
 4. **Rejected (`Invalid`) Findings Summary**, separated below valid items with

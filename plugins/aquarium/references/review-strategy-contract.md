@@ -39,16 +39,20 @@ universal admission requirement. Preserve real correctness, security,
 data-integrity and native-contract defects and missing required evidence.
 
 Optional future hardening and aesthetic preferences do not become blockers by
-being mentioned. Assess the defect separately from its suggested remedy. For
-every verified `Valid` finding, run the 3-step active solution benchmarking in
+being mentioned. Assess the defect separately from its suggested remedy. Apply
+the three-tier proportional remedy benchmarking in
 [finding-disposition.md](finding-disposition.md#benchmark-optimal-solutions-for-valid-findings)
-instead of blindly copying the reviewer's `smallest remediation`: (1) audit the
-suggested fix for goal preservation, regression or side-effect risk, and
-surrounding architectural contracts; (2) inspect neighboring modules, shared
-helpers, and established repository patterns for cleaner, more durable, or
-lower-risk alternatives; and (3) record the **Recommended Optimal Solution**
-with a concise rationale explaining why it improves upon (or confirms) the
-reviewer's proposal. If a remedy unnecessarily disables required behavior,
+instead of blindly copying the reviewer's `smallest remediation`: (a) skip
+benchmarking completely for code-unchanged deferrals (`low-deferred-feedback`,
+`low-todo-candidate`); (b) on eligible isolated-effect local fixes
+(`local-verified-fix`, `low-self-evident-fix`, `low-bounded-fix`), run Step 1
+(goal preservation and direct regression risk) and record a 1-line Step 3
+**Recommended Optimal Solution** rationale, skipping Step 2 neighboring-module
+and shared-helper exploration; and (c) on all other verified `Valid` findings
+(design, module-boundary, shared-interface/schema, cross-file contract,
+security/privacy, data-integrity, migration, or concurrency judgment), run the
+full 3-step benchmark including Step 2 neighboring-module inspection. If a
+remedy unnecessarily disables required behavior,
 retain the valid defect and seek a correction that preserves the goal. A genuine
 conflict between required functionality and a binding constraint needs an
 explicit product decision; silently deleting functionality cannot establish

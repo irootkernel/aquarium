@@ -80,10 +80,35 @@ Initialize each duty at its first due assignment. Investigation and verification
 are read-only for shared project files. Authorized temporary check outputs stay
 under the [artifact cleanup contract](artifact-cleanup.md). The delivery TO
 proposes support, TE assesses its sufficiency, and CO selects the actual
-instances and records their assignments. For a small Task, CO may fold
-investigation into delivery when the approved plan records a concrete reason.
-Keep independent verification, the heterogeneous TE, every due panel seat and
-one authorized Writer.
+instances and records their assignments. For single-module or clear-boundary
+Tasks, folding investigation into a single Delivery TO is the **default**
+(without extra exception justification on the default path); assign a dedicated
+read-only investigation TO or SO only for multi-module integration seams,
+unknown-cause bug reproduction, or high-risk compatibility/concurrency
+boundaries. Keep independent verification, the heterogeneous TE, every due panel
+seat and one authorized Writer.
+
+### Scope ceiling and stop rules
+
+- **Read Deep, Scope Lean (`Side Discoveries -> Non-goals`):** Inspect callers,
+  shared contracts, and regression boundaries deeply during discovery and
+  investigation, but isolate adjacent refactoring ideas, speculative future
+  extensibility, and unrelated cleanup out of active plans and acceptance
+  criteria into explicit **`Non-goals`** (routing genuine independent future
+  items only to canonical deferred-feedback or TODO owners where authorized; see
+  [design-diagnosis-orchestration.md](design-diagnosis-orchestration.md) and
+  [review-intent-contract.md](review-intent-contract.md)).
+- **Caller-Safe & Post-Pass Stop Rule:**
+  1. *Mandatory caller and regression check:* Always inspect real callers of
+     modified symbols or contracts and run affected existing regression checks.
+  2. *No duplicate invariant defense or scope creep:* Never add internal
+     `try/catch`, null checks, or re-parsers/schema validation for invariants
+     already guaranteed by static types, callers, version pins, or outer gates;
+     never create unrequested helpers or tangential test suites.
+  3. *Immediate post-pass stop:* Once required checks exit `0`
+     (`status == "passed"`) on the exact candidate tree/SHA (or staged index)
+     and environment, stop and return immediately—never re-run passing suites
+     `"just to be sure"` when zero relevant bytes changed.
 
 | Specialist duty | Triggers for assessment and expected evidence |
 | --- | --- |
@@ -120,6 +145,13 @@ elevated first Task panel, separate EE judgments and affected correction coverag
 An independent verification TO may fill one due TO seat. Preserve the selected
 technical review as its own obligation. Reuse applicable original evidence and
 refresh missing or invalidated judgments.
+
+Evaluators (`TE`, `EE`, `EV`, and cold `Evaluator`) apply symmetric two-sided
+judgment: assess both **missing requirements** and **unnecessary additions** in
+plans and results. Flag unrequested abstractions, duplicate invariant guards, or
+speculative test/benchmark additions not tied to an original requirement or
+reachable defect as scope-exceeding `rework`, and never demand unmandated
+future hardening or new benchmark harnesses themselves.
 
 ## Assignments and Writer transfer
 
@@ -305,9 +337,12 @@ identifies the original author. Check pane/terminal collisions separately for
 concurrent seats in the same adapter and session/endpoint. A confirmed different occupant can review if it meets the other
 independence requirements. Keep peer judgments withheld until first views
 form. A qualified specialist can fill one of those
-seats. Merging investigation into delivery for a small Task requires the
-Coordinator's recorded approval and reason, plus the actual delivery instance
-in that Task.
+seats. Folding investigation into the single Delivery TO is the default for
+single-module or clear-boundary Tasks (requiring only assignment of the actual
+delivery instance in that Task, without extra exception justification); record
+a separate staffing rationale when assigning a dedicated read-only investigation
+TO or SO for multi-module integration seams, unknown-cause bug reproduction, or
+high-risk compatibility/concurrency boundaries.
 
 A slotted delivery assignment receives write effects and
 `authority.writer_grant` only when one active entry in
@@ -362,7 +397,9 @@ the original reservation, freezes a candidate, establishes evaluation readiness,
 closes a finding or grants progression or acceptance. The original operation
 settles separately. A settled failure without a candidate leaves candidate
 review blocked.
-Run only affected or originally mandatory checks after a bounded repair. If the
+Run only affected or originally mandatory checks after a bounded repair, and
+follow the [Caller-Safe & Post-Pass Stop Rule](#scope-ceiling-and-stop-rules)
+(stop immediately once required checks exit `0` on unchanged candidate bytes). If the
 plan, goal or authority must change, use the existing assessment, replan, rework
 or stop route with current admitted targets. Keep a blocker when no adequate
 route is available. Preserve negative originals through renewed assessment.

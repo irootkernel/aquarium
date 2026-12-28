@@ -46,6 +46,20 @@ only authorized checks; retain exact inputs, outputs, candidate bindings, and
 material limits. A missing required check remains a gap. Do not mark it passed
 from a declaration, another candidate, or a summary.
 
+Apply the **Caller-Safe & Post-Pass Stop Rule**
+([workflow-roles.md](workflow-roles.md#scope-ceiling-and-stop-rules)):
+
+- **Mandatory caller and regression check:** Always inspect real callers of
+  modified symbols or contracts and run affected existing regression checks.
+- **No duplicate invariant defense or scope creep:** Never add internal
+  `try/catch`, null checks, or re-parsers/schema validation for invariants
+  already guaranteed by static types, callers, version pins, or outer gates;
+  never create unrequested helpers or tangential test suites.
+- **Immediate post-pass stop:** Once required checks exit `0`
+  (`status == "passed"`) on the exact candidate tree/SHA (or staged index) and
+  environment, stop and return immediately—never re-run passing suites
+  `"just to be sure"` when zero relevant bytes changed.
+
 Before producing disposable build or test outputs, read
 [artifact cleanup](artifact-cleanup.md). Own their cleanup after the last consumer
 and return removed outputs, justified retention and cleanup failures in the

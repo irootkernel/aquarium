@@ -155,15 +155,18 @@ and `Needs confirmation` requires naming the exact missing runtime or external
 evidence. Preserve reported severity and assign effective `Blocker`, `Critical`,
 `High`, `Medium`, or `Low` priority. On standalone runs — as a Coordinator
 adjudication step scoped strictly to verified `Valid` findings' remedies
-(distinct from reviewer `change`-diff traversal limits) — run the 3-step active
-solution benchmarking in
+(distinct from reviewer `change`-diff traversal limits) — apply the three-tier
+proportional remedy benchmarking in
 [finding-disposition.md](finding-disposition.md#benchmark-optimal-solutions-for-valid-findings)
-once to record a **Recommended Optimal Solution** and rationale rather than
-copying the reviewer's `smallest remediation`. In embedded multi-role workflows
-(`epic-handler`, `epic-squad`, `epic-validator`, `task-handler`), `CO`
-constructs the single initial read-only Ledger, records the reviewer's suggested
-remedy verbatim, and skips the 3-step benchmark during initial Ledger
-construction so `TO`/`EX` runs it once for verified `Valid` findings.
+once (skipping benchmarking on code-unchanged deferrals, running Step 1 + a
+1-line Step 3 rationale while skipping Step 2 neighboring-module exploration on
+eligible isolated-effect local fixes, and running the full 3-step benchmark on
+all other verified `Valid` findings) rather than blindly copying the reviewer's
+`smallest remediation`. In embedded multi-role workflows (`epic-handler`,
+`epic-squad`, `epic-validator`, `task-handler`), `CO` constructs the single
+initial read-only Ledger, records the reviewer's suggested remedy verbatim, and
+skips remedy benchmarking during initial Ledger construction so `TO`/`EX` runs
+the applicable proportional tier once for verified `Valid` findings.
 Execution-dependent claims remain `runtime unverified`. Present user-facing
 standalone reports in the valid-first curated order defined in
 [finding-disposition.md](finding-disposition.md#valid-first-curated-user-report-order).

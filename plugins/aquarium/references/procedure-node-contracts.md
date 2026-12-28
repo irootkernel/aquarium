@@ -28,7 +28,11 @@ with `accepted_outcomes: [pass]`. Squad Goal requires both
 `task-plan-assessment-check` and `epic-plan-assessment-check`. Design and War
 Room Anchors capture context and baseline. Repeat the due check on return to
 Anchor. An independent Evaluator Action supplies each evaluation-based
-Decision. `decision_entry` and `next_decision_entry` are observed ordinals.
+Decision, applying symmetric two-sided judgment that flags both **missing
+requirements** and **unnecessary additions** (unrequested abstractions,
+duplicate invariant guards, or speculative test/benchmark additions not tied to
+an original requirement or reachable defect) as scope-exceeding `rework`,
+without demanding unmandated future hardening or new benchmark harnesses. `decision_entry` and `next_decision_entry` are observed ordinals.
 The native guards use typed evidence, including the three predicates for
 guarded replan.
 
@@ -37,8 +41,11 @@ guarded replan.
 At `record-plan` approve the exact Task and capture both the independent plan
 check and review carryover. Delegate only the due Task phases within the
 selected Group. `refine` allows `skip: {allowed: true, reason_required: true}`.
-The Coordinator records the reason when refinement is inapplicable. Verification
-retains implementation evidence and selects refinement evidence optionally.
+Small, self-evident diffs lacking duplication or extra indirection qualify as
+refinement-inapplicable (also skipping `task-refine`'s bundled Deslop pass),
+and the Coordinator records a concise skip reason.
+Verification retains implementation evidence and selects refinement evidence
+optionally.
 Use `reason: {required: true, prompt: ...}` for a Decision requiring explanation.
 
 ## Goal Procedure

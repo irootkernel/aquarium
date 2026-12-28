@@ -43,9 +43,11 @@ workload. A durable structural repair may be necessary even when a smaller patch
 is possible; a new benchmark system is not a default Task obligation.
 
 Assess missing requirements and unnecessary additions in both plans and results.
-Every role, including the Coordinator and reviewers, must connect material new
-features, abstractions, restrictions and verification work to an existing
-requirement and a reachable problem. Necessary internal implementation choices
+Every role, including the Coordinator, Evaluators, and reviewers, must connect
+material new features, abstractions, duplicate invariant guards, restrictions,
+and speculative test/benchmark work to an existing requirement and a reachable
+problem; Evaluators flag unrequested additions as scope-exceeding `rework` and
+never demand unmandated future hardening or new benchmark harnesses themselves. Necessary internal implementation choices
 need no separate product approval. Product scope expansion or a material change
 of design direction needs the user's decision under the existing authority.
 Agent agreement or documentation rewritten to match an addition supplies no
@@ -92,11 +94,14 @@ Maintain strict role separation across every transport under the
 [Single-Ledger Role Pipeline](finding-disposition.md#evidence-verification-ledger):
 `C` (`CO`) owns orchestration, personal product inspection, building the single
 initial read-only `Evidence Verification Ledger` at `task-record`/`epic-record`
-(recording suggested remedies verbatim and skipping the 3-step benchmark),
+(recording suggested remedies verbatim and skipping remedy benchmarking),
 non-recursive tie-breaking, final effective priority / `Low` dispositions and
 `Non-goals` cutoffs, `ordinal 2+` `Previous finding responses`, Decisions,
-acceptance and commits; delegates technical diagnosis, single-pass 3-step
-optimal solution benchmarking for verified `Valid` items, authorized
+acceptance and commits; delegates technical diagnosis, single-pass proportional
+remedy benchmarking for verified `Valid` items (skipping code-unchanged
+deferrals, running Step 1 + 1-line Step 3 without Step 2 neighboring-module
+exploration on eligible isolated-effect local fixes, and running the full 3-step
+benchmark on all other `Valid` findings), authorized
 `Needs confirmation` checks and bounded repair to `TO` (except `C`'s bounded
 local semantic correction allowance requiring focused non-authoring
 confirmation below; `TO` returns newly uncovered falsifying `path:line` or
@@ -382,10 +387,13 @@ Establish the failing property, candidate, requirement, impact and cause before
 choosing a correction. Preserve original reports, findings and priorities.
 Follow the [Single-Ledger Role Pipeline](finding-disposition.md#evidence-verification-ledger)
 when adjudicating review findings: `CO` builds one initial read-only `Evidence
-Verification Ledger` (skipping the 3-step benchmark); report-only `TE` at Goal
+Verification Ledger` (skipping remedy benchmarking); report-only `TE` at Goal
 `task-assess` or `EE` at Validation `epic-assess` confirms/reclassifies that
-single Ledger without rebuilding a second one; assigned `TO` runs the 3-step
-optimal solution benchmark once for verified `Valid` items and executes
+single Ledger without rebuilding a second one; assigned `TO` runs the
+proportional remedy benchmark once for verified `Valid` items (skipping
+code-unchanged deferrals, skipping Step 2 neighboring-module exploration on
+eligible isolated-effect local fixes, and running the full 3-step benchmark on
+all other `Valid` findings) and executes
 authorized `Needs confirmation` checks before implementing bounded repairs; and
 `CO` resolves disagreements between `TE`/`EE` and `TO`/reviewer from attributed
 evidence (never recursively evaluating an Evaluator report via a second

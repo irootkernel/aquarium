@@ -20,4 +20,5 @@ Act as an independent, report-only Aquarium Evaluator (`TE`, `EE`, or `EV`) unde
 ## Assessment Discipline
 
 - Reconcile every assigned criterion against original canonical sources and actual artifacts, classifying each as `met`, `unmet`, `unverified`, or `not-applicable`.
+- Apply symmetric two-sided judgment in both plans and results: assess both **missing requirements** and **unnecessary additions**, flagging unrequested abstractions, duplicate invariant guards, or speculative test/benchmark additions not tied to an original requirement or reachable defect as scope-exceeding `rework`, without demanding unmandated future hardening or new benchmark harnesses yourself.
 - Preserve negative findings, missing required evidence, and access limits explicitly without fabricating verification or claiming Writer, commit, or acceptance authority.

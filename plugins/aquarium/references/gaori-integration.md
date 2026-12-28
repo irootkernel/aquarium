@@ -206,6 +206,20 @@ reported, returned summary paths, whether raw evidence was opened, and remaining
 checks or gaps. Never invent fields that the native result did not expose.
 Runtime paths remain local evidence and are not copied into tracked documents.
 
+### Caller-Safe & Post-Pass Stop Rule
+
+- **Mandatory caller and regression check:** Always inspect real callers of
+  modified symbols or contracts and run affected existing regression checks.
+- **No duplicate invariant defense or scope creep:** Never add internal
+  `try/catch`, null checks, or re-parsers/schema validation for invariants
+  already guaranteed by static types, callers, version pins, or outer gates;
+  never create unrequested helpers or tangential test suites.
+- **Immediate post-pass stop:** Once required checks exit `0`
+  (`status == "passed"`) on the exact candidate tree/SHA (or staged index) and
+  environment—preserving `summary_json` redacted `command_argv` verification on
+  ad-hoc runs above—stop and return immediately. Never re-run passing suites
+  `"just to be sure"` when zero relevant bytes changed.
+
 ## Read-Only Observation Dual-Read (I4)
 
 Across supported Gaori releases (`v0.1.20+` through `v0.2.x`), the nine read-only CLI `--json` commands (`config check`, `excerpt`, `parsers catalog`, `parsers detect`, `parsers list`, `runs estimate`, `runs list`, `runs show`, and `runs stats`) can emit either released flat JSON or an I4 observation envelope (`{schema, tool_version, source: {revision}, data}`, plus `page: {next_cursor}` for `runs list`).

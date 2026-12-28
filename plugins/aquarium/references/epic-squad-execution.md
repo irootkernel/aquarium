@@ -254,7 +254,13 @@ original receipts with exact target, command and outcome. On
 `aquarium-test-contract/v2` repositories, route member checks through mandatory
 outer-layer `$use-gaori` (`base`/stage IDs; `deploy` only when modifying
 deploy/compat suites; zero `gaori` in `Makefile`) and require both `base` and
-`deploy` before Epic closeout readiness ([gaori-integration.md](gaori-integration.md#three-tier-v2-lifecycle-gate-matrix)). Follow
+`deploy` before Epic closeout readiness ([gaori-integration.md](gaori-integration.md#three-tier-v2-lifecycle-gate-matrix)).
+Follow the three-part **Caller-Safe & Post-Pass Stop Rule**
+([workflow-roles.md](workflow-roles.md#scope-ceiling-and-stop-rules)): inspect
+real callers and run affected regression checks, prohibit duplicate invariant
+guards or unrequested helpers/test suites, and stop immediately once required
+checks exit `0` (`status == "passed"`) on the exact candidate and environment
+with zero relevant bytes changed. Follow
 [Haepari workflow verification routing](haepari-integration.md#workflow-verification-routing)
 for due installed checks, original-Job reconnect, independent outer cleanup and
 final-validation check reuse. Retain earlier failures
@@ -317,12 +323,16 @@ separate from Goal achievement.
 Apply the [Single-Ledger Role Pipeline](finding-disposition.md#evidence-verification-ledger)
 without changing Podway `v3` schemas or bindings: `CO` constructs one initial
 read-only `Evidence Verification Ledger` at `task-record`/`epic-record`
-(recording reviewer suggestions verbatim and skipping the 3-step benchmark);
+(recording reviewer suggestions verbatim and skipping remedy benchmarking);
 report-only `TE` at Goal `task-assess` and `EE` at Validation `epic-assess`
 (prose role-assignment conventions over the unslotted `evaluator` placements in
 `epic-squad-goal-v3.binding.json` and `epic-squad-validation-v3.binding.json`)
 confirm/reclassify that single Ledger without rebuilding a second one; assigned
-`TO` runs the 3-step optimal solution benchmark once for verified `Valid` items
+`TO` runs the proportional remedy benchmark once for verified `Valid` items per
+[finding-disposition.md](finding-disposition.md#benchmark-optimal-solutions-for-valid-findings)
+(skipping code-unchanged deferrals, running Step 1 + 1-line Step 3 without
+Step 2 neighboring-module exploration on eligible isolated-effect local fixes,
+and running the full 3-step benchmark on all other `Valid` findings)
 and executes authorized `Needs confirmation` checks; and `CO` resolves
 disagreements non-recursively, sets final effective priority and `Low`
 dispositions, and carries `Previous finding responses` (with source finding IDs

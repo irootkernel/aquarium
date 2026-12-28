@@ -146,7 +146,13 @@ Assign and preserve stable finding IDs from the initial review (`F1`, `F2`,
 
 Before each reviewer prompt, the worker AI independently checks every open
 finding against actual source, callers, tests, and canonical requirements and
-records one status per finding:
+records one status per finding. When selecting remedies for valid findings,
+apply the three-tier proportional remedy benchmarking contract in
+[finding-disposition.md](finding-disposition.md#benchmark-optimal-solutions-for-valid-findings)
+(skip benchmarking for `Agreed Non-Blocking / Deferred` deferrals, run Step 1
+plus a 1-line Step 3 rationale skipping Step 2 neighboring-module exploration
+for eligible isolated-effect local fixes, and run the full 3-step benchmark on
+all other valid findings):
 
 | Worker status | Required evidence |
 | --- | --- |

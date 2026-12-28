@@ -75,8 +75,14 @@ Evaluator reports are never recursively evaluated. Boundaries:
 - **Release:** plan/QA readiness ([release-preparation.md](../skills/release-handler/references/release-preparation.md)), publication readiness before first mutation, and completion from original evidence ([publication-recovery.md](../skills/release-handler/references/publication-recovery.md)) under [release-orchestration.md](../skills/release-handler/references/release-orchestration.md) (`procedure: null` outside Podway).
 
 Reconcile criteria (including omitted and parent constraints) as `met`, `unmet`,
-`unverified`, or `not-applicable`. Whole-goal pass needs every mandatory item
-met or inapplicable; compound criteria keep unassessed parts `unverified`.
+`unverified`, or `not-applicable`. Evaluators apply symmetric two-sided
+judgment—assessing both **missing requirements** and **unnecessary additions**
+in plans and results—flagging unrequested abstractions, duplicate invariant
+guards, or speculative test/benchmark additions not tied to an original
+requirement or reachable defect as scope-exceeding `rework`, and never demanding
+unmandated future hardening or new benchmark harnesses themselves. Whole-goal
+pass needs every mandatory item met or inapplicable; compound criteria keep
+unassessed parts `unverified`.
 Review findings are hypotheses until grounded in a due requirement and impact.
 Source-only preparation follows [adaptive-procedures.md](adaptive-procedures.md#selection-and-source-only-preparation);
 mapped execution follows [adaptive-execution.md](adaptive-execution.md).

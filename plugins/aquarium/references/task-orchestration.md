@@ -35,8 +35,10 @@ review authority before initial or replacement Group activation.
 | Group correction | `local-settle` supplies the exact delta and authority evidence | `assess-local-settle` precedes `decide-local-settle` |
 | Base proof and closeout | `task-basis` selects returned Group evidence | `task-assessment` informs `task-proof-decision`. Verify `task-commit-proof` where due. Record approved outcome and settle `closeout`. |
 
-`refine` permits a native skip only when inapplicable and requires the
-Coordinator's reason. `verify` still needs implementation evidence. A failed,
+`refine` permits a native skip when inapplicable—including small, self-evident
+diffs lacking duplication or extra indirection (also skipping `task-refine`'s
+bundled Deslop pass)—and requires a concise
+Coordinator skip reason. `verify` still needs implementation evidence. A failed,
 missing or stale check stays outside successful progression. Resolve the
 actual affected phase under the current declared route or manual target.
 Changes to scope use the [Design Regression contract](adaptive-execution.md#design-regression).

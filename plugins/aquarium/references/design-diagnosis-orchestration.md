@@ -34,6 +34,17 @@ a complete final assessment remains applicable to unchanged candidate, criteria
 and checks; otherwise obtain fresh affected assessment without relabeling a phase
 report as final.
 
+### Read Deep, Scope Lean (`Side Discoveries -> Non-goals`)
+
+During discovery, investigation, and baseline inspection, deeply read callers,
+shared contracts, and regression boundaries so real impact is understood, but
+isolate adjacent refactoring ideas, speculative future extensibility, and
+unrelated cleanup out of active plans and acceptance criteria into explicit
+**`Non-goals`**. Route genuine independent future items only to canonical
+deferred-feedback or TODO owners where authorized, and carry declared
+`Non-goals` into the Review Brief's `Constraints and non-goals` row under
+[review-intent-contract.md](review-intent-contract.md).
+
 Every phase report retains all original criterion rows, the actual global
 verdict and unmet/unverified counts. It also includes current phase obligations
 and applicable parent constraints. Use the actual scoped Evaluator verdict and original rows to verify phase work. Report completeness alone cannot establish correction or
