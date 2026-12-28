@@ -179,7 +179,7 @@ Aquarium은 34개 기본 스킬을 제공합니다. 여러 Git 저장소를 묶�
 
 `$aquarium:initiative-commander`를 호출하면 먼저 참여 저장소를 읽기 전용으로 탐색하는 Phase 0이 실행됩니다(`plan-only`와 호스트 Plan Mode는 아무것도 쓰지 않음). 누락된 `INIT-*` SOT 초안 작성과 커밋, `~/.aquarium/initiative_podways/` 초기화, 중첩 Herdr 하위 Epic 실행, 하위 `P06` 계획과 종료 승인(`source == "user"`), 하위 CLI 프롬프트 응답, `initiatives/README.md` 갱신, `$use-podway`를 통한 `DIRWS` 작업 공간 삭제에는 각각 명시적인 사용자 승인이 필요합니다. [개인정보 처리방침](PRIVACY.md)과 [이용 조건](TERMS.md)을 참고하세요.
 
-`irootkernel/aquarium` 저장소에서 `$aquarium:tool-adoption`을 명시적으로 호출하면 Stage 0 저장소 검증, 로컬 읽기 전용 `audit_tool_adoption.py` 감사, 9개 생태계 도구 중 선택한 도구의 공식 GitHub 릴리스·태그·커밋·체크섬·스킬 트리 메타데이터 읽기 전용 조회가 허용됩니다(네트워크 조회는 `audit-only` 모드에서만 생략합니다). 읽기 전용 로컬 형제 체크아웃은 보조 참고용이며 공식 릴리스 출처 확인을 대체하지 않습니다. 별도 승인을 받은 2단계 Delivery에서도 같은 읽기 전용 GitHub 메타데이터 조회를 다시 수행할 수 있습니다. 다른 저장소에서는 쓰기 없이 종료합니다. Roadmap·Work Dossier 수정, 커밋, Stage 2 Delivery 실행은 **Track A**(2개 게이트) 또는 **Track B**(3개 게이트)로 묶어 승인하며, 호환성·VM 검증, 호스트 설치, 릴리스 공개에는 각각 별도 승인이 필요합니다. [개인정보 처리방침](PRIVACY.md)과 [이용 조건](TERMS.md)을 참고하세요.
+`irootkernel/aquarium` 저장소에서 `$aquarium:tool-adoption`을 명시적으로 호출하면 Stage 0 저장소 검증, 로컬 읽기 전용 `audit_tool_adoption.py` 감사, 9개 생태계 도구 중 선택한 도구의 공식 GitHub 릴리스·태그·커밋·체크섬·스킬 트리 메타데이터 읽기 전용 조회가 허용됩니다(네트워크 조회는 `audit-only` 모드에서만 생략합니다). 읽기 전용 로컬 형제 체크아웃은 보조 참고용이며 공식 릴리스 출처 확인을 대체하지 않습니다. 별도 승인을 받은 2단계 Delivery에서도 같은 읽기 전용 GitHub 메타데이터 조회를 다시 수행할 수 있습니다. 다른 저장소에서는 쓰기 없이 종료합니다. Roadmap·Work Dossier 수정, 로컬 호환성 프로브, 커밋, Stage 2 Delivery 실행은 **Track A**(2개 게이트) 또는 **Track B**(3개 게이트)로 묶어 승인하며, UTM VM 검증, 호스트 설치, 릴리스 공개에는 각각 별도 승인이 필요합니다. [개인정보 처리방침](PRIVACY.md)과 [이용 조건](TERMS.md)을 참고하세요.
 
 ## 참고 문서
 

@@ -53,8 +53,8 @@ These are semantic verification duties; do not encode prose matching as tests.
 
 Do not rerun omitted light checks or claim they ran. Full-mode VM timing follows target
 policy. Structural checks and fixture preparation do not establish native role
-progression, installed acceptance or user acceptance. Trace independent QA-neutral eligibility before
-actual equivalence approval, original-evidence publication readiness before the
+progression, installed acceptance or user acceptance. Trace independent 6-condition QA-neutral eligibility verifying
+Gate 1's conditional equivalence pre-authorization (or separate equivalence approval on legacy v1 repos), original-evidence publication readiness before the
 first mutation, fresh per-action routing and independent completion including
 highlights versus validation. Test unknown-effect settlement, recovered Evaluator
 applicability and original-Job reconnect without duplicate dispatch. Preserve

@@ -70,4 +70,4 @@ mode) disclosed read-only official GitHub release, tag, commit, checksum, and
 skill-tree metadata lookup for the selected tool in Aquarium's closed 9-tool
 ecosystem catalog. Optional read-only local sibling checkouts are supplemental
 and do not replace official release provenance checks, and separately approved
-Stage 2 Delivery may repeat the same read-only GitHub metadata lookup. The workflow fails closed with zero writes on non-Aquarium repositories, excludes external upstream tools, governs Roadmap or Dossier writes, commits, and Stage 2 Delivery through **Track A** (`2` gates) or **Track B** (`3` gates), and keeps compatibility or UTM VM runs, host installation, and publication behind separate explicit approval.
+Stage 2 Delivery may repeat the same read-only GitHub metadata lookup. The workflow fails closed with zero writes on non-Aquarium repositories, excludes external upstream tools, governs Roadmap or Dossier writes, local compatibility probes, commits, and Stage 2 Delivery through **Track A** (`2` gates) or **Track B** (`3` gates), and keeps UTM VM runs, host installation, and publication behind separate explicit approval.

@@ -151,4 +151,4 @@ official release provenance checks; separately approved Stage 2 Delivery (`SO`)
 may repeat the same read-only GitHub metadata lookup. These lookups send no
 repository source, credentials, local paths, or setup history, fail closed with
 zero writes on any non-Aquarium repository, and never mutate host configuration,
-installed plugins, or sibling checkouts. Reading a Sorage Handoff, compatibility or UTM VM checks, host installation, and publication each require separate explicit approval, while Roadmap or Work Dossier writes, commits, and Stage 2 Delivery follow **Track A** (`2` gates) or **Track B** (`3` gates).
+installed plugins, or sibling checkouts. Reading a Sorage Handoff, UTM VM checks, host installation, and publication each require separate explicit approval, while Roadmap or Work Dossier writes, local compatibility probes, commits, and Stage 2 Delivery follow **Track A** (`2` gates) or **Track B** (`3` gates).
