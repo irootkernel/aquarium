@@ -13,18 +13,20 @@ Read [commit-attribution.md](../../references/commit-attribution.md) for message
 Refine only the implementation-checked task-owned diff established by `$aquarium:task-handler`. When invoked directly, require the repository, roadmap path, task ID, current focused implementation-check evidence, and explicit authority for the staging steps below. Final requirement-mapped verification follows refinement.
 
 For delegated Task Group work, return the actual refinement findings and
-effect basis. When refinement is inapplicable, the Coordinator owns the
-native `refine` skip and records the required reason under
+effect basis. Small, self-evident diffs lacking duplication or unnecessary
+indirection qualify as refinement-inapplicable: the Coordinator records a
+concise native `refine` skip reason directly (bypassing this phase, including
+bundled `$deslop`) under
 [Task orchestration](../../references/task-orchestration.md).
 Standalone refinement keeps its existing authority.
 
 ## Deslop
 
-Load and follow the separately installed upstream `$deslop` skill against only the task-owned diff from its verified baseline. Aquarium's established baseline, task scope, unrelated-work preservation, verification, and reporting requirements override generic upstream assumptions. If `$deslop` is unavailable or invalid, stop and return an exact `$aquarium:dev-setup-global` continuation request; never reconstruct or skip it. When the task has no task-owned code change, record deslop and optimization as not applicable with evidence.
+Load and follow the separately installed upstream `$deslop` skill against only the task-owned diff from its verified baseline. Aquarium's established baseline, task scope, unrelated-work preservation, verification, and reporting requirements override generic upstream assumptions. If `$deslop` is unavailable or invalid, stop and return an exact `$aquarium:dev-setup-global` continuation request; never reconstruct or skip it. When the task has no task-owned code change, record deslop and optimization as not applicable with evidence. When `$deslop` completes with no clear simplification win and makes no edits, return `no-change` immediately with a concise reason—skipping optimization edits and running zero gate re-runs on the no-op.
 
 ## Establish the Staged Baseline
 
-After deslop, stage the current task-owned changes as the optimization baseline:
+When `$deslop` makes edits (or when concrete optimization candidates remain), stage the current task-owned changes as the optimization baseline:
 
 - Stage only exact task-owned paths or hunks, preserve all pre-existing staged content, and stop if task-owned work cannot be isolated safely.
 - Orchestration through `$aquarium:task-handler` authorizes these task-owned baseline and final-refresh staging steps; direct invocation requires separate staging approval.

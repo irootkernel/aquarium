@@ -10,7 +10,7 @@ Read [commit-attribution.md](../../references/commit-attribution.md), [skill-inv
 
 Use `$aquarium:tool-adoption` only when explicitly invoked inside the `irootkernel/aquarium` source repository to adopt newly released versions of Aquarium's closed 9-tool ecosystem catalog: `podway`, `mulgae`, `gaori`, `sorage`, `sanho`, `dolgorae`, `haepari`, `haeryong`, and `herdr-zcode`. External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im-not-ai`, `lora`, `deslop`, `mise`) are out of scope.
 
-**`ADR-0008` Sync Window 1 checkout-local skill bridge:** While installed four-host plugins remain pinned at `v0.1.24` before `Aquarium v0.1.25` Host Upgrade #1, pre-`v0.1.25` maintainer adoption sessions inside `irootkernel/aquarium` read checkout-local `plugins/aquarium/skills/{tool-adoption,task-commit,task-close}/SKILL.md` and `references/*.md` directly by filesystem path rather than dispatching host-installed `v0.1.24` Class 3 `$aquarium:task-commit`, with zero mutation to `~/.local` or installed host plugins.
+**`ADR-0008` Sync Window 1 checkout-local skill bridge:** While installed four-host plugins remain pinned at `v0.1.24` before `Aquarium v0.1.25` Host Upgrade #1, pre-`v0.1.25` maintainer adoption sessions inside `irootkernel/aquarium` read checkout-local `plugins/aquarium/skills/{tool-adoption,task-handler,task-*,new-feature}/SKILL.md` (including `task-commit` and `task-close`), skill-local `references/*.md`, and shared `plugins/aquarium/references/*.md` directly by filesystem path rather than dispatching host-installed `v0.1.24` Class 3 `$aquarium:task-commit` or stale `v0.1.24` delegated skills, with zero mutation to `~/.local` or installed host plugins.
 
 ## Default Posture and Fail-Closed Admission (Stage 0)
 

@@ -32,6 +32,12 @@ Implement the smallest maintainable change that satisfies the approved requireme
 - add a focused reproducer before a bug fix when practical;
 - verify each meaningful increment with the narrowest authoritative check.
 
+Apply the three-part **Caller-Safe & Post-Pass Stop Rule** ([workflow-roles.md](../../references/workflow-roles.md#scope-ceiling-and-stop-rules), [gaori-integration.md](../../references/gaori-integration.md#caller-safe--post-pass-stop-rule)):
+
+1. *Mandatory caller and regression check:* inspect real callers of modified symbols or contracts and run affected existing regression checks.
+2. *No duplicate invariant defense or scope creep:* never add internal `try/catch`, null checks, or re-parsers/schema validation for invariants already guaranteed by static types, callers, version pins, or outer gates; never create unrequested helpers or tangential test suites.
+3. *Immediate post-pass stop:* once required checks exit `0` (`status == "passed"`) on the exact candidate tree/SHA (or staged index) and environment, stop and return immediately—never re-run passing suites `"just to be sure"` when zero relevant bytes changed.
+
 Continue diagnosing task-caused failures until the focused implementation is sound or a real authority or environment blocker appears. Do not stage, update lifecycle documentation, invoke Mulgae, commit, or publish in this phase.
 
 Return the implemented requirements, task-owned paths, focused commands and exit codes, remaining verification work, and blockers to the coordinator.

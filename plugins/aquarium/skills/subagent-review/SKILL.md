@@ -109,8 +109,11 @@ Verify fresh delegation and requested overrides are supported. On AGY,
 support arbitrary model names or separate effort overrides; report unsupported
 model/effort overrides fail-closed rather than escalating to `swarm`. Do not substitute
 models or routes to overcome a gap, or require unavailable model telemetry.
-Supply each reviewer the bounded Brief directly, including original authority
-and prior finding responses, without relying on inherited conclusions.
+Supply each reviewer the bounded Brief directly, including original authority,
+constraints and non-goals (carrying forward planning-isolated `Side Discoveries`
+as explicit `Non-goals`, treated as out of scope absent behavioral regression
+or contract contradiction), and prior finding responses, without relying on
+inherited conclusions.
 
 Use read-only `<skill-directory>/scripts/inspect_review_target.py` before dispatch. Preserve its
 resolved Git objects for committed reads and the eligible workspace/index
@@ -165,13 +168,18 @@ Adjudicate findings against original authority under
 pre-report read-only **Evidence Verification Ledger** (directly reading
 `path:line` or Git objects, callers, boundaries, tests, and authorities;
 requiring falsifying proof for `Invalid` and exact missing runtime/external
-evidence for `Needs confirmation`). On standalone runs, run the 3-step active
-solution benchmarking once on every verified `Valid` finding to record a
+evidence for `Needs confirmation`). On standalone runs, apply the 3-tier proportional remedy benchmark in
+[finding-disposition.md](../../references/finding-disposition.md#benchmark-optimal-solutions-for-valid-findings)
+once (skipping benchmarking on code-unchanged `low-deferred-feedback` /
+`low-todo-candidate` deferrals, running Step 1 + 1-line Step 3 skipping Step 2
+neighboring-module exploration on eligible isolated-effect local fixes
+`local-verified-fix` / `low-self-evident-fix` / `low-bounded-fix`, and running
+the full 3-step benchmark on all other verified `Valid` findings) to record a
 **Recommended Optimal Solution** and rationale instead of copying a reviewer's
 suggested fix. On embedded multi-role runs (`epic-handler`, `epic-squad`,
 `epic-validator`, `task-handler`), record the reviewer's suggested remedy
-verbatim in `CO`'s single initial read-only Ledger and skip the 3-step
-benchmark during initial Ledger construction so `TO`/`EX` runs it once. Preserve
+verbatim in `CO`'s single initial read-only Ledger and skip remedy benchmarking
+during initial Ledger construction so `TO`/`EX` runs it once. Preserve
 evidence and source reports, deduplicate semantic issues and keep coordinator
 judgments separate. A supported gap is `unmet`; unresolved conflict or missing
 evidence is `unverified`. Do not use majority voting. Technical `APPROVE`

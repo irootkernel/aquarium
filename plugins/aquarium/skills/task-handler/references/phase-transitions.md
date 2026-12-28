@@ -70,7 +70,7 @@ In the Task Group:
 - preserve the approved correction set, authority, findings, remaining review budget, and exact trace;
 - rerun affected verification and assessment under the live mapped operation;
 - if local settlement finds a new blocker, use the independent settlement assessment and separate Coordinator scope and authority check, preserving the prior review's target and ordinal;
-- for `refine`, record a native skip reason only when the phase is inapplicable;
+- for `refine`, treat small, self-evident diffs lacking duplication or unnecessary indirection as refinement-inapplicable and record a concise native skip reason directly (bypassing the phase, including bundled `$deslop`, per [Task orchestration](../../../references/task-orchestration.md));
 - use the [replan and rework gates](../../../references/adaptive-execution.md#design-regression) and repeat the passing Anchor plan check on replan; and
 - carry 3+1 review usage across Groups.
 

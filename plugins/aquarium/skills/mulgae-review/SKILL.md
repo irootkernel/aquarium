@@ -34,7 +34,7 @@ See [examples.md](references/examples.md) for the three required standalone requ
 
 ## Build and dispatch the review
 
-Construct one concise single-line Review Brief under the shared intent contract. Include the purpose and identity, problem and outcome, actual criteria with sources, constraints and non-goals, authority basis, exact candidate and excluded state, completion checkpoint, existing verification and its provenance, unavailable checks, selected roles, and any native lineage. Embed the applicable `<= 500`-byte single-line `LintObjective`-safe focus clause (`change` or `completion`) from [mulgae-review-contract.md](../../references/mulgae-review-contract.md#review-brief-focus-clauses-sanitized-excerpts-and-resume-guard) without prompt meta-instruction overrides; wrap any quoted code or finding phrases in `Previous finding responses` excerpts with double quotes `"..."` (stripping or replacing internal `"` and never starting an excerpt with `'`), and never combine `--resume-run` with changed Brief bytes (`resume_objective_mismatch`). For a generic change with incomplete intent, distinguish known facts from inferred intent and state the limitation.
+Construct one concise single-line Review Brief under the shared intent contract. Include the purpose and identity, problem and outcome, actual criteria with sources, constraints and non-goals (carrying forward planning-isolated `Side Discoveries` as explicit `Non-goals`, treated as out of scope absent behavioral regression or contract contradiction), authority basis, exact candidate and excluded state, completion checkpoint, existing verification and its provenance, unavailable checks, selected roles, and any native lineage. Embed the applicable `<= 500`-byte single-line `LintObjective`-safe focus clause (`change` or `completion`) from [mulgae-review-contract.md](../../references/mulgae-review-contract.md#review-brief-focus-clauses-sanitized-excerpts-and-resume-guard) without prompt meta-instruction overrides; wrap any quoted code or finding phrases in `Previous finding responses` excerpts with double quotes `"..."` (stripping or replacing internal `"` and never starting an excerpt with `'`), and never combine `--resume-run` with changed Brief bytes (`resume_objective_mismatch`). For a generic change with incomplete intent, distinguish known facts from inferred intent and state the limitation.
 
 A standalone invocation has no embedded goal revision, review ordinal, review mode, or owning-workflow advancement. Include such values only when the request supplies them as relevant context, and never manufacture them to satisfy an embedded-workflow rule.
 
@@ -56,16 +56,22 @@ build the pre-report **Evidence Verification Ledger** (directly checking
 `path:line` or Git objects, callers, boundaries, tests, and authorities;
 applying the positive checkable `Invalid` citation forms and the No-Appeasement
 Rule; never defaulting lazily to `Needs confirmation` or omitting falsifying
-proof for `Invalid`). On standalone runs, run the 3-step active solution
-benchmark once for every verified `Valid` finding to record a **Recommended
-Optimal Solution** and rationale rather than copying the reviewer's suggested
-fix, and surface the count of reviewer-reported `Medium+` findings rejected
-(`Invalid`) or downgraded to `Low` next to the top-line verdict. On embedded
-multi-role runs (`epic-handler`, `epic-squad`, `epic-validator`,
-`task-handler`), `CO` builds the single initial Ledger recording the reviewer's
-suggested remedy verbatim and **skips** the 3-step benchmark so the assigned
-`TO`/`EX` runs it once (while the phase's independent report-only Evaluator
-confirms or reclassifies that single Ledger without rebuilding a second one).
+proof for `Invalid`). On standalone runs, apply the 3-tier proportional remedy benchmark in
+[finding-disposition.md](../../references/finding-disposition.md#benchmark-optimal-solutions-for-valid-findings)
+once (skipping benchmarking on code-unchanged `low-deferred-feedback` /
+`low-todo-candidate` deferrals, running Step 1 + 1-line Step 3 skipping Step 2
+neighboring-module exploration on eligible isolated-effect local fixes
+`local-verified-fix` / `low-self-evident-fix` / `low-bounded-fix`, and running
+the full 3-step benchmark on all other verified `Valid` findings) to record a
+**Recommended Optimal Solution** and rationale rather than copying the
+reviewer's suggested fix, and surface the count of reviewer-reported `Medium+`
+findings rejected (`Invalid`) or downgraded to `Low` next to the top-line
+verdict. On embedded multi-role runs (`epic-handler`, `epic-squad`,
+`epic-validator`, `task-handler`), `CO` builds the single initial Ledger
+recording the reviewer's suggested remedy verbatim and **skips** remedy
+benchmarking so the assigned `TO`/`EX` runs it once (while the phase's
+independent report-only Evaluator confirms or reclassifies that single Ledger
+without rebuilding a second one).
 Preserve reported severity, validity, effective priority, owner, affected
 paths, disposition, and missing authority. Do not fabricate a source line for
 missing implementation. Do not modify native findings or treat an aggregate

@@ -50,13 +50,13 @@ Read the roadmap's allowed status vocabulary. Move the task to its existing revi
 
 ## Handoff Semantics
 
-Write a repository handoff for future development agents, not as history of the completed task.
+**Default: none.** Write a brief Internal or External repository handoff only when a non-obvious trap cannot be discovered from the code and updated canonical documents—never as history of the completed task.
 
 **Internal handoff:** Create a temporary instruction only for one or more later tasks in the same epic. Name every consuming task, identify the authoritative source or starting point, record non-obvious constraints and common misinterpretations, state required and prohibited actions, and state what change invalidates existing evidence or requires revalidation. Require the consuming task to remove or update the entry after use. Never accumulate Internal handoffs as permanent completed-task history.
 
 **External handoff:** Create an instruction only when a stable cross-epic dependency or constraint actually remains. Name the downstream epic, task, consumer, or subsystem when known; keep the instruction concise and actionable; and require removal or update when the underlying contract changes. When no cross-epic instruction exists, follow local roadmap style by stating that no External handoff is currently required or omitting the section.
 
-When no actionable Internal or External instruction exists, create no repository handoff; update only the affected durable documentation and lifecycle state.
+When no non-obvious trap exists (the default), create no repository handoff; update only the affected durable documentation and lifecycle state.
 
 Before retaining each item, ask: "Will this instruction materially reduce the next development AI's analysis time or risk of an incorrect implementation?" Remove it unless the answer is yes. A useful item should normally fit one of these categories:
 

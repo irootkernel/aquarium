@@ -1,6 +1,6 @@
 ---
 name: task-verify
-description: "Strengthen and verify evidence for one implemented roadmap task. Use when $aquarium:task-handler delegates verification or when the user explicitly invokes $aquarium:task-verify to resume that phase with an implemented task diff and exact task identity."
+description: "Verify evidence for one implemented roadmap task. Use when $aquarium:task-handler delegates verification or when the user explicitly invokes $aquarium:task-verify to resume that phase with an implemented task diff and exact task identity."
 disable-model-invocation: true
 ---
 
@@ -24,7 +24,7 @@ Build a requirement-to-test matrix from the roadmap rather than assuming fixed t
 - end-to-end, system, smoke, device, browser, or live-service tests;
 - security, concurrency, recovery, performance, and regression checks.
 
-Inspect existing coverage before adding tests. Add coverage for observable requirements, failure behavior, lifecycle races, persistence boundaries, and runtime wiring that are not already proven. Do not create a test layer the project does not use merely to satisfy a label; record it as not applicable with evidence.
+Execute existing and task-implemented checks mapped to the approved requirement-to-test matrix to prove requirement passage. Add only the minimal direct regression check—or return an explicit `evidence gap` / rework handoff—when an approved mandatory requirement genuinely lacks verification proof. Do not create unrequested test suites or a test layer the project does not use merely to satisfy a label; record inapplicable layers with evidence.
 
 ## Account for Existing Evidence
 
@@ -49,6 +49,12 @@ When a selected check uses Gaori, read [gaori-integration.md](../../references/g
 When the target repository's verification policy routes a selected check to installed or shared-VM execution, follow [Haepari workflow verification routing](../../references/haepari-integration.md#workflow-verification-routing) for outer occupancy, original-Job reconnect, independent outer cleanup, and direct-versus-managed evidence limits. Local-only checks stay on their native route.
 
 Return command results, evidence quality, and verification acceptance separately. Apply the shared prerequisite routing and optional direct-command fallback without recreating the native execution procedure here.
+
+Apply the three-part **Caller-Safe & Post-Pass Stop Rule** ([workflow-roles.md](../../references/workflow-roles.md#scope-ceiling-and-stop-rules), [gaori-integration.md](../../references/gaori-integration.md#caller-safe--post-pass-stop-rule)):
+
+1. *Mandatory caller and regression check:* verify real callers of modified symbols or contracts are inspected and run affected existing regression checks.
+2. *No duplicate invariant defense or scope creep:* never add or demand internal `try/catch`, null checks, or re-parsers/schema validation for invariants already guaranteed by static types, callers, version pins, or outer gates; never create unrequested helpers or tangential test suites.
+3. *Immediate post-pass stop:* once required checks exit `0` (`status == "passed"`) on the exact candidate tree/SHA (or staged index) and environment—preserving `summary_json` redacted `command_argv` verification on ad-hoc Gaori runs—stop and return immediately; never re-run passing suites `"just to be sure"` when zero relevant bytes changed.
 
 Do not stage, update lifecycle documentation, invoke Mulgae, commit, or publish in this phase.
 
