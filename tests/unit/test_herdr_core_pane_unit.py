@@ -583,43 +583,46 @@ def test_adopt_ui_headless_noop_variants() -> None:
         assert payload["reason"] == "non_default_endpoint"
         assert SECRET_SOCK not in json.dumps(payload)
 
-    # Explicit --session default overrides HC_SESSION=alt.
-    default_calls: list[list[str]] = []
-    p_def, c_def = pane.run_cli(
-        [
-            "adopt-ui",
-            "--terminal",
-            "t1",
-            "--ui-title",
-            "[C] rev-1",
-            "--session",
-            "default",
-        ],
-        env={"HC_SESSION": "alt"},
-        which_fn=lambda _name: "/usr/local/bin/herdr-app",
-        runner=lambda argv, **_kw: (
-            default_calls.append(list(argv))
-            or _ls_proc(
-                [
-                    {
-                        "id": "sp1",
-                        "tabs": [
-                            {
-                                "id": "tb1",
-                                "terminals": [{"terminal": "t1", "pane": None}],
-                            }
-                        ],
-                    }
-                ]
-            )
-            if argv[:2] == ["herdr-app", "ls"]
-            else _ok_proc()
-        ),
-    )
-    assert (
-        c_def == 0 and p_def["status"] == "adopted" and p_def["pane_renamed"] is False
-    )
-    assert default_calls[0] == ["herdr-app", "ls"]
+    # Explicit --session default overrides HC_SESSION=alt and ambient HC_SOCKET.
+    for override_env in ({"HC_SESSION": "alt"}, {"HC_SOCKET": SECRET_SOCK}):
+        default_calls: list[list[str]] = []
+        p_def, c_def = pane.run_cli(
+            [
+                "adopt-ui",
+                "--terminal",
+                "t1",
+                "--ui-title",
+                "[C] rev-1",
+                "--session",
+                "default",
+            ],
+            env=override_env,
+            which_fn=lambda _name: "/usr/local/bin/herdr-app",
+            runner=lambda argv, _calls=default_calls, **_kw: (
+                _calls.append(list(argv))
+                or _ls_proc(
+                    [
+                        {
+                            "id": "sp1",
+                            "tabs": [
+                                {
+                                    "id": "tb1",
+                                    "terminals": [{"terminal": "t1", "pane": None}],
+                                }
+                            ],
+                        }
+                    ]
+                )
+                if argv[:2] == ["herdr-app", "ls"]
+                else _ok_proc()
+            ),
+        )
+        assert (
+            c_def == 0
+            and p_def["status"] == "adopted"
+            and p_def["pane_renamed"] is False
+        )
+        assert default_calls[0] == ["herdr-app", "ls"]
 
     # Missing herdr-app -> headless_noop.
     p_miss, c_miss = pane.run_cli(

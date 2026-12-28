@@ -3938,23 +3938,29 @@ def manual_cases_fixture(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "version, allowed", [("herdr 0.9.2", False), ("herdr 0.9.3", True)]
+    "version, allowed",
+    [("herdr 0.9.3", False), ("hc 0.1.23", True), ("herdr-core v0.1.20", True)],
 )
 def test_task211_squad_channel_herdr_floor(monkeypatch, version, allowed):
     from types import SimpleNamespace
 
     import squad_channel
 
-    monkeypatch.setattr(squad_channel.shutil, "which", lambda _: "/fixture/bin/herdr")
+    monkeypatch.setattr(
+        squad_channel.shutil,
+        "which",
+        lambda name: "/fixture/bin/hc" if name == "hc" else None,
+    )
     monkeypatch.setattr(
         squad_channel.lib,
         "run",
         lambda *args, **kwargs: SimpleNamespace(stdout=version, returncode=0),
     )
     if allowed:
-        assert squad_channel.observe_herdr()["version"] == "0.9.3"
+        expected = version.split()[-1].removeprefix("v")
+        assert squad_channel.observe_herdr()["version"] == expected
     else:
-        with pytest.raises(squad_channel.lib.RecipeError, match="Herdr v0.9.3"):
+        with pytest.raises(squad_channel.lib.RecipeError, match="herdr-core"):
             squad_channel.observe_herdr()
 
 
@@ -4005,7 +4011,7 @@ def test_task244_squad_channel_candidate_requires_sorage_v016_and_three_skills(
     monkeypatch.setattr(
         squad_channel,
         "observe_herdr",
-        lambda: {"executable": "/fixture/bin/herdr", "version": "0.9.3"},
+        lambda: {"executable": "/fixture/bin/hc", "version": "0.1.23"},
     )
     monkeypatch.setattr(sorage_adoption.shutil, "which", lambda _: str(binary))
     monkeypatch.setattr(

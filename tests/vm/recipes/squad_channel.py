@@ -32,18 +32,16 @@ CASE_IDS = (
 
 
 def observe_herdr():
-    executable = shutil.which("herdr")
+    executable = shutil.which("hc") or shutil.which("herdr-core")
     if executable is None:
-        raise lib.RecipeError("The mixed cases need installed Herdr", "incomplete")
-    result = lib.run([executable, "--version"], timeout=30)
-    version = re.fullmatch(r"herdr v?(\d+)\.(\d+)\.(\d+)\s*", result.stdout)
-    if (
-        result.returncode
-        or version is None
-        or tuple(map(int, version.groups())) < (0, 9, 3)
-    ):
         raise lib.RecipeError(
-            "The mixed cases require Herdr v0.9.3 or newer", "incomplete"
+            "The mixed cases need installed herdr-core (hc)", "incomplete"
+        )
+    result = lib.run([executable, "--version"], timeout=30)
+    version = re.fullmatch(r"(?:hc|herdr-core) v?(\d+)\.(\d+)\.(\d+)\s*", result.stdout)
+    if result.returncode or version is None:
+        raise lib.RecipeError(
+            "The mixed cases require a readable herdr-core (hc) version", "incomplete"
         )
     return {"executable": executable, "version": ".".join(version.groups())}
 

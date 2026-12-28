@@ -278,7 +278,7 @@ def _is_non_default_endpoint(
         return True
     if session is not None and session != "default":
         return True
-    if env.get("HC_SOCKET", ""):
+    if session is None and env.get("HC_SOCKET", ""):
         return True
     env_session = env.get("HC_SESSION", "")
     return session != "default" and bool(env_session) and env_session != "default"

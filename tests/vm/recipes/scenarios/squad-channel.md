@@ -33,8 +33,9 @@ checks the sealed Aquarium candidate, official generation-2 Podway and the
 complete paired skill. Through shared `sorage_adoption.observe_installation()`,
 it checks the installed Sorage `v0.1.6` binary before executing it, pins all
 three complete Sorage `v0.1.6` skill trees (`use-sorage`, `start-exchange`, and
-`join-exchange`, excluding orphan `skills/exchange-loop.md`), and observes Herdr
-v0.9.3 or newer. Exercise real Herdr control in the mixed cases. Use the
+`join-exchange`, excluding orphan `skills/exchange-loop.md`), and observes
+`herdr-core` (`hc` / `herdr-core --version`, no Core version floor). Exercise
+real `herdr-core` control in the mixed cases. Use the
 separate `gen2` fixture for fresh sessions and keep the released fixture history.
 
 | Case | Observe in the installed workflow |
@@ -64,7 +65,7 @@ All 13 retired `epic-squad` scenario groups (9 mapped 1:1 into `squad-channel` `
 | Retired group | Target suite / case | Key consolidated observations |
 | --- | --- | --- |
 | `epic-squad:released-baseline` | `squad-channel` (`--phase released-baseline`) / `baseline` | `released-retained-and-opt-out`, sealed baseline registration and skill pin |
-| `epic-squad:installed-discovery` | `squad-channel` (`--phase candidate`) / `install` | sealed candidate skill tree, Sorage v0.1.6, and Herdr >=0.9.3 discovery |
+| `epic-squad:installed-discovery` | `squad-channel` (`--phase candidate`) / `install` | sealed candidate skill tree, Sorage v0.1.6, and `herdr-core` (`hc`) discovery |
 | `epic-squad:consumer-restoration` | `squad-channel` (`--phase consumer-cleanup`) | full zero-drift consumer inventory and registration restoration |
 | `epic-squad:mixed-delivery` | `squad-channel` (`mixed-channel-delivery`) | `explicit-same-cli-model-herdr`, `first-due-herdr-creates-invocation-channel`, `linked-review-same-uuid-complete-children` |
 | `epic-squad:native-multitask` | `squad-channel` (`native-packaged-squad`) | `two-members-and-validation`, `native-multitask-two-member-delivery` |
