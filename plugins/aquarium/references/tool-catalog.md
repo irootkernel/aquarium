@@ -194,38 +194,16 @@ For an explicit reusable Specialist request, follow `$use-dolgorae` and the [Dol
 
 ## Herdr
 
-Herdr TUI and Herdr Core are upstream-owned runtimes. The
+Herdr Core (`hc`) is the sole upstream-owned Herdr runtime (`ADR-0019`,
+partially superseding `ADR-0012` dual-runtime selection while preserving
+`ADR-0012`'s `herdr-zcode` `SO`-only exclusion and non-starting `hc` probing).
+Legacy `herdr-tui` (`herdr`, `HERDR_ENV=1`, `herdr agent`, `herdr pane`) and
+`dev-herdr` are retired and fail closed. The
 [shared supervision contract](herdr-supervision.md#shared-runtime-selection-and-operation-handles)
-selects TUI or Core for Herdr Review, handler checkpoints and explicitly
-profiled Squad roles. Standalone Repeat and retained Squad work use the
-original operation's adapter. Linked Squad Channel reviews require the
-approved binding for the selected adapter.
-
-### Herdr TUI
-
-Require both the TUI client and server at
-[v0.9.3](https://github.com/herdrdev/herdr/releases/tag/v0.9.3) or newer, without
-an upper version bound, and the installed upstream skill. The
-[v0.9.3 skill](https://github.com/herdrdev/herdr/blob/v0.9.3/skills/herdr/SKILL.md)
-is qualification provenance, not a fixed-version admission requirement.
-Read the [supervision contract](herdr-supervision.md) for native review and the
-[migration contract](herdr-migration.md) for preserved legacy state and rollout.
-
-Select this diagnosis only for an explicit Herdr route or readiness request.
-Check `command -v herdr`, `herdr --version` and canonical upstream skill presence
-independently. Repository setup trusts canonical skill presence; native
-compatibility and observed host qualification remain separate checks. Before TUI
-session inspection or control, require `HERDR_ENV=1` and verified caller
-context, then load `$herdr` and use its current help and status surfaces.
-Inspect client, server and requested reviewer separately. Use Herdr's status
-and native contract to establish compatibility; unequal client/server versions are eligible when that
-contract permits. A tool shell's absent context may be an
-inheritance gap; do not discover another client's focused session.
-
-A readiness gap blocks only the selected Herdr operation. Aquarium setup does
-not install Herdr, replace its upstream skill, restart its server, remove Orca,
-or make Herdr a common prerequisite for peer routes. Native host setup needs
-separate authorization through its upstream owner.
+binds Herdr Review, handler checkpoints, explicitly profiled Squad roles, and
+Level-1 child Coordinators to `adapter: "herdr-core"`. Standalone Repeat and
+retained Squad work consume the original `herdr-core` binding, and linked Squad
+Channel reviews require an approved `adapter: "herdr-core"` binding.
 
 ### Herdr Core
 
@@ -238,13 +216,17 @@ and its native capabilities. The documented command and status examples were
 observed with `hc 0.1.20 through 0.1.23`. Aquarium sets no Core version floor.
 Verify CLI capability, reachability and protocol compatibility of the
 already-running selected endpoint (via `python3 -I -S -B <plugin-root>/shared/probe_herdr_core.py`
-on macOS/Unix), and the selected agent's availability and
-input readiness independently. The [Core readiness contract](herdr-supervision.md#core-endpoint-and-readiness)
+on macOS/Unix), plan `[C] <role>-<id>` <-> `c-<role>-<id>` dual-name spawns and
+non-focus `Herdr.app` Space/Tab adoption via
+`python3 -I -S -B <plugin-root>/shared/herdr_core_pane.py` (with `headless_noop`
+fallback on headless hosts or non-`"default"` sessions), and verify the
+selected agent's availability and input readiness independently. The
+[Core readiness contract](herdr-supervision.md#core-endpoint-and-readiness)
 defines non-starting verification, pinned CLI operation, and daemon loss handling.
 
 Limit operation checks to the selected endpoint and owned terminals. Aquarium
-does not install or update `hc` or TUI, start, stop, or restart the daemon, or
-edit user-global `~/HERDR.md`. Core installation and daemon lifecycle belong to
+does not install or update `hc`, start, stop, or restart the daemon, or edit
+user-global `~/HERDR.md`. Core installation and daemon lifecycle belong to
 upstream. A Core readiness gap blocks only the selected Core operation.
 
 ## Mulgae
@@ -465,7 +447,7 @@ outside the Aquarium repository.
 ### Upstream Herdr Core prerequisite
 
 An explicitly profiled Epic Squad Support Operator uses the installed
-`$use-herdr-zcode` skill on [TUI or Core](epic-squad-native.md#explicit-herdr-zcode-support-operators)
+`$use-herdr-zcode` skill on [Herdr Core](epic-squad-native.md#explicit-herdr-zcode-support-operators)
 with the matching runtime flag, scoped read-only tools and authorized Sorage
 worker reporting. Check executable, settings and controls independently of
 setup receipts. Live behavior requires installed qualification.
@@ -478,7 +460,7 @@ probe. The verified skill examples were observed with `hc 0.1.20 through 0.1.23`
 For review runtime selection and operation readiness, use the separate
 [Core readiness contract](#herdr-core).
 Mulgae retains its isolated Core execution and original run ID. Installation
-of Herdr Core, Herdr TUI, ZCode Desktop, and the Grok CLI belongs to their
+of Herdr Core, ZCode Desktop, and the Grok CLI belongs to their
 upstream owners. Session launch, credential projection, and `prepare-isolated`
 are outside setup diagnosis. User-global `~/HERDR.md` and other agent guidance
 stay under their existing owners.

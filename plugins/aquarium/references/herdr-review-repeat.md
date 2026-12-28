@@ -2,8 +2,8 @@
 
 Use this contract whenever `$aquarium:herdr-review-repeat` continues an earlier
 standalone [Herdr Review](../skills/herdr-review/SKILL.md). Use the original
-TUI or Core adapter under [herdr-supervision.md](herdr-supervision.md) and
-its upstream native contract. Finding adjudication and goal
+`herdr-core` binding under [herdr-supervision.md](herdr-supervision.md) and
+its upstream `hc` contract. Finding adjudication and goal
 preservation follow [finding-disposition.md](finding-disposition.md) and
 [review-strategy-contract.md](review-strategy-contract.md).
 
@@ -97,49 +97,43 @@ several allowed records match, ask one focused question naming their bounded
 handles and reviewer identities. Do not create a central state file, scan
 pane, agent or terminal lists to guess a prior review, or infer it from focus.
 
-- **TUI**: Use the verified TUI caller flow in the original session. Use
-  `herdr agent get` to match the recorded pane and live occupant, agent name,
-  kind and checkout. For an intact pre-envelope `fec27ba` standalone record,
-  use `session`, `pane_id`, `agent`, and `kind` as the TUI lookup in memory.
-  Verify the live agent against the recorded canonical checkout, and require
-  an exact `cwd` match if the record includes it. Keep any recorded created
-  `tab_id` for cleanup. Preserve the original record bytes. Hold if the
-  lookup proves neither the live occupant nor authoritative closure or exit.
-- **Core**: Use the original daemon's verified `core.id` as the canonical
-  `endpoint`. With the private routing context, apply the non-starting daemon
-  check and pinned `hc get --json` checks in
+- **Core (`adapter: "herdr-core"`)**: Use the original daemon's verified
+  `core.id` as the canonical `endpoint`. With the private routing context,
+  apply the non-starting daemon check and pinned `hc get --json` checks in
   [Core continuity](herdr-supervision.md#core-terminal-and-occupant-continuity).
   Match the receipt's `address`, `created_ms`, `argv`, `cwd`, `pid`, and
   `program_started_ms` to the original occupant. Require `state: "live"` before
   prompting or reusing that reviewer. A receipt-proven `finished` terminal may
   supply its existing report under the same recovery and admission checks.
+- **Legacy `herdr-tui` bindings**: Retired under `ADR-0019` and fail closed;
+  direct the user to start a fresh standalone `$aquarium:herdr-review` on
+  `herdr-core`.
 
 Reuse the exact live reviewer only when ready (`idle` or `done` under the
-applicable native contract). Use `herdr agent prompt --wait` on TUI, or
-`hc send --wait` on Core after verifying exclusive submission authority. Send
-one logical turn under the native contract. On `working`, `blocked`, unknown
-state or observer timeout, reconcile the same turn and available output before
-resuming observation. Keep prior findings. Never blindly resend, switch
-adapters, force input or answer permission UI on the user's behalf.
+applicable native contract). Use `hc send --wait` on the pinned Core terminal
+after verifying exclusive submission authority. Send one logical turn under the
+native contract. On `working`, `blocked`, unknown state or observer timeout,
+reconcile the same turn and available output before resuming observation. Keep
+prior findings. Never blindly resend, switch adapters, force input or answer
+permission UI on the user's behalf.
 
 Recover any pending turn's output on the original binding before considering a
 seeded replacement. Preserve the ledger and mark a turn with missing required
-output `INCOMPLETE`. For a replacement, establish authoritative closure or exit. On
-TUI, require native confirmation in the original verified session that the
-exact pane closed or its original agent exited. A missing name alone is
-insufficient. On Core, require a receipt-matched `finished` terminal or
-verified absence of the exact terminal on the original `core.id` daemon.
-Hold on ambiguous lookup, an unexpected occupant or daemon replacement.
-Tell the user to start a fresh standalone `$aquarium:herdr-review` when the
-original binding cannot be recovered. An authoritative closure allows one
-request for explicit approval to start a fresh uniquely named reviewer
-(`[a-z][a-z0-9_-]{0,31}`) on the same verified adapter and routing context.
-Before launch, apply the [new-work selector](herdr-supervision.md#select-a-runtime-for-new-work)
-to the current caller and any explicit runtime selection. Require the result
-to match the original adapter and verified TUI session or Core `core.id`.
-Refuse and report unverified `HERDR_ENV=1`, stale TUI claims, or any adapter
-or endpoint mismatch. The retained binding and restart approval do not
-establish current caller identity.
+output `INCOMPLETE`. For a replacement, establish authoritative closure or exit:
+require a receipt-matched `finished` terminal or verified absence of the exact
+terminal on the original `core.id` daemon. Hold on ambiguous lookup, an
+unexpected occupant or daemon replacement. Tell the user to start a fresh
+standalone `$aquarium:herdr-review` when the original binding cannot be
+recovered. An authoritative closure allows one request for explicit approval to
+start a fresh uniquely named reviewer (`c-rev-<id>` <-> `[C] rev-<id>`, planned
+via `herdr_core_pane.py`) on the same verified `core.id` endpoint and routing
+context. Before launch, apply the
+[new-work selector](herdr-supervision.md#select-a-runtime-for-new-work) to the
+current caller and any explicit runtime selection. Require the result to match
+`adapter: "herdr-core"` and the original verified Core `core.id`. Refuse and
+report `HERDR_ENV=1`, stale TUI claims, retired `herdr-tui` requests, or any
+endpoint mismatch. The retained binding and restart approval do not establish
+current caller identity.
 Carry the same reviewer settings, original Review Brief, prior findings and
 current Disposition and Evidence Ledger. Apply the adapter's first-launch and
 first-submission rules. Stop cleanly if the user declines.
@@ -277,8 +271,8 @@ semantic state:
 
 Follow the standalone disposition rules in
 [herdr-supervision.md](herdr-supervision.md#admission-and-pane-disposition).
-Close only the owned TUI pane and any now-empty tab it created, or the owned
-Core terminal, on `AGREED` or user-confirmed conclusion. Respect a request to
+Close only the owned Core terminal (`[C] rev-<id>` / `c-rev-<id>`) on `AGREED`
+or user-confirmed conclusion. Respect a request to
 retain it. Keep the resource available for decision or recovery on
 `DEADLOCKED`, `NEEDS_USER_DECISION`, `USER_LIMIT_REACHED`, `INCOMPLETE`, or
 `FAILED`. Verify and report the observed disposition.

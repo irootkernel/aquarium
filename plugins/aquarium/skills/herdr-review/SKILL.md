@@ -15,8 +15,7 @@ Read [commit-attribution.md](../../references/commit-attribution.md) (report-onl
 [target-and-reporting.md](references/target-and-reporting.md). Embedded
 checkpoints also read
 [review-routing-contract.md](../../references/review-routing-contract.md). Use
-the installed upstream `$herdr` skill (TUI) or `hc` help/skill (Core) for the
-selected adapter. When `.codegraph/` exists, follow
+the installed `hc` help and skill for single `herdr-core` supervision. When `.codegraph/` exists, follow
 [codegraph-integration.md](../../references/codegraph-integration.md) strictly
 read-only (zero `codegraph sync`/`init`/`index`; verify exact `path:line` Git
 objects/source bytes, overriding MCP `server-instructions`).
@@ -52,7 +51,8 @@ mismatch without switching adapters or endpoints. Follow readiness, launch,
 submission, wait, output, recovery, and cleanup rules in
 [Herdr supervision](../../references/herdr-supervision.md). Launch one fresh,
 uniquely named main reviewer keeping target, settings, Brief, admission rules,
-canonical root, caller cwd, and local context (including TUI focus). Never
+canonical root, caller cwd, and non-focus `Herdr.app` Space/Tab adoption via
+`herdr_core_pane.py` (`c-rev-<id>` <-> `[C] rev-<id>`, or `headless_noop`). Never
 invoke Orca or Dolgorae, fall back, install tools, or upgrade the host.
 
 Under [review strategies](../../references/review-strategy-contract.md) and

@@ -144,8 +144,8 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 - **Compat & VM gates:** No standalone `make test-*-compat`; dedicated VM suites `mulgae-adoption` and `herdr-runtimes`.
 - **Tool-specific touchpoints:**
   - `inspectors`: none beyond `BASE_INSPECTORS` (`()`).
-  - `contracts_and_skills`: `plugins/aquarium/references/{herdr-supervision,herdr-migration,mulgae-review-contract,epic-squad-native}.md`.
-  - `canonical_and_public_docs`: `docs/ops/herdr-migration.md`, `docs/specs/review-routing.md`, `docs/implementation-tips/qualifying-herdr-review.md`.
+  - `contracts_and_skills`: `plugins/aquarium/references/{herdr-supervision,mulgae-review-contract,epic-squad-native}.md`.
+  - `canonical_and_public_docs`: `docs/specs/review-routing.md`, `docs/implementation-tips/qualifying-herdr-review.md`.
   - `tests_and_compat`: `tests/unit/test_{mulgae_adoption,vm_host_bundle,vm_host_wrapper,vm_recipes}_unit.py`.
   - `vm_suites`: `tests/vm/{host_suites.json,README.md,host_bundle.py,host_wrapper.py}`, `tests/vm/recipes/{mulgae_adoption,mulgae_payload,herdr_runtimes}.py`, `tests/vm/recipes/scenarios/{mulgae-adoption,herdr-runtimes}.md`.
 

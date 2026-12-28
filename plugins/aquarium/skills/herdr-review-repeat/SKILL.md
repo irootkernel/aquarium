@@ -11,8 +11,7 @@ Read [commit-attribution.md](../../references/commit-attribution.md),
 [finding-disposition.md](../../references/finding-disposition.md),
 [herdr-supervision.md](../../references/herdr-supervision.md), and
 [herdr-review-repeat.md](../../references/herdr-review-repeat.md) completely.
-Use the upstream `$herdr` skill for a retained TUI binding or the installed
-`hc` help and skill for a retained Core binding.
+Use the installed `hc` help and skill for the retained `herdr-core` binding.
 
 ## Verify standalone boundary and prior review
 
@@ -33,8 +32,8 @@ Resolve the prior standalone review strictly from three allowed sources:
 Require the canonical Git root, original target (`staged`, `head`, `commit`,
 or `range`) and revision basis, original Review Brief and authorities,
 adjudicated findings with stable IDs (`F1`, `F2`, ...), established reviewer
-kind/model/effort, and the exact native binding, including the supported
-legacy TUI lookup below. Resolve this from the allowed evidence only. If no
+kind/model/effort, and the exact `adapter: "herdr-core"` binding (legacy
+`herdr-tui` / `{herdr_session, pane}` bindings fail closed). Resolve this from the allowed evidence only. If no
 source supplies the binding, stop and direct the user to run
 `$aquarium:herdr-review` first or supply the missing reference. If multiple
 reviews match, ask one focused question naming each bounded handle and
@@ -98,19 +97,20 @@ originally committed (`head`, `commit`, `range`) reviews, under
 ## Verify or recover reviewer continuity
 
 Follow the [Repeat binding and recovery contract](../../references/herdr-review-repeat.md#prior-binding-continuity-and-closed-pane-recovery)
-before editing or prompting. Use the recorded adapter. On TUI, use
-`herdr agent get` in the verified original session, including for an intact
-legacy record with optional `cwd`. On Core, verify the pinned `core.id` with a
-non-starting daemon check, then verify the receipt-bound occupant with
-`hc get --json`. Keep the routing context private. Require a matching live,
-input-ready reviewer for reuse. A receipt-proven `finished` terminal supports
-readback and admission of its existing report.
+before editing or prompting. Require `adapter: "herdr-core"` (legacy
+`herdr-tui` / `{herdr_session, pane}` bindings fail closed). Verify the pinned
+`core.id` with a non-starting daemon check (`probe_herdr_core.py`), then verify
+the receipt-bound occupant with `hc get --json`. Keep the routing context
+private. Require a matching live, input-ready reviewer for reuse. A
+receipt-proven `finished` terminal supports readback and admission of its
+existing report.
 
 Recover uncertain turns on the same binding. A seeded replacement requires
 authoritative closure or exit and one explicit user approval. Before launch,
 apply the [new-work selector](../../references/herdr-supervision.md#select-a-runtime-for-new-work)
-and require the original adapter and verified TUI session or Core `core.id`.
-Hold on a caller or runtime mismatch and report the gap. On ambiguous lookup
+and require `adapter: "herdr-core"` and the original verified Core `core.id`.
+Hold on stale TUI claims, retired `herdr-tui` requests, or any endpoint
+mismatch and report the gap. On ambiguous lookup
 or daemon replacement, direct the user to start a fresh standalone
 `$aquarium:herdr-review`.
 
@@ -133,8 +133,8 @@ protocol in [herdr-review-repeat.md](../../references/herdr-review-repeat.md):
    `git diff --cached` and `git status --short` against the expected cumulative
    candidate.
 3. Capture the pre-prompt `git diff --cached` state in memory. Recheck live
-   continuity and readiness, then use `herdr agent prompt --wait` on TUI or
-   `hc send --wait` on Core under the binding contract. Include the round number,
+   continuity and readiness, then use `hc send --wait` on the pinned Core
+   terminal under the binding contract. Include the round number,
    mode, declared target and revision basis, complete Disposition and Evidence
    Ledger, and the static read-only, untrusted-data, anti-sycophancy, and
    anti-scope-creep rules in
@@ -169,8 +169,8 @@ protocol in [herdr-review-repeat.md](../../references/herdr-review-repeat.md):
 ## Dispose pane and report
 
 Apply [standalone disposition](../../references/herdr-supervision.md#admission-and-pane-disposition).
-On `AGREED` or user-confirmed conclusion, close only the owned pane and any
-empty created tab, or the owned Core terminal, and verify disposition. Respect
+On `AGREED` or user-confirmed conclusion, close only the owned Core terminal
+(`[C] rev-<id>` / `c-rev-<id>`) and verify disposition. Respect
 a request to retain it. On `DEADLOCKED`, `NEEDS_USER_DECISION`,
 `USER_LIMIT_REACHED`, `INCOMPLETE`, or `FAILED`, retain the resource for
 decision or recovery. Report the exact recorded adapter and handle.

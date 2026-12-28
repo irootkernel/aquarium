@@ -21,7 +21,7 @@ The workflow plan selects exactly one route and, where required, its reviewer:
 | Route | Selection and native ownership |
 | --- | --- |
 | `mulgae` | Starting recommendation for small, bounded work. Mulgae owns source admission, provider execution, publication reconciliation, publication, CI, findings, and retention. |
-| `herdr` | Requires an explicit reviewer kind and a supported target and honors requested native model and effort. The selected TUI or Core adapter owns native launch, submission, observation, output and recovery. |
+| `herdr` | Requires an explicit reviewer kind and a supported target and honors requested native model and effort. The `herdr-core` (`hc`) adapter owns native launch, submission, observation, output and recovery. |
 | `subagent-review` | Requires explicit selection, three fresh base reviewers in the Coordinator harness and an additional UI/UX specialist when applicable. Aquarium coordinates their static reports; the host owns delegation lifecycle and provenance. |
 | `waived` | Requires an explicit delegated-review waiver. It launches no reviewer; the coordinator assesses the same complete Review Brief from current authorized evidence. |
 
@@ -34,8 +34,8 @@ project MCP, provider, or paired skill does not block Herdr, Subagent Review,
 or a waiver. For Herdr, use the [shared selector](herdr-supervision.md#select-a-runtime-for-new-work)
 and check only the selected adapter's prerequisites. Carry the adapter with
 the approved Review Brief. Recover an issued operation with its original
-adapter and native handle. A linked Squad Channel checkpoint accepts either
-TUI or Core. Verify the approved adapter and Channel binding before launch or
+adapter and native handle. A linked Squad Channel checkpoint uses `herdr-core`. Verify the approved
+`adapter: "herdr-core"` Channel binding before launch or
 Brief transmission and hold on an unsupported or mismatched binding.
 Subagent Review requires fresh host delegation for its expected team and any
 explicitly requested model or effort. A waiver requires no backend readiness.
@@ -102,8 +102,11 @@ never invokes Orca for settlement. Preserve terminal references, completed
 findings and dispositions, consumed ordinals and remaining correction authority;
 an incomplete operation keeps the pending ordinal. If the snapshot cannot
 record a required route, evidence or acceptance decision, stop through its
-supported contract before a separately authorized successor. Follow
-[herdr-migration.md](herdr-migration.md) for diagnosis and exact update handling.
+supported contract before a separately authorized successor. See
+[herdr-supervision.md](herdr-supervision.md) for single `herdr-core` readiness,
+and use `$aquarium:dev-setup` and
+[tool-catalog.md](tool-catalog.md#initialize-and-install-managed-procedures) for
+separately approved repository updates.
 
 ## Record Route-Neutral Evidence
 

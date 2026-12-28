@@ -119,7 +119,7 @@ recover their actual result without repeating a commit or other effect.
    authority ended, and any `workspace: "share"` edits patch-harvested before
    release/`kill` — or rejected/conflicting patches preserved and their
    disposition recorded without forcing unwanted edits into the parent
-   checkout), `herdr-tui`, `herdr-core` and
+   checkout), `herdr-core`, and
    read-only `herdr-zcode` Support Operators. Record actual settled receipts or
    explicit unused surfaces.
    Incomplete evidence blocks the action. Bind the evidence to feedback,

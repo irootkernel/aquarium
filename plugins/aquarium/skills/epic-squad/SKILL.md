@@ -93,7 +93,7 @@ retain their actual operation and settlement.
 A new mixed invocation opens one Sorage `v0.1.6+` Channel when its first Herdr
 role is due (preferring Sorage's 59-tool `readOnlyHint: true` MCP surface with
 CLI fallback only when unavailable). The same Channel carries verified
-`herdr-tui`, `herdr-core`, read-only `herdr-zcode` Support Operator (`worker`
+`herdr-core`, read-only `herdr-zcode` Support Operator (`worker`
 factual reporting only), and linked `herdr-review` bindings, with native
 `CHN_INVALID_INPUT` (`64`) and `CHN_TOO_LARGE` (`65`) staging refusal parity.
 Carry its UUID and separate pending operation across Actions, successors

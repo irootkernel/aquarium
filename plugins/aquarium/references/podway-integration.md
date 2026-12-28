@@ -200,8 +200,11 @@ diagnosis to `$aquarium:dev-setup`. Approved discard belongs to
 For Orca-era sources and snapshots, distinguish recognized provenance, native
 validity, complete handler compatibility and selected-route membership. Preserve
 custom source bytes and session snapshots; prior-source identity alone cannot
-admit a new checkpoint. Use [herdr-migration.md](herdr-migration.md) for legacy
-executor handling and an exact, separately approved repository update.
+admit a new checkpoint. Retired `herdr-tui` / `dev-herdr` and Orca executors
+cannot start new checkpoints; see [herdr-supervision.md](herdr-supervision.md)
+for single `herdr-core` readiness, and use `$aquarium:dev-setup` and
+[tool-catalog.md](tool-catalog.md#initialize-and-install-managed-procedures) for
+separately approved repository updates.
 
 ## Keep Authorities Separate
 

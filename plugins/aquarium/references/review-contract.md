@@ -82,9 +82,8 @@ and adjudicates the reports. It creates no Dolgorae or Herdr object and never
 substitutes another route on failure.
 
 The `herdr` route uses `$aquarium:herdr-review` and requires selected-adapter
-readiness under [herdr-supervision.md](herdr-supervision.md). The native TUI
-or Core contract owns the selected local runtime, reviewer launch, submission,
-observation, output and same-operation recovery. Aquarium admits and adjudicates
+readiness under [herdr-supervision.md](herdr-supervision.md). The native `herdr-core` (`hc`) contract owns the selected local runtime,
+reviewer launch, submission, observation, output and same-operation recovery. Aquarium admits and adjudicates
 the complete report. Do not create Run, Task, Dispatch, Delivery, acknowledgement or
 settlement objects, invoke Orca, or use Dolgorae as a fallback. The main
 technical reviewer uses multiple native subagents under

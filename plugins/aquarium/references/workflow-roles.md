@@ -38,7 +38,7 @@ requires fresh scenario Executors for full work and admitted confirmation work.
 Missing required fresh coverage leaves QA `INCOMPLETE`.
 
 On Channel-activated **Level-2 Intra-Epic Squad** routes (Sorage `v0.1.6+` across
-`herdr-tui`, `herdr-core`, read-only `herdr-zcode` SO, and linked `herdr-review`),
+`herdr-core`, read-only `herdr-zcode` SO, and linked `herdr-review`),
 CO is Sorage `main`, EE/TE/EV are `judge`, and TO/EX/SO are `worker`. On an
 approved **Level-1 Initiative Channel** (`$aquarium:initiative-commander` via
 `plugins/aquarium/shared/adaptive_channel.py`), `Commander` is `main`,
@@ -139,10 +139,9 @@ alone do not establish a working adapter.
 
 Record the workflow session separately from the agent's runtime session. Bind
 each assignment to both sessions, the actual instance and its available public
-handle, work scope, node, attempt and target. For Herdr record the adapter and
-full address, either `{herdr_session, pane, occupant}` for TUI or
-`{endpoint, terminal, occupant}` for Core. Use the verified `core.id` as the
-Core endpoint. Use existing assignments, checkpoints and pending-operation
+handle, work scope, node, attempt and target. For Herdr record `adapter: "herdr-core"` and the full address
+`{endpoint, terminal, occupant}`, using the verified `core.id` as the Core
+endpoint (legacy `{herdr_session, pane}` TUI addresses fail closed). Use existing assignments, checkpoints and pending-operation
 records.
 Keep one unsettled assignment per actual instance and hold subsequent work at
 CO.
@@ -155,8 +154,9 @@ actual Task. Current-node work still needs its own exact assignment and
 authority.
 
 For reuse, match the public handle and runtime session to the prior instance.
-Herdr also requires the same effective adapter and full address. A retained flat
-TUI identity can omit the adapter. Match the role and logical work scope as
+Herdr also requires `adapter: "herdr-core"` and the matching full
+`{endpoint, terminal, occupant}` address (legacy flat TUI identities fail
+closed). Match the role and logical work scope as
 well. Writer fences require the matching complete identity, separately from
 plan, path and revision checks. TO and TE can continue through corrections in the
 same Task, including an explicitly authorized eligible successor workflow
@@ -175,8 +175,8 @@ Sorage `v0.1.6+` Channel, Coordinator-only cross-project Exchange boundary
 ([sorage-collaboration.md](sorage-collaboration.md)), and role identity,
 settlement and recovery contracts (keeping `EX`, fresh QA `EX`, `EV`, `SO`, and
 `task-commit` out of external Exchanges). Whichever of EPIC-045 TASK-198
-and EPIC-049 TASK-231 lands second reconciles both Release Squad dual-runtime
-adoption (`herdr-tui` and `herdr-core`) and installed observations.
+and EPIC-049 TASK-231 lands second reconciles Release Squad `herdr-core`
+adoption and installed observations.
 Ordinary Release Handler internal single-host native role delegation uses no
 Sorage Channel, while the top-level Release Coordinator honors Master's explicit
 request for owner-level Sorage Channel or Exchange collaboration under
@@ -278,9 +278,8 @@ filtering re-entry. Use `[role, scope, instance]` to identify a repeated seat
 and supply an applicable original assessment for each omitted seat.
 In partial re-entry, each pinned original must record `native.public_handle`,
 `native.runtime_session`, and the observed route in `native.route` or
-`native.execution.route`. Both must agree if present. Pinned Herdr originals
-need the session and occupant for TUI or the explicit Core adapter, endpoint and
-occupant for Core. TUI originals can omit the adapter. A pinned assessment need
+`native.execution.route`. Both must agree if present. Pinned Herdr originals require `adapter: "herdr-core"`, `endpoint`
+(`core.id`), and `occupant` (legacy TUI originals fail closed). A pinned assessment need
 not carry the pane or terminal. Missing identity blocks the returning assignment.
 Bindings without slots keep their existing maps, including legacy support
 assignments.

@@ -16,9 +16,9 @@ dossier is not required to interpret it. Existing Handler and Validator behavior
 report schemas and admitted sessions retain their contracts.
 
 New packaged Squad work uses Sorage `v0.1.6+` Channel through the
-[Channel helper](../shared/adaptive_channel.py) across `herdr-tui`,
-`herdr-core`, read-only `herdr-zcode` Support Operators, and linked
-`herdr-review` for original upstream intake and settlement; see
+[Channel helper](../shared/adaptive_channel.py) across `herdr-core`, read-only
+`herdr-zcode` Support Operators, and linked `herdr-review` for original
+upstream intake and settlement; see
 [sorage-collaboration.md](sorage-collaboration.md) for the shared Sorage
 `v0.1.6+` topology-first primitive, Master explicit override, and cross-project
 Exchange contract, and [planning-capabilities.md](planning-capabilities.md) for
@@ -235,7 +235,8 @@ agents. Profile resolution runs before Squad source preparation and dispatch,
 and validates supplied Squad profiles on Design return. It performs no CLI
 inspection, authentication, launch or availability check. For each new
 external operation, use the [shared runtime selector](herdr-supervision.md#select-a-runtime-for-new-work).
-One invocation Channel can carry both TUI and Core participants. Native roles
+One invocation Channel carries verified `herdr-core` participants (including
+read-only `herdr-zcode` SO and linked `herdr-review`). Native roles
 keep native delivery, and recovery follows the original adapter, occupant,
 Channel binding and transport. See the [role instructions](epic-squad-native.md)
 for readiness and the wrapper's read-only reporting boundary.
@@ -553,8 +554,8 @@ extension or another registry, scheduler, mailbox or policy runtime.
 The known v3 Base/Group pairs pin plan and result interfaces. Keep approval,
 record application and commit authority in the Base continuation. The
 Coordinator fails closed before replan or goal revision until the one Writer
-and all descendants settle across native, Herdr TUI/Core and read-only
-herdr-zcode Support Operator surfaces. Bind original receipts to the retained
+and all descendants settle across native, `herdr-core`, and read-only `herdr-zcode` Support Operator
+surfaces. Bind original receipts to the retained
 Channel or native transport. A technical rework verdict needs separate
 current Coordinator scope and remaining authority before rework.
 
@@ -678,7 +679,7 @@ affected Git repositories plus primitive-specific uncertain-outcome recovery.
   [Design Regression](adaptive-execution.md#design-regression):
   1. Group-internal `group replan` after Coordinator fail-closed multi-surface
      settlement of the sole Writer and all descendants across `native`,
-     `herdr-tui`, `herdr-core`, and read-only `herdr-zcode` SO (with required
+     `herdr-core`, and read-only `herdr-zcode` SO (with required
      independent scored assessment),
   2. Base `execution_group.replan_decisions` (`task-commit-decision` in
      Packaged Squad Goal, `epic-master-decision` in Packaged Squad Validation,

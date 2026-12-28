@@ -406,7 +406,7 @@ original writer.
 
 Sorage `v0.1.6+` Channel intake, settlement, and staging refusal handling
 (`CHN_INVALID_INPUT` `64` / `CHN_TOO_LARGE` `65`) apply uniformly across
-`herdr-tui`, `herdr-core`, read-only `herdr-zcode` Support Operators (`worker`
+`herdr-core`, read-only `herdr-zcode` Support Operators (`worker`
 factual reporting only), and linked `herdr-review`. When an explicitly
 authorized Coordinator cross-project Exchange
 ([sorage-collaboration.md](sorage-collaboration.md)) surfaces a material
@@ -414,8 +414,8 @@ mid-Epic cross-repo scope or contract change, never alter scope silently and
 never modify tracked Podway v3 YAML/JSON assets (`assets/podway/procedures/`,
 `assets/adaptive/reusable/`, or `assets/adaptive/known-sources-v3.json`). Route
 it through Podway v3 [Design Regression](adaptive-execution.md#design-regression):
-Coordinator fail-closed multi-surface settlement across `native`, `herdr-tui`,
-`herdr-core`, and read-only `herdr-zcode` SO before `group replan`, Base
+Coordinator fail-closed multi-surface settlement across `native`, `herdr-core`,
+and read-only `herdr-zcode` SO before `group replan`, Base
 `execution_group.replan_decisions` (`task-commit-decision` in
 `epic-squad-goal-v3.yaml`, `epic-master-decision` in
 `epic-squad-validation-v3.yaml`, and `approve-closeout` in Managed

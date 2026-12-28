@@ -28,19 +28,17 @@ selection chooses configuration, never a shared author/reviewer instance.
 
 For each new explicit role, apply the
 [shared runtime selector](herdr-supervision.md#select-a-runtime-for-new-work).
-Check the selected adapter and executable before dispatch. Keep direct EE and TE
-instances separate, including common-profile Evaluators.
-
-- On TUI, load the installed `$herdr` skill and applicable global Herdr
-  instructions. Verify caller context, including separate identify-caller
-  recovery if needed, and allocate through
-  `dev-herdr --subagent-pane <name> --cwd "$PWD"`. Use the returned pane and
-  session. Keep the main tab unsplit and start in the verified available shell.
-- On Core, use the [endpoint readiness checks](herdr-supervision.md#core-endpoint-and-readiness)
-  and [Core launch contract](herdr-supervision.md#core-launch-and-submission).
-  Pin the already-running endpoint and launch the selected executable in the
-  exact worktree under a unique name with `--no-parent` and `--no-notify`.
-  Record the receipt, canonical `core.id` and observed occupant before input.
+Check the `herdr-core` endpoint and executable before dispatch. Keep direct
+EE and TE instances separate, including common-profile Evaluators. Use the
+[endpoint readiness checks](herdr-supervision.md#core-endpoint-and-readiness)
+and [Core launch contract](herdr-supervision.md#core-launch-and-submission):
+plan a unique per-operation slug (after truncation) and labels with `herdr_core_pane.py` (`c-<role>-<id>` <->
+`[C] <role>-<id>`, `--no-parent --no-notify --label subagent_pane=1`, non-focus
+`Herdr.app` Space/Tab adoption with `headless_noop` fallback), pin the
+already-running endpoint (`endpoint_pin_required` / `endpoint_env_key` when
+reported, unsetting any inherited `HC_SOCKET` when pinning `HC_SESSION`), and
+launch the selected executable in the exact worktree. Record the
+receipt, canonical `core.id`, and observed occupant before input.
 
 Inspect the installed CLI's actual kind, model, effort and permission controls.
 Pass the requested model and effort through the native contract. Preserve scoped
@@ -54,7 +52,7 @@ or route needs user direction.
 Do not change host defaults or invent CLI flags, enforcement helpers or probes.
 
 On a Channel-activated Herdr route (Sorage `v0.1.6+` **Level-2 Intra-Epic Squad
-Channel** across `herdr-tui`, `herdr-core`, read-only `herdr-zcode` SO, and
+Channel** across `herdr-core`, read-only `herdr-zcode` SO, and
 linked `herdr-review`—strictly disjoint from any parent `$aquarium:initiative-commander`
 **Level-1 Initiative Channel** via `channel-mismatch`), observe
 the actual allocation and startup identity before sending the role
@@ -119,14 +117,9 @@ both stay read-only and report. Retain facts, evidence, output disposition and
 the original Channel sequence and body. SO has no Writer, review verdict,
 finding closure, native progression or acceptance authority.
 
-- On TUI, use `pane run` with `herdr-zcode --runtime tui`, verify the foreground
-  wrapper, readiness and settings, and bind the worker. Deliver with
-  `pane send-text` and `pane send-keys` (one bracketed paste for a multiline
-  prompt), and observe with `pane read`. Handle a pending interaction through
-  the paired skill's authorized controls. Before closing the owned pane, check
-  that the wrapper and its separately grouped app-server exited.
-- On Core, use `hc run --bg --json` with `--no-parent`, `--no-notify` and
-  `herdr-zcode --runtime core`. Keep the prompt out of startup. Require
+- Plan the `c-so-<id>` / `[C] so-<id>` spawn via `herdr_core_pane.py` and launch
+  with `hc run --bg --json`, `--no-parent`, `--no-notify`, `--label subagent_pane=1`,
+  and `herdr-zcode --runtime core`. Keep the prompt out of startup. Require
   `reported: true`, `status.state: idle`, `turn: 0` and confirmation of the model
   and effort in `Selected:` and `reasoning:`. Verify the Channel worker binding
   before input. Send each prompt as one nonempty line, using a bounded,
@@ -139,14 +132,13 @@ finding closure, native progression or acceptance authority.
   follow-up (observed with `hc 0.1.20 through 0.1.23`, no Core version floor,
   which rejects `--if idle` on `done`).
   Apply the [Core interaction and teardown rules](herdr-supervision.md#observation-and-recovery).
-  Live delivery, blocked interaction and owned-process teardown require
-  installed qualification in TASK-233.
 
 ### Recover operations and retain configuration
 
 Use existing runtime assignments, pending-operation records and actual native
-handles. For Herdr retain the original adapter, TUI session/pane or Core
-endpoint/terminal, occupant and receipt evidence. Recover only on that binding.
+handles. For Herdr retain `adapter: "herdr-core"`, the Core `endpoint`
+(`core.id`), terminal address, occupant and receipt evidence. Recover only on
+that binding (legacy `herdr-tui` / `{herdr_session, pane}` bindings fail closed).
 A newly generated dispatch describes due
 scope; it is not permission to replay a known submission. Resume the existing
 operation with its original assignment and selected profile, retrieve its complete
