@@ -55,7 +55,7 @@ Operational roles resolve across all four supported hosts through the three-tier
 - **Codex (`codex`):** Uses ordinary v3 native subagents on sequential shared checkouts, preserving explicitly selected supported model options or harness defaults, while keeping `native-agent-mappings.md` reserved for formal v1.
 - **ZCode (`zcode`):** Routes native roles through shared skills and built-in `Agent` (`general-purpose` / `Explore`) without `<plugin>/agents/`, strictly separate from external Herdr `cli: "herdr-zcode"` read-only factual `Support Operators` (which may be conditionally offered at `epic-squad` planning for heavy multi-file or log-heavy mixed Herdr Squads on configured hosts without forcing them on small Epics, while remaining excluded from Level-1 `commander_launch` per `ADR-0012`/`ADR-0016`).
 
-Across all hosts, workflows enforce strict role separation (`CO` owns decisions and commits, delegates technical diagnosis/repair to `TO`/`EX` while keeping `epic-squad`'s bounded local semantic correction allowance, delegates optional factual collection to `SO`, and keeps `TE`/`EE`/`EV` strictly report-only), anti-over-verification, whole-candidate exact-SHA vs. bounded-delta slice check reuse, optional non-authoritative `supervision_hints`, and zero hardcoded transient model IDs (cross-project orchestration lives in [`$aquarium:initiative-commander`](../../plugins/aquarium/skills/initiative-commander/SKILL.md) under [ADR-0016](../architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md) and [ADR-0017](../architecture-decision-records/0017-topology-first-sorage-and-proactive-planning-capabilities.md), below). Under `ADR-0017` (narrowing `ADR-0015` Decision 1's `adopts no Sorage Channel` strictly to internal single-host role transport inside `epic-handler`), all four hosts honor Master's explicit request for owner-level Sorage Channel or Exchange natively in any top-level workflow while disclosing only native Sorage constraints and keeping delegated roles and leaves excluded. Ordinary work does not require private executor history, effective configuration digests, or prior qualification, and selected technical reviews retain their native providers and obligations. While pre-publication UTM macOS VM `four-host-qualification` (`6/6 PASS`) verified base four-host delegation ahead of `v0.1.24`, live multi-host and multi-repository topology-first Sorage and proactive planning (Track 2) scenarios in the dedicated UTM macOS VM and post-publication independent four-host verification remain `runtime unverified`.
+Across all hosts, workflows enforce strict role separation (`CO` owns decisions and commits, delegates technical diagnosis/repair to `TO`/`EX` while keeping `epic-squad`'s bounded local semantic correction allowance, delegates optional factual collection to `SO`, and keeps `TE`/`EE`/`EV` strictly report-only), single Delivery `TO` folding as the default for single-module or clear-boundary Tasks (assigning dedicated read-only investigation `TO`/`SO` only for multi-module seams, unknown-cause reproduction, or high-risk compatibility/concurrency boundaries), `Read Deep, Scope Lean` (`Side Discoveries -> Non-goals` carried into Review Brief `Constraints and non-goals`), symmetric two-sided Evaluator judgment (`missing requirements` + `unnecessary additions`, recording scope-exceeding excess as `unmet` on the violated issued criterion or scope boundary), the three-part `Caller-Safe & Post-Pass Stop Rule` (mandatory caller inspection and affected regression checks + `ParanoiaEval` duplicate invariant-guard ban + `Silent Fork` immediate stop once required checks exit `0` / `passed`), anti-over-verification, whole-candidate exact-SHA vs. bounded-delta slice check reuse, optional non-authoritative `supervision_hints`, and zero hardcoded transient model IDs (cross-project orchestration lives in [`$aquarium:initiative-commander`](../../plugins/aquarium/skills/initiative-commander/SKILL.md) under [ADR-0016](../architecture-decision-records/0016-cross-project-initiative-commander-and-dirws-runtime.md) and [ADR-0017](../architecture-decision-records/0017-topology-first-sorage-and-proactive-planning-capabilities.md), below). Under `ADR-0017` (narrowing `ADR-0015` Decision 1's `adopts no Sorage Channel` strictly to internal single-host role transport inside `epic-handler`), all four hosts honor Master's explicit request for owner-level Sorage Channel or Exchange natively in any top-level workflow while disclosing only native Sorage constraints and keeping delegated roles and leaves excluded. Ordinary work does not require private executor history, effective configuration digests, or prior qualification, and selected technical reviews retain their native providers and obligations. While pre-publication UTM macOS VM `four-host-qualification` (`6/6 PASS`) verified base four-host delegation ahead of `v0.1.24`, live multi-host and multi-repository topology-first Sorage and proactive planning (Track 2) scenarios in the dedicated UTM macOS VM and post-publication independent four-host verification remain `runtime unverified`.
 
 The managed-Procedure update is breaking and preserves admitted snapshots and
 formal delegation requirements. No Podway producer change or Haepari adoption is
@@ -67,23 +67,34 @@ outcomes.
 
 ## Single-Ledger Role Pipeline
 
-To prevent duplicate Ledger construction and duplicate 3-step solution
-benchmarking across review consumers, Aquarium enforces one shared
-**Single-Ledger Role Pipeline** ([finding-disposition.md](../../plugins/aquarium/references/finding-disposition.md#evidence-verification-ledger)):
+To prevent duplicate Ledger construction and duplicate remedy benchmarking
+across review consumers, Aquarium enforces one shared **Single-Ledger Role
+Pipeline** ([finding-disposition.md](../../plugins/aquarium/references/finding-disposition.md#evidence-verification-ledger))
+with three exhaustive proportional benchmarking tiers ([finding-disposition.md](../../plugins/aquarium/references/finding-disposition.md#benchmark-optimal-solutions-for-valid-findings)):
+code-unchanged deferrals (`low-deferred-feedback`, `low-todo-candidate`) skip
+remedy benchmarking completely; eligible isolated-effect local fixes
+(`local-verified-fix`, `low-self-evident-fix`, `low-bounded-fix`) execute
+**Step 1** (goal preservation and direct regression audit) and **Step 3**
+(1-line rationale), explicitly skipping **Step 2** neighboring-module and
+shared-helper exploration; and all other verified `Valid` findings (design,
+module-boundary, shared-interface/schema, cross-file contract,
+security/privacy, data-integrity, migration, or concurrency judgment) run the
+full 3-step neighboring-module benchmark:
 
 - **Standalone reviews (`herdr-review`, `herdr-review-repeat`,
   `subagent-review`, `mulgae-review`, direct `task-review`) and future Wave 4B
   `$aquarium:agent-work`:** The invoking agent builds the single read-only
-  `Evidence Verification Ledger` and runs the 3-step optimal solution benchmark
-  once directly for every verified `Valid` finding (remaining report-only on
-  static standalone runs).
+  `Evidence Verification Ledger` and applies the proportional remedy benchmark
+  once directly per verified `Valid` finding under the three tiers above
+  (remaining report-only on static standalone runs).
 - **Embedded multi-role workflows (`epic-handler`, `epic-squad`,
   `epic-validator`, `task-handler`):**
-  1. **`CO` builds one initial Ledger (skipping the 3-step benchmark):** `CO`
-     (the accountable owner of `review`, `task-record`, `epic-record`, and
-     `final-review`) builds one initial read-only `Evidence Verification
-     Ledger`, recording the reviewer's suggested remedy verbatim and skipping
-     the 3-step benchmark during initial Ledger construction.
+  1. **`CO` builds one initial Ledger (skipping proportional remedy
+     benchmarking):** `CO` (the accountable owner of `review`, `task-record`,
+     `epic-record`, and `final-review`) builds one initial read-only `Evidence
+     Verification Ledger`, recording the reviewer's suggested remedy verbatim
+     and skipping proportional remedy benchmarking during initial Ledger
+     construction.
   2. **Independent report-only Evaluator confirms or reclassifies without
      rebuilding a second Ledger:** The phase Evaluator assesses the single
      Ledger against due requirements (`aquarium.evaluator-assessment/v3`, zero
@@ -96,16 +107,16 @@ benchmarking across review consumers, Aquarium enforces one shared
      `epic-assess`; `epic-validator`'s cold `Evaluator` performs
      `assess-final-review`, and `task-handler`'s Task `Evaluator` performs
      `assess-review`.
-  3. **`TO`/`EX` runs the 3-step benchmark once and executes authorized `Needs
-     confirmation` checks:** Per
+  3. **`TO`/`EX` runs the proportional remedy benchmark once and executes
+     authorized `Needs confirmation` checks:** Per
      [workflow-roles.md](../../plugins/aquarium/references/workflow-roles.md#technical-support-and-failure-intake),
-     the assigned `TO` or `EX` runs the 3-step active alternative-solution
-     benchmark once for verified `Valid` items, executes authorized checks to
-     resolve `Needs confirmation` items (or factual `SO` / non-author `TO`/`EX`
-     support at evaluator-owned Actions), and implements bounded repairs. If
-     diagnosis uncovers new falsifying `path:line` or check facts, `TO`/`EX`
-     returns attributed facts to `CO` (and the phase Evaluator when independent
-     judgment is affected) rather than self-waiving.
+     the assigned `TO` or `EX` runs the proportional remedy benchmark once for
+     verified `Valid` items under the three tiers above, executes authorized
+     checks to resolve `Needs confirmation` items (or factual `SO` / non-author
+     `TO`/`EX` support at evaluator-owned Actions), and implements bounded
+     repairs. If diagnosis uncovers new falsifying `path:line` or check facts,
+     `TO`/`EX` returns attributed facts to `CO` (and the phase Evaluator when
+     independent judgment is affected) rather than self-waiving.
   4. **`CO` owns product inspection, non-recursive tie-breaking, final
      priority/`Low` dispositions, and Decisions:** `CO` retains personal
      inspection of architecture, correctness, maintainability, compatibility,

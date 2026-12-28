@@ -9,6 +9,7 @@ This index owns **TO-BE** small actionable findings intentionally postponed from
 | [DF-002](#df-002-replace-the-forgeable-commit-gate-authorization-marker) | Replace the forgeable commit-gate authorization marker | `task-commit` and hook contract |
 | [DF-006](#df-006-review-squad-composition-boundaries-before-external-role-extension) | Review Squad composition boundaries before major extension | `adaptive_squad.py` composition/commit |
 | [DF-011](#df-011-register-and-verify-aquarium-on-agy-partner-marketplace) | Register and verify Aquarium on AGY Partner Marketplace | AGY distribution / `README.md` |
+| [DF-012](#df-012-align-remaining-docs-with-extended-adr-0008-tool-adoption-bridge-paths) | Align remaining docs with extended ADR-0008 tool-adoption bridge paths | `docs/specs/capabilities.md`, `docs/ops/release-policy.md`, `docs/implementation-tips/testing-and-releasing.md`, `README.md` |
 
 ## DF-002: Replace the forgeable commit-gate authorization marker
 
@@ -31,3 +32,11 @@ This index owns **TO-BE** small actionable findings intentionally postponed from
 - Owner: AGY distribution packaging and public install guidance (`README.md`, `README.ko.md`).
 - Reason for deferral: Master chose to defer Partner Marketplace submission until a later release/distribution pass; `README.md` and `README.ko.md` already mark Partner Marketplace installation as contingent on listing.
 - Re-entry condition: when Master decides to publish Aquarium to the AGY Partner Marketplace, submit the current validated AGY package, verify live `agy plugin install aquarium@antigravity-plugins-partners`, and update `README.md`/`README.ko.md` if install wording changes.
+
+## DF-012: Align remaining docs with extended ADR-0008 tool-adoption bridge paths
+
+- Actionable issue: four docs (`docs/specs/capabilities.md:53`, `docs/ops/release-policy.md:15`, `docs/implementation-tips/testing-and-releasing.md:28`, `README.md:174`) still cite the narrower old `tool-adoption` Sync Window 1 bridge path set (`skills/{tool-adoption,task-commit,task-close}` or `skills/{release-handler,tool-adoption,task-commit,task-close}`) without `task-handler`, `task-*`, `new-feature`, and shared `plugins/aquarium/references/*.md` per `docs/specs/workflow-contracts.md:85,:208` and `plugins/aquarium/skills/tool-adoption/SKILL.md:13`; the separate `release-handler` bridge set stays unchanged.
+- Owner: `docs/specs/capabilities.md`, `docs/ops/release-policy.md`, `docs/implementation-tips/testing-and-releasing.md`, `README.md`.
+- Source: `EPIC-071` / `TASK-345` `herdr-rev-t345` (`op=e071-t345-rev-001`), `F2` (reported `Low`, effective `Low`, outside `TASK-345`'s 6-file reviewed target; separate post-review disposition output under approved P06 grant 4; review predates this entry).
+- Reason for deferral: `plugins/aquarium/skills/tool-adoption/SKILL.md:13` and `docs/specs/workflow-contracts.md:85,:208` already carry the extended bridge list at the point of use, so the bounded risk does not affect `TASK-345` correctness or acceptance.
+- Re-entry condition: during the next `v0.1.25` documentation sync or edit to any of the four listed documents, extend only the `tool-adoption` bridge path set (or link to `docs/specs/workflow-contracts.md:208`) — or remove the temporary Sync Window 1 bridge notices once `Aquarium v0.1.25` Host Upgrade #1 completes.
