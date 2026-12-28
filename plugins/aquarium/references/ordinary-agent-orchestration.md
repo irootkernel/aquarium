@@ -79,7 +79,9 @@ Reconcile criteria (including omitted and parent constraints) as `met`, `unmet`,
 judgment—assessing both **missing requirements** and **unnecessary additions**
 in plans and results—flagging unrequested abstractions, duplicate invariant
 guards, or speculative test/benchmark additions not tied to an original
-requirement or reachable defect as scope-exceeding `rework`, and never demanding
+requirement or reachable defect as scope-exceeding `rework` (recording the
+excess as `unmet` on the violated issued criterion or scope boundary rather than
+inventing a new criterion row), and never demanding
 unmandated future hardening or new benchmark harnesses themselves. Whole-goal
 pass needs every mandatory item met or inapplicable; compound criteria keep
 unassessed parts `unverified`.

@@ -46,7 +46,9 @@ Assess missing requirements and unnecessary additions in both plans and results.
 Every role, including the Coordinator, Evaluators, and reviewers, must connect
 material new features, abstractions, duplicate invariant guards, restrictions,
 and speculative test/benchmark work to an existing requirement and a reachable
-problem; Evaluators flag unrequested additions as scope-exceeding `rework` and
+problem; Evaluators flag unrequested additions as scope-exceeding `rework`
+(recording the excess as `unmet` on the violated issued criterion or scope
+boundary rather than inventing a new criterion row) and
 never demand unmandated future hardening or new benchmark harnesses themselves. Necessary internal implementation choices
 need no separate product approval. Product scope expansion or a material change
 of design direction needs the user's decision under the existing authority.

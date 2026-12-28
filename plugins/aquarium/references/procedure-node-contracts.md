@@ -31,7 +31,9 @@ Anchor. An independent Evaluator Action supplies each evaluation-based
 Decision, applying symmetric two-sided judgment that flags both **missing
 requirements** and **unnecessary additions** (unrequested abstractions,
 duplicate invariant guards, or speculative test/benchmark additions not tied to
-an original requirement or reachable defect) as scope-exceeding `rework`,
+an original requirement or reachable defect) as scope-exceeding `rework`
+(recording the excess as `unmet` on the violated issued criterion or scope
+boundary rather than inventing a new criterion row),
 without demanding unmandated future hardening or new benchmark harnesses. `decision_entry` and `next_decision_entry` are observed ordinals.
 The native guards use typed evidence, including the three predicates for
 guarded replan.

@@ -150,7 +150,9 @@ Evaluators (`TE`, `EE`, `EV`, and cold `Evaluator`) apply symmetric two-sided
 judgment: assess both **missing requirements** and **unnecessary additions** in
 plans and results. Flag unrequested abstractions, duplicate invariant guards, or
 speculative test/benchmark additions not tied to an original requirement or
-reachable defect as scope-exceeding `rework`, and never demand unmandated
+reachable defect as scope-exceeding `rework` (recording the excess as `unmet`
+on the violated issued criterion or scope boundary rather than inventing a new
+criterion row), and never demand unmandated
 future hardening or new benchmark harnesses themselves.
 
 ## Assignments and Writer transfer
