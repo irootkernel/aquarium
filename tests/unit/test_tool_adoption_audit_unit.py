@@ -1692,3 +1692,41 @@ def test_fixture_roadmap_archive_monotonic_ids_and_stale_exclusion(
     assert all(
         item["path"] != "docs/roadmap/archive/README.md" for item in stale["matches"]
     )
+
+
+def test_closed_nine_tool_catalog_rejects_pre_wave4b_conduits(
+    tmp_path: Path,
+) -> None:
+    assert len(ALL_TOOLS) == 9
+    repo = _make_aquarium_fixture(tmp_path)
+    for conduit in ("tide", "tether", "airlock", "gul"):
+        result = _run_auditor("--repository", str(repo), "--tool", conduit)
+        assert result.returncode == 2
+        assert result.stderr == ""
+        assert json.loads(result.stdout)["error"]["code"] == "unsupported_tool"
+
+
+@pytest.mark.parametrize(
+    "skill_name",
+    ("release-handler", "tool-adoption", "new-feature", "task-commit", "task-close"),
+)
+def test_epic070_modified_skills_stay_within_structural_budgets(
+    skill_name: str,
+) -> None:
+    raw = (ROOT / f"plugins/aquarium/skills/{skill_name}/SKILL.md").read_text(
+        encoding="utf-8"
+    )
+    parts = raw.split("---", 2)
+    assert len(parts) == 3, f"{skill_name} missing YAML frontmatter"
+    frontmatter, body = parts[1], parts[2].lstrip("\n")
+    desc_lines = [
+        line for line in frontmatter.splitlines() if line.startswith("description:")
+    ]
+    assert len(desc_lines) == 1, f"{skill_name} missing description field"
+    desc = desc_lines[0].split(":", 1)[1].strip().strip('"')
+    max_desc = 1_024 if "disable-model-invocation: true" in frontmatter else 240
+    assert len(desc) <= max_desc, (
+        f"{skill_name} description is {len(desc)} chars (>{max_desc})"
+    )
+    body_bytes = len(body.encode("utf-8"))
+    assert body_bytes < 24_000, f"{skill_name} body is {body_bytes} B (>=24000)"

@@ -47,7 +47,9 @@ Verify any repository-required task-linked dossier settlement is already part of
 
 Before final approval, re-read the exact task entry and classify terminal states only from the roadmap vocabulary. Treat `Completed`, `Blocked`, and `Deferred` as terminal only when that roadmap defines them with completion meanings.
 
-Preserve an existing terminal state. For a non-terminal task, show its exact current status and ask the user to select one available roadmap-defined terminal state, keep the current state, or cancel. When only one terminal state exists, ask for confirmation rather than choosing it. Never select a terminal state from evidence, prior intent, or the usual successful outcome.
+Preserve an existing terminal state. For a non-terminal task (`In Progress` or `In Review`), show its exact current status and ask the user to select one available roadmap-defined terminal state, keep the current state, or cancel. When only one terminal state exists, ask for confirmation rather than choosing it. Never select a terminal state from evidence, prior intent, or the usual successful outcome.
+
+For a non-terminal task whose roadmap defines `Completed` (including `$aquarium:tool-adoption` Track A Gate 2 and Track B single-Task `EPIC-000` Gate 3), terminal-status confirmation (`Completed`) may be bundled **in the same single structured user prompt** alongside the three final-approval questions below, displaying the exact current status, proposed status-only edit, and final diff. Apply `Completed` only after the user explicitly confirms both the terminal status and all three approval questions; never pre-mark `Completed` prior to approval.
 
 If the user keeps the task non-terminal or cancels, do not commit and return the exact remaining gap. Otherwise show the exact proposed status-only edit before asking for final approval.
 
@@ -66,6 +68,8 @@ Present or identify the exact final task diff, selected status edit, record deci
 1. Tests: "Have you reviewed the current applicable test evidence, including who ran each check, and accepted it for this final implementation?" Offer `Evidence accepted`, `Not yet or failed`, and `Not applicable`.
 2. Documentation: "Have you reviewed and accepted the documentation and roadmap changes in this final diff?" Offer `Docs approved`, `Needs revision`, and `Not applicable`.
 3. Implementation: Ask whether the user fully approves this implementation with the displayed terminal status. Offer `Approve and commit` only when a commit is requested or required, offer `Approve and close without commit` unless repository authority requires a commit, and always offer `Request changes`; include `Keep in review` when only one approval option applies.
+
+When terminal-status confirmation is bundled into this single prompt, one affirmative reply selecting `Approve and commit` (with `Tests` and `Documentation` accepted and `Completed` confirmed) authorizes applying the status-only edit, running mandatory status-specific documentation validation, and handing off directly to `$aquarium:task-commit` for those unchanged bytes without a second commit prompt. Honor an explicit split (`Approve and close without commit`, `"accept without commit"`, or `"수락하되 커밋 보류"`) by applying `Completed` and halting before `$aquarium:task-commit`. During Sync Window 1 pre-`v0.1.25` maintainer dogfooding (`ADR-0008`), callers may read checkout-local `skills/{task-close,task-commit}/SKILL.md` and references directly by filesystem path rather than dispatching host-installed `v0.1.24` Class 3 `$aquarium:task-commit`.
 
 If structured ask/answer is unavailable, ask the same three concise questions one at a time. Count `Not applicable` as affirmative only when explicitly selected and consistent with repository requirements. Only `Approve and commit` and `Approve and close without commit` are affirmative implementation answers. Never infer approval from silence, an earlier commit request, or general satisfaction.
 

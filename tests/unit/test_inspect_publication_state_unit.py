@@ -595,3 +595,54 @@ def test_expected_title_accepts_exact_size_boundary():
     assert (
         inspect_publication_state.inspect(value)["statuses"]["evidence"] == "matching"
     )
+
+
+def test_complete_state_distinguishes_matching_from_advanced_remote_main() -> None:
+    base_complete = observation()
+    base_complete.update(
+        remote_main_sha=RELEASE,
+        remote_main_relation_to_release_basis="descendant",
+        remote_main_relation_to_release_commit="equal",
+        tag={"state": "present", "annotated": True, "peeled_sha": RELEASE},
+        hosted_release={
+            "state": "present",
+            "tag": "v0.1.11",
+            "target_sha": RELEASE,
+            "draft": False,
+            "prerelease": False,
+        },
+    )
+    matching = inspect_publication_state.inspect(base_complete)
+    assert matching["classification"] == "complete"
+    assert matching["next_action"] == "verify_complete"
+    assert matching["statuses"]["remote_main"] == "matching"
+
+    advanced = dict(base_complete)
+    advanced.update(
+        remote_main_sha=OTHER,
+        remote_main_relation_to_release_basis="descendant",
+        remote_main_relation_to_release_commit="descendant",
+    )
+    drifted = inspect_publication_state.inspect(advanced)
+    assert drifted["classification"] == "complete"
+    assert drifted["next_action"] == "verify_complete"
+    assert drifted["statuses"]["remote_main"] == "advanced"
+
+
+def test_gate2_conflict_or_unproven_returns_stop_for_bundle_revocation() -> None:
+    conflict = observation()
+    conflict.update(
+        remote_main_sha=RELEASE,
+        remote_main_relation_to_release_basis="descendant",
+        remote_main_relation_to_release_commit="equal",
+        tag={"state": "present", "annotated": True, "peeled_sha": OTHER},
+    )
+    conflict_result = inspect_publication_state.inspect(conflict)
+    assert conflict_result["classification"] == "conflict"
+    assert conflict_result["next_action"] == "stop"
+
+    unproven = observation()
+    unproven["gate_evidence_release_commit_sha"] = None
+    unproven_result = inspect_publication_state.inspect(unproven)
+    assert unproven_result["classification"] == "unproven"
+    assert unproven_result["next_action"] == "stop"
