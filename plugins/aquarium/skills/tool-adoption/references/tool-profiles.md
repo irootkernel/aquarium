@@ -4,6 +4,8 @@ Use this reference alongside [audit_tool_adoption.py](../scripts/audit_tool_adop
 
 External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im-not-ai`, `lora`, `deslop`, `mise`) are outside `$aquarium:tool-adoption`'s closed catalog and fail closed with exit `2` in the auditor.
 
+**Pre-`v0.1.25` closed 9-tool retention:** `audit_tool_adoption.py` keeps its closed 9-tool catalog unchanged pre-`v0.1.25` (zero throwaway scrapers in retiring `inspect_tools.py`). Pre-tagged greenfield `v0.1.0` conduits (`tide`, `tether`, `airlock`) enroll directly in Wave 4B `tool-catalog.json` (any pre-Wave-4B addition altering `CANONICAL_TRUSTED_SKILLS` classifies as Tier 2 and routes via Track B or a dedicated Epic, never Track A), while `irootkernel/gul` remains a downstream Cockpit consumer / catalog entry rather than an `inspect_tools.py` scraper target.
+
 ## Closed 9-Tool Summary Matrix
 
 | Tool | Official Repository | Production Baseline | Optional MCP | Compat Target | Dedicated VM Suite |
