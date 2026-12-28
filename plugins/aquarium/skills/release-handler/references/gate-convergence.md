@@ -48,7 +48,7 @@ and Stage 4 code freeze:
   parent, and metadata-only delta before binding passing evidence to
   `release_sha`. Material hook changes invalidate affected evidence.
 
-If a commit-first Stage 5 gate fails, preserve the unpushed local release commit
+If a commit-first Stage 5 gate fails, trigger **`Conditional Stop 1-A`**: preserve the unpushed local release commit
 and report its identity and failure. Diagnostics may continue within authority
 while preserving it. Stop before any correction requiring history changes until
 the user authorizes disposition of that exact commit. Do not reset, amend,
@@ -67,15 +67,16 @@ alone does not start a release gate.
 - Any Stage 1 fix commit or Stage 2 defect-fix commit changes the candidate and
   loops back through **Stage 1 (all 3 tiers)** (plus **Stage 2** for any fix
   affecting behavior/tests after Stage 2 begins) before proceeding.
-- Any Stage 3 executable `tests/` addition outside `tests/manual-e2e/**` or any
-  distributed/production/skill edit loops back through **Stage 1 (all 3 tiers)**
-  AND **re-establishes `qa_evidence_candidate_sha` on the resulting clean SHA**
-  (re-running affected Stage 2 `Delta + Touched` checks when
-  distributed/production or skill paths changed, or recording a fresh Stage 2
-  zero-delta confirmation / `Delta + Touched` re-verification when only
-  non-distributed `tests/` changed — never carrying a stale prior-SHA
-  `qa_evidence_candidate_sha` across an unapproved commit) so `v5` binds
-  cleanly as `exact` (`equal`, `0`).
+- Any Stage 3 executable `tests/` addition outside `tests/manual-e2e/**`
+  commits under `Gate 1`'s bounded non-distributed test-curation authority (no
+  mid-stage prompt when approved `CHANGELOG.md` semantics are preserved), loops
+  back through **Stage 1 (all 3 tiers)**, and **re-establishes
+  `qa_evidence_candidate_sha` on the resulting clean SHA** (fresh Stage 2
+  zero-delta confirmation / `Delta + Touched` re-verification; never carrying a
+  stale prior-SHA `qa_evidence_candidate_sha` across an unapproved commit) so
+  `v5` binds cleanly as `exact` (`equal`, `0`). Any distributed/production/skill
+  edit or `CHANGELOG.md` semantic change pauses at **`Conditional Stop 1-A`**
+  for fresh user direction before committing and re-running Stage 1 + Stage 2.
 - In `light` mode, obtain fresh exact-SHA positive confirmation whenever the
   candidate changes, or explicitly switch to full verification.
 
@@ -110,10 +111,12 @@ change to frozen commands, stage topology, pass conditions, or an earlier
 stage's outputs invalidates all suffix progress.
 
 Show the aggregate commands and every possible suffix command before execution
-and obtain explicit authority for the bounded convergence cycle. Authority for
-one invocation does not authorize suffix or final reruns, and no execution
-authority survives a new handler invocation. A failed final aggregate ends the
-authorized cycle; obtain fresh explicit authority before running again.
+and bind explicit authority for the bounded convergence cycle inside **`Gate 1:
+Release Execution Envelope`** (or a separate standalone grant outside an
+envelope). Authority for one invocation does not authorize suffix or final
+reruns outside the approved envelope, and no execution authority survives a new
+handler invocation. A failed final aggregate ends the authorized cycle; obtain
+fresh explicit authority before running again.
 
 ## Diagnose From the Failure
 
@@ -168,10 +171,10 @@ validated with read-only `$use-gaori` `prepare` (executable `tests/` additions
 outside `tests/manual-e2e/**` never qualify; they loop back through Stage 1
 and re-establish `qa_evidence_candidate_sha` on the new SHA for `exact`). Any
 broader `test-harness` or internal-support reuse applies **solely to legacy
-unmigrated `aquarium-test-contract/v1` repositories**. The handler may apply
-this one-time reuse for exactly one direct-child commit only when every
-condition below is proven and the user approves the exact diff and equivalence
-decision:
+unmigrated `aquarium-test-contract/v1` repositories**. The handler may apply this one-time reuse for exactly one direct-child commit
+under **`Gate 1`'s conditional one-time `approved_qa_neutral_descendant`
+pre-authorization** (or a standalone approval of the exact diff and equivalence
+decision) only when every condition below is proven by the independent Evaluator:
 
 - the prior PASS candidate SHA (`qa_evidence_candidate_sha`), retained evidence
   root, and complete scenario record are available;
@@ -191,12 +194,17 @@ decision:
   changes; and
 - no candidate surface listed as QA-affecting above changes.
 
-Before asking for exact equivalence approval, the independent Evaluator assesses
-all six conditions against the original PASS record, exact clean direct-child
-diff, distribution authority, affected scenario inputs, and first-and-only reuse
-fact. Return eligibility as a nonfinal checkpoint within publication readiness.
-A negative or inconclusive result stops the equivalence request; a passing
-eligibility result supplies neither actual approval nor final readiness.
+Before activating `Gate 1`'s conditional equivalence reuse (or asking for
+standalone exact equivalence approval), follow one fixed order: (i) run
+read-only `$use-gaori` `prepare`, (ii) commit the pure non-distributed
+`tests/manual-e2e/**`-only direct child locally under `Gate 1`, (iii) run the
+independent Evaluator's nonfinal 6-condition eligibility checkpoint on that
+exact clean direct child (original PASS record, diff, distribution authority,
+affected scenario inputs, and first-and-only reuse fact), and (iv) require a
+pass **before Stage 4** (re-surfaced inside `Publication readiness` and
+**`Gate 2`**). A negative or inconclusive result — or any claim touching paths
+outside `tests/manual-e2e/**` — triggers **`Conditional Stop 1-A`** and stops
+the equivalence reuse.
 
 Diff size, commit title, file location alone, formatting claims, or a focused
 check cannot establish equivalence. Missing evidence, ambiguous classification,

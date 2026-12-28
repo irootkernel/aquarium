@@ -16,7 +16,11 @@ discovery authority; they grant no credential inspection, authentication
 changes, checks, or mutations.
 
 Before the first publication mutation, obtain applicable independent publication
-readiness against the original release requirements and exact current candidate.
+readiness against the original release requirements and exact current candidate,
+then obtain **`Gate 2: Irreversible Publication Bundle`** approval (surfacing
+`release_sha`, `release_basis` + any direct-child `tests/manual-e2e/**` diff and
+Evaluator 6-condition pass, Stage 1–5 evidence, package SHA-256 digests, hosted
+Release notes body, and optional pre-specified next-cycle `Unreleased` diff).
 Supply:
 - Stage 1 `$use-gaori` `base`, `deploy`, and `test-release` results (or actual
   exact-SHA `light` confirmation);
@@ -202,10 +206,17 @@ exact local-`main` requirement and honor stricter target-repository publication
 policy.
 
 Re-observe and rerun the helper immediately before each mutation and after it
-succeeds. Obtain the normal separate authority for the returned mutation;
-earlier authority does not survive a new invocation. Never recreate a matching
-object, skip an earlier missing step, or repair a conflict by rewriting or
-deleting published state.
+succeeds. Inside **`Gate 2`**, the helper serves as an internal per-step
+fail-closed fence across `push_main -> create_and_push_tag ->
+create_hosted_release -> verify_complete` (outside an envelope, obtain separate
+authority for the returned mutation; earlier authority does not survive a new
+invocation). If any `v5` pre/post check returns `stop` (`conflict`/`unproven`), any command
+fails, or **any** unexpected `advanced` remote `main` observation appears
+(mid-bundle or post-publication), **immediately revoke all remaining unexecuted
+`Gate 2` bundled grants** and stop for reconciliation without replaying
+uncertain mutations. Never recreate a
+matching object, skip an earlier missing step, or repair a conflict by rewriting
+or deleting published state.
 
 After verified advance recovery, local `main` still names `release_sha`. Before
 preparing a next-cycle commit, freshly verify a clean local worktree and the
@@ -257,8 +268,10 @@ validation section and its actual claims. Retain applicable original Stage 1–3
 settled VM Job, plus `ADR-0008` zero-`~/.local`-overwrite confirmation.
 `verify_complete` is structural routing, not the semantic completion assessment.
 
-A negative completion result reports actual published objects and remaining
-obligations; it authorizes no rollback, deletion, or repeated publication.
+A negative completion result **immediately revokes all remaining unexecuted
+`Gate 2` bundled grants** (including bundled `next-cycle` commit/push), reports
+actual published objects and remaining obligations, and authorizes no rollback,
+deletion, or repeated publication.
 Normal continuation requires all due completion observations and an applicable
 completion assessment. Once independent publication completion passes — or once
 the user explicitly cancels or ends the release with no confirmation pass,
@@ -268,10 +281,12 @@ QA-neutral reuse, or recovery consumer remaining — clean up owned retained
 Channel/Exchange staging outputs under
 [artifact cleanup](../../../references/artifact-cleanup.md) and report cleanup
 separately from publication outcomes (retaining them on `INCOMPLETE`,
-failed/paused publication, or explicit preservation requests). A separately
-requested bounded next-cycle heading still verifies publication facts and branch
-synchronization, reports unresolved release facts honestly, and makes no
-release-success claim. Retargeting and next-cycle opening retain exact approved
-diffs, inspector/docs checks, and separate local fast-forward, commit, and push
-grants. Withheld authority stops that effect. These heading paths add no
-Evaluator cycle, QA, or publication requirement for the unreleased cycle.
+failed/paused publication, or explicit preservation requests). When `Gate 1`
+pre-specified the provisional next-cycle heading and `Gate 2` bundled it with
+clean/equal remote `main` ancestry, execute the `next-cycle` commit and push
+uninterrupted after passing `Publication completion`; otherwise (omitted, scoped
+down, blocked by `advanced` drift, or standalone heading-only), verify
+publication facts and branch synchronization and obtain separate local
+fast-forward, commit, and push grants. Withheld authority stops that effect.
+These heading paths add no Evaluator cycle, QA, or publication requirement for
+the unreleased cycle.

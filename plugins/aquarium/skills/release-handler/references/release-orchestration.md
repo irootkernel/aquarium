@@ -48,11 +48,23 @@ Transport-sensitive checks belong to an Executor that loads the paired tool skil
 and proves the exact command, artifact, and environment survive its transport.
 
 Role assignments and verdicts add no approval checkpoint or effect grant.
-Preserve actual proposal approvals, gate-execution authority, correction limits,
-commits, push, tag, hosted Release, destructive-action, zero-`~/.local`-overwrite
-(`ADR-0008`), and next-cycle grants under their own contracts. Carry valid grants
-forward only within their actual scope and expiry. A new invocation
-re-establishes authority as the owning contract requires.
+Under `$aquarium:release-handler`'s Two-Gate Execution Envelope, **`Gate 1:
+Release Execution Envelope`** consolidates bounded Stage 1–5 local convergence
+(settlement, non-distributed `tests/**` & `tests/manual-e2e/**` curation, Stage 4
+metadata-only `[REL]`, conditional one-time `approved_qa_neutral_descendant`
+pre-authorization, and frozen Stage 5 gate commands), **`Conditional Stop 1-A`**
+pauses strictly on the 5 defined exceptions, and **`Gate 2: Irreversible
+Publication Bundle`** covers `v5`-fenced `push_main`, `create_and_push_tag`,
+`create_hosted_release`, `verify_complete`, and optional pre-specified
+`next-cycle` commit/push (revoking all unexecuted grants immediately on `stop`,
+error, any unexpected `advanced` drift — mid-bundle or post-publication — or
+failed `Publication completion`). Preserve
+zero-`~/.local`-overwrite (`ADR-0008`), destructive-action boundaries, and the
+`ADR-0008` Sync Window 1 checkout-local skill bridge
+(`plugins/aquarium/skills/{release-handler,task-commit}` +
+`plugins/aquarium/references/release-notes.md`). Carry valid grants forward
+only within their actual scope and expiry. A new invocation re-establishes
+authority as the owning contract requires.
 
 Apply [planning-capabilities.md](../../../references/planning-capabilities.md):
 run Track 1 read-only `$lore-query`/`$use-gaori-status` auto-enrichment (`<= 5s`
@@ -156,19 +168,24 @@ through their native contract under
 
 ### QA-neutral eligibility
 
-Assess a proposed QA-neutral direct child as a nonfinal checkpoint within
-publication readiness before asking the user to approve exact equivalence. On
-`v2` repositories, `approved_qa_neutral_descendant` is restricted strictly to
-at most one non-distributed Stage 3 `tests/manual-e2e/**`-only Markdown catalog
-curation direct-child commit validated with read-only `$use-gaori` `prepare`
+Before activating `Gate 1`'s conditional equivalence reuse (or asking the user
+to approve exact equivalence standalone), run the proposed QA-neutral direct
+child as a nonfinal checkpoint **before Stage 4** on the already-committed
+clean direct child (`prepare` -> local `Gate 1` commit -> 6-condition
+Evaluator checkpoint -> Stage 4 only on pass; re-surfaced inside `Publication
+readiness` and **`Gate 2`**). On `v2` repositories,
+`approved_qa_neutral_descendant` is restricted strictly to at most one
+non-distributed Stage 3 `tests/manual-e2e/**`-only Markdown catalog curation
+direct-child commit validated with read-only `$use-gaori` `prepare`
 immediately after `qa_evidence_candidate_sha` (broader `test-harness` or
 internal-support reuse applies solely to legacy unmigrated `v1` repositories).
 Check every eligibility condition in
 [gate convergence](gate-convergence.md#reuse-qa-once-for-a-neutral-direct-child).
 
-Report a separate `checkpoint_result` within publication readiness; the four
-top-level boundaries stay unchanged. Eligibility passage grants no equivalence
-approval or final readiness. Keep `qa_evidence_candidate_sha` and
+A negative/inconclusive verdict or any claim outside `tests/manual-e2e/**`
+triggers **`Conditional Stop 1-A`**, while a passing 6-condition check before
+Stage 4 activates `Gate 1`'s conditional reuse (four top-level Evaluator
+boundaries remain unchanged). Keep `qa_evidence_candidate_sha` and
 `release_basis` distinct; neither eligibility nor a verdict transfers
 SHA-bound evidence.
 

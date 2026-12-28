@@ -11,6 +11,10 @@ scenario execution, evidence staging, verified consumer cleanup, revision-fenced
 handler fixtures run inside that held Job without recursive resource acquisition.
 The user owns VM selection, power state, access and host transport; do not assume
 a personal SSH alias, VM provider, machine model, username or filesystem path.
+Pre-disclose policy-due `haepari-vm` suites inside **`Gate 1: Release Execution
+Envelope`**; whenever an active run requires user VM power control or manual
+guest interaction — or `light`-mode candidate SHA drift invalidates a prior
+exact-SHA VM result — pause at **`Conditional Stop 1-A`** before advancing.
 
 Complete development functional verification before release preparation. Keep
 offline release QA separate. Under the applicable execution and installation

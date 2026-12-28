@@ -96,13 +96,7 @@ edits, checks, installation, commits, publication, correction, or additional QA.
    owner. Otherwise give the policy-grounded non-applicability reason. Planning
    acquires no occupancy, requires no idle resource, and adds no VM gate,
    installation, or submission grant.
-4. Obtain applicable plan-readiness coverage before a settlement commit or Stage 1
-   gate execution. A negative or inconclusive due result stops that effect.
-   Assign exact approved preparation edits and their authorized focused checks
-   to one Executor; consume its actual changes/results. Before the Coordinator's
-   existing `task-commit` handoff, verify the exact approved diff and current
-   assessment applicability. Changed scope or inputs refresh affected coverage.
-   The settlement commit keeps `intentional no-note` and requires its actual grant.
+4. Under `$aquarium:release-handler`'s Two-Gate Execution Envelope, **`Gate 1: Release Execution Envelope`** consolidates note-settlement diff/commit approval, Stage 1–2 dispatch, conditional one-time `approved_qa_neutral_descendant` pre-authorization (`tests/manual-e2e/**`-only direct child), Stage 4–5 metadata/gate commands, optional provisional next-cycle version, and bounded local `$aquarium:task-commit` authority (`settlement`, non-distributed `tests/**` & `tests/manual-e2e/**` curation preserving approved `CHANGELOG.md` bytes, and Stage 4 metadata-only `[REL]`). Obtain applicable plan-readiness coverage before the settlement commit or Stage 1 gate execution. A negative or inconclusive due result stops that effect. Assign exact approved preparation edits and their authorized focused checks to one Executor; consume its actual changes/results. Before the Coordinator's existing `task-commit` handoff, verify the exact approved diff and current assessment applicability. Changed scope or inputs refresh affected coverage. The settlement commit keeps `intentional no-note` and relies on `Gate 1`'s bounded grant (or standalone grant outside an envelope).
 
 The Evaluator retains every original criterion's source, provenance, applicability,
 state, and gap, including unassessed compound parts and future global obligations.
@@ -129,9 +123,12 @@ disjoint tiers — `base` (`make test`), `deploy` (`make test-deploy`), and
 Its handoff retains exact command, artifact/checksum, candidate, environment,
 transport, exits, results, and gaps. Load the paired tool skill and prove
 required environment values survive the chosen transport; do not infer an
-attached MCP server's environment from the agent shell. Outdated tests or
-production bugs fixed during Stage 1 land in separate attributed commits via
-`$aquarium:task-commit`, looping all 3 tiers until green.
+attached MCP server's environment from the agent shell. Outdated non-distributed
+`tests/**` fixes preserving approved `CHANGELOG.md` semantics land in separate
+attributed commits under `Gate 1` and loop all 3 tiers until green; any fix
+touching distributed production/skill/config paths or changing approved
+`CHANGELOG.md` shipped-outcome semantics pauses at **`Conditional Stop 1-A`**
+for fresh user direction before committing and looping all 3 tiers.
 
 Preserve [pre-QA rebinding](gate-convergence.md#rebind-pre-qa-evidence),
 separate gate authority, and the target's `full`/`light` rules. In `light`
@@ -184,10 +181,14 @@ outputs from independent scenario runs:
   installed-VM suites under [manual-vm-acceptance.md](manual-vm-acceptance.md)),
   or `multi-device`.
 - On any defect, delegate bounded fixes, affected notes, and focused checks to
-  one correction Executor, commit via `$aquarium:task-commit`, re-verify live
-  remote `main` ancestry, and **loop back through both Stage 1 (all 3 tiers)
-  and Stage 2** until clean. On `v2` repositories, `manage_release_qa.py`'s
-  legacy 1-attempt confirmation-manifest stop lock is abolished.
+  one correction Executor, commit via `$aquarium:task-commit` (continuing
+  automatically under `Gate 1` for non-distributed `tests/**` fixes that preserve
+  approved `CHANGELOG.md` semantics, or pausing at **`Conditional Stop 1-A`**
+  when a fix touches distributed production/skill/config paths or changes
+  approved `CHANGELOG.md` shipped-outcome semantics), re-verify live remote
+  `main` ancestry, and **loop back through both Stage 1 (all 3 tiers) and
+  Stage 2** until clean. On `v2` repositories, `manage_release_qa.py`'s legacy
+  1-attempt confirmation-manifest stop lock is abolished.
 
 Once Stage 2 passes clean (or fast-passes as `0 scenarios required`) on
 `qa_evidence_candidate_sha`, execute **Stage 3** (`tests/manual-e2e/`
@@ -196,21 +197,26 @@ graduation & curation) to establish frozen `release_basis`:
 - Delete or update Stage 2 `pre-pruned` entries, graduate deterministic checks
   into automated `tests/` suites, retain only essential high-regression
   hard-to-automate scenarios in `tests/manual-e2e/`, and prune obsolete entries.
-- Any executable `tests/` addition outside `tests/manual-e2e/**` or any
-  distributed/production/skill edit commits via `$aquarium:task-commit` and
-  loops back through **Stage 1 (all 3 tiers)** AND **re-establishes
-  `qa_evidence_candidate_sha` on the resulting clean SHA** (re-running affected
-  Stage 2 `Delta + Touched` checks whenever distributed/production or skill
-  paths changed, or recording a fresh Stage 2 zero-delta confirmation /
-  `Delta + Touched` re-verification on the clean post-graduation SHA when only
-  non-distributed `tests/` changed — never carrying a stale prior-SHA
-  `qa_evidence_candidate_sha` across an unapproved commit) so `v5` binds
-  cleanly as `exact` (`equal`, `0`).
+- Any non-distributed executable `tests/` addition outside
+  `tests/manual-e2e/**` commits under `Gate 1` via `$aquarium:task-commit`
+  (preserving approved `CHANGELOG.md` semantics), loops back through **Stage 1
+  (all 3 tiers)**, and **re-establishes `qa_evidence_candidate_sha` on the
+  resulting clean SHA** (recording a fresh Stage 2 zero-delta confirmation /
+  `Delta + Touched` re-verification — never carrying a stale prior-SHA
+  `qa_evidence_candidate_sha` across an unapproved commit) so `v5` binds cleanly
+  as `exact` (`equal`, `0`). Any distributed/production/skill edit or
+  `CHANGELOG.md` semantic change pauses at **`Conditional Stop 1-A`** for fresh
+  user direction before committing and looping Stage 1 + Stage 2.
 - On `v2` repositories, **only** pure non-distributed `tests/manual-e2e/**`-only
-  Markdown curation after Stage 2 may use `approved_qa_neutral_descendant`: it
-  runs read-only `$use-gaori` `prepare` and lands as at most **one**
-  direct-child commit via `$aquarium:task-commit`, setting `release_basis` to
-  that curation child (otherwise `release_basis == qa_evidence_candidate_sha`).
+  Markdown curation after Stage 2 may use `approved_qa_neutral_descendant`:
+  (i) run read-only `$use-gaori` `prepare`, (ii) commit at most **one**
+  direct-child curation commit locally under `Gate 1` via `$aquarium:task-commit`
+  (setting `release_basis` to that child; otherwise
+  `release_basis == qa_evidence_candidate_sha`), (iii) run the independent
+  Evaluator 6-condition eligibility checkpoint on that exact clean direct child,
+  and (iv) require a pass **before Stage 4** to activate reuse (triggering
+  **`Conditional Stop 1-A`** on any negative, inconclusive, or out-of-scope
+  result).
 
 ### Legacy `aquarium-test-contract/v1` fallback
 
