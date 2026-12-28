@@ -24,6 +24,8 @@ Use current native Mulgae capacity-one mulgae-review occupancy in the selected H
 
 Sole consumer: EPIC-045. All member Tasks are Deferred (Wave 4C re-entry per ADR-0018); no product implementation is claimed. The canonical roadmap alone owns identity, dependencies and lifecycle. This dossier owns only the scope below.
 
+> **Wave 4C Re-Entry Alignment ([`ADR-0018`](../architecture-decision-records/0018-first-impact-rearchitecture-and-root-kernel-workspace-hygiene.md), [`EPIC-068`](../roadmap/README.md#epic-068-diet-post-freeze-release-packaging-codify-bdd-ai-agent-manual-e2e-and-overhaul-release-handler-onto-5-stage-pre-freeze-convergence), [`EPIC-070`](../roadmap/README.md#epic-070-compress-release-handler-and-tool-adoption-onto-two-gate-execution-envelopes-and-delegate-envelope-authorized-commits)):** When `EPIC-045` re-enters in [`INIT-001`](../initiatives/INIT-001-first-impact-delegation.md) Wave 4C, it executes strictly in slimmed form under the 21-skill ceiling (no separate `$aquarium:release-squad` skill), wiring `Haepari v0.2.0` `TIDE-2` VM receipts into `$aquarium:release-handler` (`--manual-e2e` / `--qa-only`) and physically deleting `release-qa/scripts/manage_release_qa.py` while **preserving `EPIC-070`'s 2-Gate `Release Execution Envelope` + exception-only `Conditional Stop 1-A` + `v5`-fenced `Irreversible Publication Bundle` approval model** (never reintroducing serial per-stage interactive prompts).
+
 | Delivery Epic | Stage outcome | Tasks |
 | --- | --- | --- |
 | [EPIC-042](../roadmap/archive/README.md#epic-042-establish-shared-role-aware-execution-foundations) | Completed shared role-aware execution foundations | 9 |
