@@ -93,7 +93,7 @@ def sealed_guest(tmp_path, monkeypatch):
             ).read_bytes(),
         },
     )
-    development = "v0.1.24-dev." + git("rev-parse", "--short=12", "HEAD")
+    development = "v0.1.25-dev." + git("rev-parse", "--short=12", "HEAD")
     monkeypatch.setattr(sys, "path", list(sys.path))
     pin_entries = {}
     for name in (
@@ -128,7 +128,7 @@ def sealed_guest(tmp_path, monkeypatch):
     put(
         home,
         ".local/lib/node_modules/herdr-zcode/package.json",
-        b'{"name":"herdr-zcode","version":"0.2.0"}',
+        b'{"name":"herdr-zcode","version":"0.2.1"}',
     )
     package = home / ".local/lib/node_modules/herdr-zcode"
     pin_skill = p.skill_digest(home, ".agents/skills/use-mulgae", p.SKILL)
@@ -138,7 +138,7 @@ def sealed_guest(tmp_path, monkeypatch):
         {tag: (*p.RELEASES[tag][:2], pin_skill) for tag in (p.OLD, p.NEW)},
     )
     for kind, profile_name, version in (
-        ("prior-artifact", "stable", "0.1.23"),
+        ("prior-artifact", "stable", "0.1.24"),
         ("artifact", p.PROFILE, development.removeprefix("v")),
     ):
         artifact = workspace / kind / "plugins/aquarium"
@@ -256,7 +256,7 @@ def sealed_guest(tmp_path, monkeypatch):
     monkeypatch.chdir(harness)
     tools = {
         "version": p.OLD,
-        "plugin": "0.1.23",
+        "plugin": "0.1.24",
         "registrations": {},
         "controller_running": False,
         "global": {
@@ -267,7 +267,7 @@ def sealed_guest(tmp_path, monkeypatch):
                     "cli": {
                         "installed": True,
                         "status": "installed",
-                        "version": "0.2.0",
+                        "version": "0.2.1",
                     },
                     "desktop": {"status": "missing", "compatible": None},
                     "installation_prerequisites": {
@@ -290,7 +290,7 @@ def sealed_guest(tmp_path, monkeypatch):
             "components": [
                 {
                     "name": name,
-                    "local": {"status": "observed", "version": "0.2.0"},
+                    "local": {"status": "observed", "version": "0.2.1"},
                     "latest": {"status": "not_requested"},
                 }
                 for name in ["herdr-zcode", *(f"component-{i}" for i in range(18))]
@@ -609,7 +609,7 @@ def test_nonpass_and_pass_finalize_with_all_declared_receipts(environment, kind)
     context, results, tools = environment
     root, _ = suite.custody(context)
     if kind == "missing-baseline":
-        tools["version"] = "v0.1.26"
+        tools["version"] = "v0.1.27"
         suite.run(context, "prepare")
     else:
         as_candidate(context, tools)
@@ -813,7 +813,7 @@ def test_transient_ssh_retry_keeps_guest_receipts_and_submits_once(
     environment, tmp_path, monkeypatch
 ):
     context, results, tools = environment
-    tools["version"] = "v0.1.26"
+    tools["version"] = "v0.1.27"
     suite.run(context, "prepare")
     suite.run(context, "complete-template")
     run, calls, _ = host_fixture(
@@ -853,7 +853,7 @@ def test_uncertain_native_completion_reconciles_original_job(
     environment, tmp_path, monkeypatch, transition
 ):
     context, results, tools = environment
-    tools["version"] = "v0.1.26"
+    tools["version"] = "v0.1.27"
     suite.run(context, "prepare")
     suite.run(context, "complete-template")
     root, _ = suite.custody(context)
@@ -930,7 +930,7 @@ def test_uncertain_completion_requires_native_event_matching_saved_request(
     environment, tmp_path, monkeypatch, reason, verdict, status, exit_code
 ):
     context, results, tools = environment
-    tools["version"] = "v0.1.26"
+    tools["version"] = "v0.1.27"
     suite.run(context, "prepare")
     suite.run(context, "complete-template")
     controls = {"uncertain": True}
@@ -982,7 +982,7 @@ def test_submit_entrypoint_blocks_stale_or_unsafe_completion(
     environment, tmp_path, monkeypatch, fault
 ):
     context, results, tools = environment
-    tools["version"] = "v0.1.26"
+    tools["version"] = "v0.1.27"
     suite.run(context, "prepare")
     suite.run(context, "complete-template")
     run, calls, _ = host_fixture(tmp_path, monkeypatch, context, results)
@@ -1044,7 +1044,7 @@ def test_real_host_collection_preserves_nonpass_and_blocks_promotions(
     context, results, tools = environment
     root, _ = suite.custody(context)
     if kind == "missing":
-        tools["version"] = "v0.1.26"
+        tools["version"] = "v0.1.27"
         suite.run(context, "prepare")
     else:
         as_candidate(context, tools)
@@ -1479,7 +1479,7 @@ def test_observe_candidate_uses_installed_inspector_and_offline_version(
     tools["global"]["schema_version"] = f"aquarium-dev-setup-global-inspection.{schema}"
     row = tools["global"]["tools"]["herdr-zcode"]
     if fault == "liar-version":
-        tools["version_report"]["components"][0]["local"]["version"] = "0.2.1"
+        tools["version_report"]["components"][0]["local"]["version"] = "0.2.2"
     elif fault == "non-offline":
         tools["version_report"]["components"][0]["latest"]["status"] = "observed"
     elif fault == "skill-digest":
@@ -1538,10 +1538,10 @@ def test_normal_install_sidecar_and_native_readback(environment, fault):
 @pytest.mark.parametrize(
     ("tag", "fault", "message"),
     [
-        ("baseline", "v0.1.29", "newer installed Mulgae"),
+        ("baseline", "v0.1.30", "newer installed Mulgae"),
         ("baseline", "v1.0.0-beta.1", "newer installed Mulgae"),
-        ("baseline", "v0.1.26", "identity changed"),
-        ("candidate", "v0.1.28+build.1", "newer installed Mulgae"),
+        ("baseline", "v0.1.27", "identity changed"),
+        ("candidate", "v0.1.29+build.1", "newer installed Mulgae"),
         ("candidate", "changed-executable", "identity changed"),
         ("candidate", "unverified-baseline", "requires a verified released baseline"),
     ],
@@ -1551,7 +1551,7 @@ def test_live_payload_guard_before_creation(
 ):
     context, _, tools = environment
     if fault == "unverified-baseline":
-        tools["version"] = "v0.1.26"
+        tools["version"] = "v0.1.27"
     if tag == "candidate":
         suite.run(context, "prepare")
     if fault == "changed-executable":
@@ -1612,45 +1612,62 @@ def test_record_case_refuses_symlinked_original_destination(environment, monkeyp
     assert not (root / "receipts/case-native-input.json").exists()
 
 
-def test_materialize_history_refuses_symlinked_ancestor(
-    environment, monkeypatch, tmp_path
+@pytest.mark.parametrize(
+    ("run_schema", "intent_schema", "extra_intent", "expected_error"),
+    [
+        ("mulgae-runtime-run-status.v3", "mulgae-haepari-lock-intent.v2", {}, None),
+        (
+            "mulgae-runtime-run-status.v4",
+            "mulgae-haepari-lock-intent.v4",
+            {"send_attribution": True, "context_refs": ["aq:test:ref:1"]},
+            None,
+        ),
+        (
+            "mulgae-runtime-run-status.v5",
+            "mulgae-haepari-lock-intent.v4",
+            {"send_attribution": False},
+            None,
+        ),
+        (
+            "mulgae-runtime-run-status.v5",
+            "mulgae-haepari-lock-intent.v4",
+            {"send_attribution": "yes"},
+            "attribution fields are invalid",
+        ),
+        (
+            "mulgae-runtime-run-status.v5",
+            "mulgae-haepari-lock-intent.v4",
+            {"send_attribution": True, "context_refs": [""]},
+            "attribution fields are invalid",
+        ),
+    ],
+)
+def test_native_settlement_accepts_v5_run_and_v4_attribution_intent(
+    environment, run_schema, intent_schema, extra_intent, expected_error
 ):
-    context, _, _ = environment
-    suite.run(context, "prepare")
-    root, ledger = suite.custody(context)
-    fixture = "retired-kimi"
-    for name in ("config.yaml", "local.yaml"):
-        put(root, f"recovery/project/.mulgae/{name}", b"version: 5\n")
-    project = provision(context, root, f"fixtures/{fixture}", "recovery/project")
-    external = tmp_path.resolve() / "untouched"
-    external.mkdir()
-    (project / ".mulgae/alias").symlink_to(external, target_is_directory=True)
-    source = tmp_path.resolve() / "synthetic-corpus"
-    data = b"historical content"
-    pin = p.digest(data)
-    put(source, f"historical/bytes/{pin}", data)
-    case = {
-        "id": fixture,
-        "run_id": "fixture",
-        "files": [
-            {
-                "path": name,
-                "data": f"bytes/{pin}",
-                "sha256": pin,
-                "byte_length": len(data),
-            }
-            for name in ("first.json", "alias/subdirectory/second.json")
-        ],
-    }
-    raw = p.canonical({"cases": [case]})
-    put(source, "historical/corpus.json", raw)
-    monkeypatch.setattr(p, "CORPUS_SHA", p.digest(raw))
-    monkeypatch.setattr(p, "CORPUS_CASES", {fixture: p.digest(p.canonical(case))})
-    before = external.stat().st_mtime_ns
-    with pytest.raises(ValueError, match="linked"):
-        suite.materialize_history(root, ledger, source, fixture)
-    assert list(external.iterdir()) == [] and external.stat().st_mtime_ns == before
-    assert not (project / ".mulgae/first.json").exists()
+    context, _, tools = environment
+    as_candidate(context, tools)
+    root, _ = suite.custody(context)
+    start_consumer(context, root, tools)
+    record = settlement_fixture(root)
+    for key, schema_val, extra in (
+        ("run", run_schema, {}),
+        ("coordination", intent_schema, extra_intent),
+    ):
+        rel = record["originals"][key]["path"]
+        doc = suite.read(root / rel)
+        doc["schema_version"] = schema_val
+        doc.update(extra)
+        suite.emit(root / rel, doc)
+        record["originals"][key]["sha256"] = p.file_digest(root, rel)
+    suite.emit(root / "recovery/settle.json", record)
+    if expected_error:
+        with pytest.raises(suite.lib.RecipeError, match=expected_error):
+            suite.run(context, "settle-consumer", "recovery/settle.json")
+    else:
+        suite.run(context, "settle-consumer", "recovery/settle.json")
+        _, ledger = suite.custody(context)
+        assert ledger["consumers"]["review"]["settlement"] == record
 
 
 def test_agy_primary_plugin_and_registration_without_codex(
@@ -1741,7 +1758,7 @@ def test_agy_primary_plugin_and_registration_without_codex(
         suite.registration_snapshot(context)
 
 
-def test_prepare_accepts_v0_1_28_minimum_baseline_when_prior_is_absent(environment):
+def test_prepare_accepts_v0_1_29_minimum_baseline_when_prior_is_absent(environment):
     context, results, tools = environment
     tools["version"] = p.NEW
     context.inputs["mulgae_adoption"]["baseline"] = None
@@ -1750,3 +1767,96 @@ def test_prepare_accepts_v0_1_28_minimum_baseline_when_prior_is_absent(environme
     assert prepared["status"] == "verified"
     assert prepared["retained_only"] is False
     assert prepared["tools"]["version"] == p.NEW
+
+
+def _seal_host_artifact_archive(context, host_name="agy"):
+    import io
+    import tarfile
+
+    stage = context.root.parent / f"stage-{host_name}"
+    plugin_file = stage / "plugin/README.md"
+    plugin_file.parent.mkdir(parents=True, exist_ok=True)
+    plugin_file.write_bytes(b"sealed-host-artifact\n")
+    tree_sha = suite.lib.tree_sha256_from_directory(stage)
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as archive:
+        archive.add(stage / "plugin", arcname="plugin")
+    raw = buf.getvalue()
+    archive_rel = f"host-artifacts/{host_name}.tar.gz"
+    put(context.root, archive_rel, raw)
+    context.inputs["host_artifact_tree_sha256"] = {host_name: tree_sha}
+    context.inputs["host_artifact_archive_sha256"] = {host_name: p.digest(raw)}
+    put(context.root, "harness/inputs.json", p.canonical(context.inputs))
+    guest_path = context.root.parent / "guest.json"
+    guest = json.loads(guest_path.read_text())
+    existing = json.loads(base64.b64decode(guest["inventory"], validate=True))
+    selected = sorted({entry["path"] for entry in existing["entries"]} | {archive_rel})
+    native_digest = "sha256:" + host.host_bundle.tree_sha256(context.root, selected)
+    guest["input_digest"] = native_digest
+    guest["inventory"] = base64.b64encode(
+        p.canonical(
+            {
+                "tree_sha256": native_digest,
+                "entries": [
+                    {
+                        "path": name,
+                        "size": (context.root / name).stat().st_size,
+                        "executable": p.read(context.root, name)[1],
+                        "sha256": "sha256:" + p.file_digest(context.root, name),
+                    }
+                    for name in selected
+                ],
+            }
+        )
+    ).decode()
+    guest_path.write_bytes(p.canonical(guest))
+    shutil.rmtree(stage)
+
+
+def test_native_scope_clear_accepts_verified_unpacked_host_artifact(environment):
+    context, results, _ = environment
+    root, _ = suite.custody(context)
+    _seal_host_artifact_archive(context, "agy")
+    # Read-only when unpacked cache is absent: must not extract anything.
+    suite.native_scope_clear(context, root, results)
+    assert not (context.root / "host-artifacts/agy").exists()
+    unpacked = suite.lib.ensure_host_artifact(context.root, "agy", context.inputs)
+    before = {
+        path.relative_to(unpacked).as_posix(): p.file_digest(
+            unpacked, path.relative_to(unpacked).as_posix()
+        )
+        for path in unpacked.rglob("*")
+        if path.is_file()
+    }
+    suite.native_scope_clear(context, root, results)
+    after = {
+        path.relative_to(unpacked).as_posix(): p.file_digest(
+            unpacked, path.relative_to(unpacked).as_posix()
+        )
+        for path in unpacked.rglob("*")
+        if path.is_file()
+    }
+    assert after == before
+
+
+@pytest.mark.parametrize("fault", ["extra-file", "symlink", "undeclared-host"])
+def test_native_scope_clear_rejects_tampered_or_undeclared_host_artifact(
+    environment, fault
+):
+    context, results, _ = environment
+    root, _ = suite.custody(context)
+    _seal_host_artifact_archive(context, "agy")
+    if fault == "extra-file":
+        unpacked = suite.lib.ensure_host_artifact(context.root, "agy", context.inputs)
+        (unpacked / "plugin/extra.txt").write_bytes(b"tampered\n")
+        match = "digest differs"
+    elif fault == "symlink":
+        outside = context.root.parent.parent / "outside-agy"
+        outside.mkdir()
+        (context.root / "host-artifacts/agy").symlink_to(outside)
+        match = "unsafe"
+    else:
+        put(context.root, "host-artifacts/rogue/file.txt", b"rogue\n")
+        match = "preserved work remains inside the native Job directory"
+    with pytest.raises(suite.lib.RecipeError, match=match):
+        suite.native_scope_clear(context, root, results)

@@ -33,7 +33,6 @@ PHASES = {
     "settle-consumer",
     "record-case",
     "record-git-sentinel",
-    "materialize-history",
     "preserve-path",
     "consumer-cleanup",
     "stage-evidence",
@@ -260,6 +259,20 @@ def native_scope_clear(context, root, results):
                 refuse("preserved work remains inside the native Job directory")
             payload.physical(child, directory=False)
     allowed = {verify_native_input(context.root, entry) for entry in inputs["entries"]}
+    host_trees = context.inputs.get("host_artifact_tree_sha256")
+    if isinstance(host_trees, dict):
+        for host_name in sorted(host_trees):
+            archive_rel = f"host-artifacts/{host_name}.tar.gz"
+            unpacked_rel = f"host-artifacts/{host_name}"
+            if archive_rel in allowed and os.path.lexists(context.root / unpacked_rel):
+                unpacked = lib.ensure_host_artifact(
+                    context.root, host_name, context.inputs
+                )
+                allowed.add(unpacked_rel)
+                allowed.update(
+                    path.relative_to(context.root).as_posix()
+                    for path in physical_tree(unpacked)
+                )
     allowed.add("operator-parent-context.json")
     allowed.update(
         "checkout/" + name for name in read(results / "ready.json")["checkout_paths"]
@@ -433,7 +446,12 @@ def native_settlement(root, consumer, receipt):
             or invocation["process_state"]
             not in {"succeeded", "failed", "timed_out", "cancelled", "blocked"}
             or not timestamp(invocation["completed_at"])
-            or run["schema_version"] != "mulgae-runtime-run-status.v3"
+            or run["schema_version"]
+            not in {
+                "mulgae-runtime-run-status.v3",
+                "mulgae-runtime-run-status.v4",
+                "mulgae-runtime-run-status.v5",
+            }
             or run["state"] not in {"completed", "degraded", "failed", "cancelled"}
             or not timestamp(run["completed_at"])
             or coordination["local_drain_state"] != "verified"
@@ -464,12 +482,25 @@ def native_settlement(root, consumer, receipt):
             observed[key] == consumer[key] for key in (*grant_keys, "request_id")
         ):
             refuse("native coordination grant or controller differs")
-        if coordination["schema_version"] == "mulgae-haepari-lock-intent.v2":
+        if coordination["schema_version"] in {
+            "mulgae-haepari-lock-intent.v2",
+            "mulgae-haepari-lock-intent.v4",
+        }:
             if (
                 observed["state"] != "released"
                 or coordination["observed_receipt"] != native_release
             ):
                 refuse("native owned-lock release differs from Mulgae's observation")
+            if coordination["schema_version"] == "mulgae-haepari-lock-intent.v4":
+                refs = coordination.get("context_refs")
+                if type(coordination.get("send_attribution")) is not bool or (
+                    refs is not None
+                    and (
+                        not isinstance(refs, list)
+                        or not all(isinstance(r, str) and r for r in refs)
+                    )
+                ):
+                    refuse("native v4 coordination attribution fields are invalid")
         elif coordination["schema_version"] == "mulgae-haepari-lock-intent.v3":
             if observed["state"] != "granted" or not all(
                 coordination["borrowed_grant"][key] == consumer[key]
@@ -873,7 +904,8 @@ def observe_candidate(context):
                 and any(
                     row.get("name") == "herdr-zcode"
                     and row["local"].get("status") == "observed"
-                    and row["local"].get("version") == "0.2.0"
+                    and row["local"].get("version")
+                    == payload.HERDR_TAG.removeprefix("v")
                     and row["latest"].get("status") == "not_requested"
                     for row in report["components"]
                 )
@@ -892,7 +924,7 @@ def observe_candidate(context):
         and skill_ok
         and canonical
         and cli.get("status") == "installed"
-        and cli.get("version") == "0.2.0"
+        and cli.get("version") == payload.HERDR_TAG.removeprefix("v")
         and version_observed
         and tools
         == {
@@ -1107,7 +1139,7 @@ def upgrade_violations(context, before, inventory, registration, kind):
 def allowed_upgrade(context, scope, path, marketplace_kind):
     host = _active_host(context)
     plugin_dir = f".codex/plugins/cache/{context.marketplace}/aquarium/"
-    versions = {"0.1.23", context.dev_version.removeprefix("v")}
+    versions = {"0.1.24", context.dev_version.removeprefix("v")}
     if host == "codex":
         for version in versions:
             if path.startswith(plugin_dir + version + "/"):
@@ -1926,8 +1958,6 @@ def run(context, phase, fixture=None):
             refuse("invalid or already registered recovery custody path")
         ledger["preserved"][name] = custody_member(root, name)
         emit(root / "ownership.json", ledger)
-    elif phase == "materialize-history":
-        materialize_history(root, ledger, source, fixture)
     elif phase == "record-case":
         record_case(root, results, fixture)
     return 0
@@ -1954,34 +1984,6 @@ def inventory_receipt(context, results, phase, profile, inventory):
         "recipe_digest": lib.sha256_file(Path(__file__)),
     }
     emit(path, data)
-
-
-def materialize_history(root, ledger, source, fixture):
-    cases = payload.corpus(source)
-    if fixture not in cases:
-        refuse("unknown historical Mulgae fixture")
-    project = root / "fixtures" / fixture
-    payload.physical(project)
-    if not all(
-        payload.physical(project / name, directory=False).is_file()
-        for name in (".mulgae/config.yaml", ".mulgae/local.yaml")
-    ):
-        refuse("historical case requires a real Config v5 project fixture")
-    prepared = [
-        (
-            f"fixtures/{fixture}/.mulgae/{payload.relative(row['path'])}",
-            payload.read(source, f"historical/{row['data']}")[0],
-        )
-        for row in cases[fixture]["files"]
-    ]
-    destinations(root, (relative for relative, _ in prepared))
-    for relative, _ in prepared:
-        verify_existing_owned(root, ledger, relative)
-    consumer = ledger["creators"].get(f"fixtures/{fixture}")
-    for relative, data in prepared:
-        adopt_created(root, ledger, create_member(root, relative, data), consumer)
-        emit(root / "ownership.json", ledger)
-    print(json.dumps({"case": fixture, "run_id": cases[fixture]["run_id"]}))
 
 
 def record_case(root, results, fixture):

@@ -17,18 +17,18 @@ PROFILE = "mulgae-candidate"
 PAYLOAD = "dependencies/mulgae-adoption"
 BINARY = "mulgae-darwin-arm64.gz"
 MODULE = "github.com/irootkernel/mulgae"
-OLD = "v0.1.27"
-NEW = "v0.1.28"
+OLD = "v0.1.28"
+NEW = "v0.1.29"
 RELEASES = {
     OLD: (
-        "c611e2ba16d0f0e873e948b2251f5bc5bda84cad",
-        "01a202819ec58cf1adbb4d88dcf92ab0bc85d446",
-        "a3d11762fa5f1069df60cd64ef9cf2efd538e8e1ebd1b60e61a717c7e4697085",
-    ),
-    NEW: (
         "6f2b3d5568e6654f8d734320334d35233eba3e0d",
         "7a3f7dbd262f8c0c5e567bd02668f20b6517f268",
         "365a93a6cbb6fd8bd54533efaf9de3ebedb9d076955dac39e6aa60fdd3489f47",
+    ),
+    NEW: (
+        "4f73e16261d793e1f7a0b8f9327362f0aad6660c",
+        "7d21b9d6f09deee47e7e11a734dd0402d55fae17",
+        "847661c3198adc1584dc1aeb4d0b2ecd17a94418c4ec69a7ab2f009873039bf3",
     ),
 }
 SKILL = {
@@ -38,22 +38,16 @@ SKILL = {
         for name in ("authoring", "legacy", "lifecycle", "recovery", "verified-reads")
     ),
 }
-HERDR_TAG = "v0.2.0"
-HERDR_COMMIT = "d10f50e1843674462dc1fefdb4de184b800af92c"
-HERDR_ARCHIVE = "herdr-zcode-0.2.0.tgz"
-HERDR_ARCHIVE_SIZE = 62933
-HERDR_ARCHIVE_SHA = "9bca9ae6132e26b43c31c3329c287f98b375ee9905aca32eddb0521c21e53511"
-HERDR_SUMS_SHA = "9bd94319827a015439b16d47437c76a6ba97e860a74e7c51774fdc232a140676"
-HERDR_SKILL_COMMIT = "cb623084638b1e7f51fa08cdbf37f1c46838d217"
+HERDR_TAG = "v0.2.1"
+HERDR_COMMIT = "6e53f3b5f5c3035a5ea89eb7febb54732e01db8d"
+HERDR_ARCHIVE = "herdr-zcode-0.2.1.tgz"
+HERDR_ARCHIVE_SIZE = 60848
+HERDR_ARCHIVE_SHA = "9a7143b85988c41aa25435201099680f4a5f536d62bffa57c693e5aff489a552"
+HERDR_SUMS_SHA = "b9cb446ce530ae16e515c6b6f9781c6dcf07cd3a8ad4197ed2962ec53e3ceb87"
+HERDR_SKILL_COMMIT = "6e53f3b5f5c3035a5ea89eb7febb54732e01db8d"
 HERDR_SKILL = {
-    "SKILL.md": "f764400b83555eac9b883f5bd24c25ab64303a007da30b72b18ffa55aea3d653",
-    "references/herdr-core.md": "82e59c37dea243dab7cf8e3a0c9ca2740335c0aae7fc05d4e896053a20ea085a",
-}
-CORPUS_SHA = "5f20e981585db86a1a1a8b5fb31cfd6f5c4d22aa43940d69f96b0dec345b8ed9"
-CORPUS_CASES = {
-    "retired-kimi": "f82ef3f338e47f5f7676c44b9fe5706c30fad465c15c2c0234b09bdcf7c5adc1",
-    "composite-mixed-v1": "c2140381f8d7678ae9b02267cdc4d2a35a673a6b4e65db7c3649f09eaefe0b13",
-    "ordinary-v2": "5068be8cd3c450aad0f9b6c96f364cb7829a750975cd38d144af12d08177cc6c",
+    "SKILL.md": "b6e6be1d9dcf265251309eb69edae615868747a4a6e97d53f30a497e8f77bc7b",
+    "references/herdr-core.md": "90285d05d13383233c7f52453d731fdce1cb860f32b721bbecf40dfc3510b489",
 }
 CASES = (
     "released-baseline",
@@ -200,33 +194,6 @@ def skill_digest(root, prefix, names):
     return hashed.hexdigest()
 
 
-def corpus(root):
-    raw, _ = read(root, "historical/corpus.json")
-    if digest(raw) != sha_pin(CORPUS_SHA):
-        raise ValueError("Mulgae historical index differs")
-    selected = {}
-    for case in document(raw)["cases"]:
-        name = case["id"]
-        if name not in CORPUS_CASES:
-            continue
-        if name in selected or digest(canonical(case)) != sha_pin(CORPUS_CASES[name]):
-            raise ValueError("Mulgae historical case differs")
-        seen = set()
-        for row in case["files"]:
-            logical = relative(row["path"])
-            pin = sha_pin(row["sha256"].removeprefix("sha256:"))
-            if logical in seen or row["data"] != f"bytes/{pin}":
-                raise ValueError("unsafe historical case inventory")
-            seen.add(logical)
-            member, _ = read(root, f"historical/{row['data']}")
-            if digest(member) != pin or len(member) != row["byte_length"]:
-                raise ValueError("historical case bytes differ")
-        selected[name] = case
-    if selected.keys() != CORPUS_CASES.keys():
-        raise ValueError("Mulgae historical case is missing")
-    return selected
-
-
 def provenance(root, tag, prefix=""):
     value = document(read(root, prefix + "provenance.json")[0])
     commit, skill_tree, skill_sha = RELEASES[tag]
@@ -364,7 +331,7 @@ def herdr_package(root):
     engines = meta.get("engines")
     if (
         meta.get("name") != "herdr-zcode"
-        or meta.get("version") != "0.2.0"
+        or meta.get("version") != HERDR_TAG.removeprefix("v")
         or meta.get("private") is not True
         or meta.get("license") != "UNLICENSED"
         or meta.get("bin") != {"herdr-zcode": "bin/herdr-zcode"}

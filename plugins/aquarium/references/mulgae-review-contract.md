@@ -39,14 +39,16 @@ Before preflight, check the selected native transport's objective size, encoding
 
 ### Review Brief Focus Clauses, Sanitized Excerpts, and Resume Guard
 
-Mulgae enforces a single-line (`\x00`/`\r`/`\n`-free) `validObjective` budget (`<= 4,096` bytes on MCP, `<= 12,000` bytes on CLI) and restricts `--objective` to narrowing review focus without changing role, evidence, or output rules (`live-review/common.v1.txt`). Therefore, `mulgae-review` omits prompt meta-instruction overrides, embeds one of the two single-line `<= 500`-byte `LintObjective`-safe focus clauses below, and carries `ordinal 2+` context cleanly through `Previous finding responses` (switching from MCP to eligible CLI via the transport overflow rule above when a complete Brief exceeds the MCP budget, without truncating the Brief):
+Mulgae `v0.1.29` enforces a single-line (`\x00`/`\r`/`\n`-free) UTF-8 `validObjective` budget (`<= 4,096` bytes on MCP, `<= 12,000` bytes on CLI) and retired earlier English prose keyword heuristics from `LintObjective` (MCP now accepts objectives starting with `--`, while CLI flag grammar still rejects leading `--`; `live-review/common.v1.txt` continues to restrict `--objective` to narrowing review focus without changing role, evidence, or output rules). Therefore, `mulgae-review` omits prompt meta-instruction overrides, embeds one of the two single-line `<= 500`-byte `LintObjective`-safe focus clauses below, and carries `ordinal 2+` context cleanly through `Previous finding responses` (switching from MCP to eligible CLI via the transport overflow rule above when a complete Brief exceeds the MCP budget, without truncating the Brief):
 
 - **`change` focus clause (449 B):** `Focus (change): check the target diff, Brief authority, and plausible affected callers, contracts, and tests for concrete correctness, concurrency, security, privacy, compatibility, data-integrity, contract-contradiction, or omission defects (report concrete static-uncertainty risks at lower severity); omit style, equivalents, caller-guarded re-checks, unmandated hardening, and mechanism-free speculation; zero findings on sound work is complete.`
 - **`completion` focus clause (465 B):** `Focus (completion): verify every applicable criterion against its required observable outcome and direct integration seams, reporting concrete correctness, security, privacy, data-integrity, contract-contradiction, or required-omission gaps (concrete static-uncertainty risks at lower severity); avoid partially_met or findings over style, equivalents, caller-guarded re-checks, or unmandated hardening of unrelated modules; zero findings on sound work is complete.`
 
-When a Mulgae Review Brief includes `Previous finding responses`, wrap any quoted code or finding phrases in double quotes `"..."`, strip or replace any internal `"` inside the excerpt, and never start an excerpt with `'` (matching Mulgae's `LintObjective` quote-pairing rules, where a leading `'` not preceded by a token rune opens a quoted range).
+When a Mulgae Review Brief includes `Previous finding responses`, keep double-quoted `"..."` excerpt hygiene (stripping or replacing internal `"` and avoiding leading `'`) for clean single-line readability and compatibility with pre-`v0.1.29` parsing.
 
-Never pass `--resume-run` across changed Review Brief bytes (`resume_objective_mismatch`). Updating `Previous finding responses`, target scope, or the focus clause requires a fresh authorized root rather than `--resume-run`.
+Never pass `--resume-run` / MCP `resume_run_id` across changed Review Brief bytes (`resume_objective_mismatch`). Updating `Previous finding responses`, target scope, or the focus clause requires a fresh authorized root rather than `--resume-run`.
+
+The seven verified read commands (`runs list`, `status`, `inspect`, `findings`, `read-finding`, `read-report`, `context`) accept canonical `--project-root` (`PATH`-only, exit `2` on aliases, while `review`, `excerpt`, `report`, `export`, and `clean` must run from the canonical root). Up to 14 explicit caller-supplied `--context-ref` / `context_refs` entries (16 total with CLI-only `AQUARIUM_CONTEXT`, never inherited) may be attached when gated (`version --json` `read_schemas` / MCP tool schema) as attribution-only hints. Agents must **never** read `--output aquarium-json` output into model context (it may carry caller-supplied context refs); use `--output json` and MCP instead.
 
 Establish the requested Git worktree independently and obtain its native `project_binding` through CLI `context`. Compare it with an attached server's `get_context` before using MCP. Require `project_binding: v1` and `live_source: v1` on the selected Git transport. Pass the independently obtained binding to preflight and execution with identical target, objective, roles and selectors. Select the capable CLI before starting if the attached server cannot establish that root. A binding mismatch stops execution; never bypass it. Current execution intentionally advertises empty `execution_guard` and `capture_identity` capabilities and accepts no request-digest guard. An explicitly requested non-Git workspace uses the native CLI from its independently established canonical root without an expected Git binding. Its empty project binding is an unguarded native workspace path, not evidence of a guarded Git operation.
 
@@ -75,7 +77,7 @@ or advance its machine contracts:
 
 | Mulgae release | Command envelope | Doctor | Review preflight | Provider heartbeat | Configuration |
 | --- | --- | --- | --- | --- | --- |
-| Stable `>=v0.1.28` within `0.1.x` | `mulgae-command-result.v26` or later | `mulgae-doctor-result.v9` or later | `mulgae-review-preflight.v13` or later | `mulgae-provider-heartbeat-result.v6` or later | Native supported configuration, Config v5 at the minimum |
+| Stable `>=v0.1.29` within `0.1.x` | `mulgae-command-result.v27` or later | `mulgae-doctor-result.v9` or later | `mulgae-review-preflight.v14` or later | `mulgae-provider-heartbeat-result.v6` or later | Native supported configuration, Config v5 at the minimum |
 
 Reject prereleases and releases below the minimum. SemVer build metadata does
 not make an otherwise stable release ineligible. Bound eligibility to `0.1.x`
@@ -99,6 +101,8 @@ When the paired skill is optional and unavailable, disclose the gap and use the
 selected release's native help and documentation for supported execution. If
 that authority cannot be established, return the missing prerequisite rather
 than reconstructing a lifecycle from Aquarium examples.
+
+Mulgae `v0.1.29` admits routes offline without live LLM turns or credential-root walks (isolating synthetic live probes to `mulgae heartbeat --authorize-live-request` with a `2m` cap; ZCode startup budget is raised to `120s`, at most half an invocation's limit), enforces `herdr-zcode >= 0.2.1` (`19`-file manifest), `ZCode Desktop >= 4.2.1`, and `Grok CLI >= 2.0.25` (exit `4` on below-minimum builds), and sends capability-gated lock attribution (`mulgae-haepari-lock-intent.v4`) when Haepari `v0.1.2+` advertises `attribution/v1`. Restart long-lived `mulgae mcp` servers after upgrading to `v0.1.29`.
 
 New live-provider reviews (`mulgae review`, `run_review`, and `start_review`)
 require an existing selected private `HAEPARI_HOME` providing Haepari
@@ -207,7 +211,7 @@ failure remains an explicit owned residue with its exact recovery path.
 
 Use CLI `--requirements PATH` or MCP `requirements_path` with identical path,
 roles, target, objective and independent binding in preflight and execution.
-Require preflight v13 and `requirements_assessment: v1`; non-Git requirements
+Require preflight v14 and `requirements_assessment: v1`; non-Git requirements
 execution is unsupported. Preserve native admission limits (100 items, 32 criteria
 per item), without truncation, hidden splitting or extra provider calls. Match
 preflight's `input_sha256` to the prepared bytes and completed receipt-bound
@@ -237,7 +241,7 @@ runtime and existing orchestration handoffs.
 
 Mulgae v0.1.27 reconciles the initial requirements and extraction output
 contracts so accepted role assessments survive extraction as native v3
-requirement answers. For new runs at the v0.1.28 minimum and later supported releases, the former
+requirement answers. For new runs at the v0.1.29 minimum and later supported releases, the former
 v0.1.26 report-based override for derived `answer_omitted` rows is retired:
 consume the receipt-bound native requirement answers directly, and treat any
 derived `answer_omitted` row in a new supported run as missing native coverage
@@ -249,24 +253,23 @@ as recorded.
 
 ## Reconcile Incomplete Reviews
 
-Delegate uncertain outcomes and provider-free publication reconciliation to the same-release `$use-mulgae` skill. Preserve one pending invocation and await it before terminal inspection. Inspect only the exact returned run; an unknown identity or `run_status_unavailable` remains an operational gap. Publication reconciliation follows native P0/P1/P2 classification and does not replay source or complete missing role coverage.
+Delegate uncertain outcomes and publication inspection to the same-release `$use-mulgae` skill. Preserve one pending invocation and await it before terminal inspection. Inspect only the exact returned run; an unknown identity or `run_status_unavailable` remains an operational gap. Runs commit atomically via `manifest.json` (`run-manifest v7`, `composite v4`, `runtime-run-status v5`), replacing earlier `P0/P1/P2` journals and `.mulgae/store/epochs/` files, and do not replay source or complete missing role coverage.
 
-New execution has no followup, delta, rerun, recovery-provider replay or
-compose operation. Historical `failed_run_recovery`, accepted roles, attempts,
-manifests, and composite lineage provide inspection evidence only. Preserve
-historical artifacts and use supported verified reads for records whose
-provider lineage is entirely active. Public reads and exports of artifacts
-with direct or transitive retired-provider lineage fail closed with
-`retired_provider_artifact`, including after shared configuration migration.
-Record the resulting evidence gap without falling back to private logs.
-`mulgae clean` remains available under native cleanup protections and separate
-authority. See the [Mulgae migration guidance](tool-catalog.md#mulgae).
+Live selective recovery accepts an exact partial live Git-backed parent via CLI `--resume-run <run_id>` or MCP `resume_run_id` after provider-free preflight (`selective_recovery: v1` in preflight `v14`), identical objective bytes, and explicit authorization, publishing a new live composite bound to source and policy. Legacy child, replay, and compose creation remain retired. Supported `failed_run_recovery`, accepted roles, attempts, manifests, and composite lineage provide inspection evidence only. Unrecognized pre-`v7`/`v4` or retired-provider (`kimi`, `cursor`, `codex`, `agy`) run directories are omitted from `runs list` (`omitted_count`), fail closed on direct reads and exports (earlier `retired_provider_artifact` readers were removed in `v0.1.29`), do not interfere with new `v0.1.29` runs, and stay protected as `corrupt` in `mulgae clean` (`DF-038`). Narrow pre-`v0.1.29` upgrade exception under separate operator approval: preserve `.mulgae/config.yaml` and `.mulgae/local.yaml` and remove legacy `.mulgae/s_*`, `.mulgae/diagnostics`, `.mulgae/store/epochs`, and `.mulgae/store/lineage-edges` manually. Never delete active or supported runtime files manually. See the [Mulgae migration guidance](tool-catalog.md#mulgae).
 
 An authoritatively not-started preflight or prerequisite failure retains the unused review grant and pending ordinal. `resume-current` returns to preflight and first execution on that same route, preserving the selected arrangement and source-transmission scope. Require native evidence that no invocation or run was created; an uncertain start or `review_preparation_failed` cannot use this path. Refresh the Brief, target, affected verification and applicable staged content binding before the new preflight.
 
 A terminal incomplete or failed review does not consume an assessment ordinal. After native work started, `resume-current` can continue its existing invocation or reconcile publication, but cannot create a replacement run. An explicit `new-review-current-route` direction may authorize one fresh root after the previous operation is authoritatively settled. Preserve its evidence, findings, pending ordinal, goal revision and remaining authority; refresh the authorized Brief, target, affected verification and preflight for current source. The new root must cover the full selected reviewer arrangement. Do not merge accepted roles from separate live runs or silently substitute a provider. A standalone report returns the missing authority rather than granting another review.
 
-## Classify Provider Rate Limits
+## Classify Provider Rate Limits and Login Failures
+
+When trusted ZCode authentication signals (`blocked(auth)`, account or keychain
+unavailable) block qualification or execution, Mulgae `v0.1.29` reports
+`provider_login_required` (exit `4`, MCP non-retryable, heartbeat auth) rather
+than exit `2`. When an admitted peer publishes, inspect the committed incomplete
+result to preserve verified peer results and report the blocked provider
+instances for operator sign-in outside Mulgae. With zero accepted roles,
+trusted login takes precedence over a peer rate limit.
 
 When MCP `run_review` or terminal `await_review` returns
 `provider_rate_limited`, every selected-role qualification failure was a rate
@@ -308,7 +311,7 @@ Approval also requires passing CI and the owning workflow's completed finding
 dispositions. Track `structured_extraction_status` independently; `reports_only`
 does not waive coverage, publication, CI, or adjudication requirements. After code or other target changes, an old result cannot establish current review evidence. Use the next authorized assessment kind against the precisely supplied current target; no retired child operation substitutes for its root round.
 
-Mulgae runtime-log v4, run-status v3, and invocation-status v2 remain native
+Mulgae runtime-log v4, run-status v5 (retaining v3/v4 read compatibility where present), and invocation-status v2 remain native
 diagnostic contracts owned by the same-release paired skill. Safe public
 fingerprints and diagnostic summaries do not establish review completion,
 coverage, publication, CI, findings, or approval. Keep raw provider session and
@@ -332,11 +335,12 @@ runtime files or write a report merely to obtain verified content.
 
 A live result advertises `source_evidence: v1` and `capture_availability=not_captured`; that expected state is not incomplete coverage. Read excerpts with the inspected `source_identity_sha256` and publication receipt. Historical results retain their target-digest selectors. Neither selector hashes today's worktree. Never fill unavailable retained evidence from current files or promote a metadata identity into a content hash.
 
-For a historical composite, use its retained source findings, receipts, role reports,
+For a supported composite, use its retained source findings, receipts, role reports,
 and indexed evidence when the native read marks each item available. Its copied
-evidence does not depend on continued source-run retention. A historical
-composite may lack that support; report the evidence gap and withhold any
-disposition that requires the missing material. Compare verified retained
+evidence does not depend on continued source-run retention. Unrecognized
+pre-`v7`/`v4` or retired-provider composites fail closed on direct reads and
+exports, and a composite lacking copied item support reports the evidence gap
+and withholds any disposition that requires the missing material. Compare verified retained
 evidence with current code and authority before disposition. Report and export
 writes retain the paired skill's explicit user-request boundary. Keep raw
 provider output and runtime artifacts private under the evidence contract.

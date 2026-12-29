@@ -873,7 +873,7 @@ Run the applicable Task, Goal and Validation cases on Subagent Review, Herdr and
 
 ## Mulgae v0.1.25 adoption
 
-The original v0.1.25 inspector qualification covered its stable floor, command-result v19 and Doctor v5 admission, Config v5 fixture diagnostics, redaction and private-file safeguards. The current native contract floors for [Mulgae v0.1.28 and herdr-zcode adoption](#mulgae-v0128-and-herdr-zcode-adoption) are command-result v26, Doctor v9, preflight v13, and heartbeat v6. Promoted-evidence v2 schema tests reject native-impossible scope/operand/Git-base combinations, missing bindings, capture fields, runtime identities and unsafe package-relative names. The stdin digest helper tests use official v0.1.25 example digests and an independently calculated Go encoding case with HTML and Unicode separators, including a non-UTF-8 stdin text configuration. These checks do not establish actual native publication, source consistency or staged payload integrity. Procedure tests exercise explicit fresh-root admission after terminal settlement, rejection of active, completed or wrong-route states for that admission, truthful completed-checkpoint recording, pending-ordinal continuity and retained historical snapshots.
+The original v0.1.25 inspector qualification covered its stable floor, command-result v19 and Doctor v5 admission, Config v5 fixture diagnostics, redaction and private-file safeguards. The current native contract floors for [Mulgae v0.1.29 and herdr-zcode v0.2.1 adoption](#mulgae-v0129-and-herdr-zcode-v021-adoption) are command-result v27, Doctor v9, preflight v14, and heartbeat v6. Promoted-evidence v2 schema tests reject native-impossible scope/operand/Git-base combinations, missing bindings, capture fields, runtime identities and unsafe package-relative names. The stdin digest helper tests use official v0.1.25 example digests and an independently calculated Go encoding case with HTML and Unicode separators, including a non-UTF-8 stdin text configuration. These checks do not establish actual native publication, source consistency or staged payload integrity. Procedure tests exercise explicit fresh-root admission after terminal settlement, rejection of active, completed or wrong-route states for that admission, truthful completed-checkpoint recording, pending-ordinal continuity and retained historical snapshots.
 
 Installed qualification must cover the exact Aquarium candidate in UTM over the host's released baseline: Config v4-to-v5 migration and restoration, release-matched skill discovery, all five native targets, independent project binding errors, expected empty capture/guard capabilities, terminal partial failures and explicit new-review authority, historical reads and v2 hardening/commit handoffs. These skill and upgrade outcomes remain unverified until actual results, including Master's functional assessment, are available. No host candidate installation is permitted by the local test gate.
 
@@ -1246,24 +1246,20 @@ qualification under the EPIC-032 delegation. Neither campaign establishes an out
 release acceptance. Historical `v0.1.25` and `v0.1.26` observations above remain
 unchanged.
 
-## Mulgae v0.1.28 and herdr-zcode adoption
+## Mulgae v0.1.29 and herdr-zcode v0.2.1 adoption
 
 The [managed Mulgae scenario](tests/vm/recipes/scenarios/mulgae-adoption.md)
-defines the current named manual suite. It uses a released Aquarium v0.1.23
-and Mulgae v0.1.27 baseline profile, an optional sealed previous binary
-and skill, and verified offline v0.1.28/herdr-zcode v0.2.0 inputs. Use the
-physical input paths and current guest prerequisites in the scenario.
-The dependency-free npm artifact and approved local paired skill have
-separate provenance. Missing guest prerequisites, account authority,
-interactive skill evidence and live observations remain unverified.
+defines the current named manual suite (`TASK-348`). It uses a released Aquarium
+v0.1.24 and Mulgae v0.1.28 baseline profile, an optional sealed previous binary
+and skill, and verified offline v0.1.29 / herdr-zcode v0.2.1 (`19`-file
+manifest, single `core` runtime, `ZCode Desktop >= 4.2.1`, `Grok CLI >= 2.0.25`)
+inputs (with the deleted `v0.1.28` `historical/corpus.json` retired and
+`mulgae-runtime-run-status.v5` / `mulgae-haepari-lock-intent.v4` settlement
+checks enabled). Pre-`v0.1.25` installed UTM macOS VM qualification remains
+`unverified` under separate Haepari authorization.
 
-Local regressions cover bundle admission, retired-provider diagnostics,
-external custody, retained upgrades, partial evidence and gated native
-completion with fake transport. Custody is excluded from protected-state
-drift. A clean run removes its owned disposable work after settlement and
-keeps its recovery ledger and preserved receipts. The deadline simulation
-deletes the managed Job directory and verifies external recovery bytes.
-These are local harness checks. TASK-228 owns installed observations.
+Historical `v0.1.28` and `herdr-zcode v0.2.0` (`TASK-228`) observations are
+preserved below:
 
 The [TASK-228 managed UTM observations](tests/vm/README.md#task-228-managed-utm-observations)
 record the first Job on `5c4b6a0` as `INCOMPLETE` with

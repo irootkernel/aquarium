@@ -1766,7 +1766,7 @@ def write_herdr_package(mulgae, root, monkeypatch, fault=None):
 
     metadata = {
         "name": "herdr-zcode",
-        "version": "0.2.0",
+        "version": "0.2.1",
         "private": True,
         "license": "UNLICENSED",
         "engines": {"node": ">=20"},
@@ -1811,7 +1811,7 @@ def go_build_text(mulgae, path, tag, fault=None):
         (
             f"{path}: {'go1.27.0' if fault == 'go-version' else 'go1.27.1'}",
             f"\tpath\t{mulgae.MODULE}",
-            f"\tmod\t{mulgae.MODULE}\t{'v0.1.26' if fault == 'mod' else tag}\th1:{'a' * 43}=",
+            f"\tmod\t{mulgae.MODULE}\t{'v0.1.27' if fault == 'mod' else tag}\th1:{'a' * 43}=",
             f"\tbuild\tGOOS={'linux' if fault == 'goos' else 'darwin'}",
             f"\tbuild\tGOARCH={'amd64' if fault == 'goarch' else 'arm64'}",
             "\tbuild\tCGO_ENABLED=0",
@@ -1886,31 +1886,6 @@ def mulgae_input(tmp_path, monkeypatch):
         path.write_bytes(data)
 
     digest = mulgae.digest
-    entry = b"fixture historical blob"
-    blob = digest(entry)
-    cases = [
-        {
-            "id": name,
-            "files": [
-                {
-                    "path": "run/example.json",
-                    "data": f"bytes/{blob}",
-                    "sha256": "sha256:" + blob,
-                    "byte_length": len(entry),
-                }
-            ],
-        }
-        for name in mulgae.CORPUS_CASES
-    ]
-    corpus = mulgae.canonical({"cases": cases})
-    monkeypatch.setattr(mulgae, "CORPUS_SHA", digest(corpus))
-    monkeypatch.setattr(
-        mulgae,
-        "CORPUS_CASES",
-        {case["id"]: digest(mulgae.canonical(case)) for case in cases},
-    )
-    put(source, "historical/corpus.json", corpus)
-    put(source, f"historical/bytes/{blob}", entry)
     monkeypatch.setattr(
         mulgae,
         "HERDR_SKILL",
@@ -2006,7 +1981,7 @@ def test_mulgae_payload_seals_optional_baseline_and_local_skill(mulgae_input):
     )
     assert input_data["baseline"]["binary_sha256"] == pins[mulgae.OLD]
     assert input_data["target"]["binary_sha256"] == pins[mulgae.NEW]
-    assert input_data["local_skill_commit"] == mulgae.HERDR_SKILL_COMMIT
+    assert input_data["herdr_zcode_skill_commit"] == mulgae.HERDR_SKILL_COMMIT
     copied = bundle / input_data["payload_root"]
     assert mulgae.inventory(copied) == input_data["files"].keys()
     assert all(
@@ -2015,12 +1990,13 @@ def test_mulgae_payload_seals_optional_baseline_and_local_skill(mulgae_input):
     )
     components = {row["name"]: row for row in profile["components"]}
     assert components["mulgae"]["version"] == mulgae.NEW
+    assert components["herdr-zcode"]["version"] == "0.2.1"
     assert components["use-herdr-zcode"]["pin"]["commit"] == mulgae.HERDR_SKILL_COMMIT
     assert {row["name"] for row in stable["components"]}.isdisjoint({"herdr-zcode"})
 
 
 @pytest.mark.parametrize(
-    "fault", ["baseline", "malformed-pin", "retired-blob", "skill-extra"]
+    "fault", ["baseline", "malformed-pin", "unexpected-file", "skill-extra"]
 )
 def test_mulgae_payload_rejects_invalid_inputs(mulgae_input, fault):
     host, source, local, bundle, stable, pins = mulgae_input
@@ -2032,8 +2008,8 @@ def test_mulgae_payload_rejects_invalid_inputs(mulgae_input, fault):
         info = json.loads(path.read_bytes())
         info["binary_sha256"] = "A" * 64
         path.write_bytes(mulgae.canonical(info))
-    elif fault == "retired-blob":
-        next((source / "historical/bytes").iterdir()).write_text("changed")
+    elif fault == "unexpected-file":
+        (source / "historical-leftover.json").write_text("unexpected")
     else:
         (local / "SHA256SUMS").touch()
     with pytest.raises((host.BundleError, ValueError)):
@@ -2047,16 +2023,16 @@ def test_mulgae_baseline_gate_requires_plain_independent_profile(mulgae_input):
         row for row in profile["components"] if row["name"] == "aquarium-plugin"
     )
     plugin.update(
-        version="0.1.23",
+        version="0.1.24",
         provenance={
-            "release_tag": "v0.1.23",
-            "tag_commit": "695fe30cd403daaea88c81156340c4aa546127f3",
+            "release_tag": "v0.1.24",
+            "tag_commit": "d51e8035c0634fff6e003d703ab7cb74da6d85bf",
         },
     )
     plugin["skill_tree"] = {
         "name": "aquarium",
         "installation_scope": "codex-plugin-cache",
-        "sha256": "abf0156d80b7030755ed4aa0185701508d177ec206aa5a8724d39170fc702337",
+        "sha256": "a118fa357ca89bab7898c9add73080d5500bed8873a141ab41993ec9c214ec13",
         "digest_algorithm": "aquarium-skill-tree-sha256/v1",
     }
     profile["components"] = [

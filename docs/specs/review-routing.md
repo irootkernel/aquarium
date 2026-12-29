@@ -43,7 +43,7 @@ preferred route.
 
 | Route | Availability and behavior |
 | --- | --- |
-| `mulgae` | Economical specialist review, the starting recommendation for small bounded work. It owns live-source admission, selected-role execution, provider-free publication reconciliation, findings, CI and retention under the Mulgae contract. A new root after terminal failure requires explicit authority; verified active-provider composites remain readable under their original lineage. Public reads and exports refuse direct or transitive retired-provider lineage with `retired_provider_artifact`. |
+| `mulgae` | Economical specialist review, the starting recommendation for small bounded work. It owns live-source admission, selected-role execution, atomic `manifest.json` publication (`v7`/`v4`/`v5`), live selective resume (`--resume-run` / `resume_run_id`), findings, CI and retention under the Mulgae contract. A new root after terminal failure requires explicit authority; verified supported composites remain readable under their original lineage. Unrecognized pre-`v7`/`v4` or retired-provider run directories are omitted from `runs list` (`omitted_count`), fail closed on direct reads and exports (pre-`v0.1.29` `retired_provider_artifact` readers removed), and stay protected as `corrupt` in `mulgae clean` (`DF-038`). |
 | `herdr` | Requires an explicitly selected reviewer and a Herdr-supported target. The single `herdr-core` (`hc`) runtime (`ADR-0019`) supervises one fresh main reviewer (`c-rev-<id>` <-> `[C] rev-<id>`). The main uses multiple native subagents (or `--parent` `c-rev-<id>-<seat>` terminals) and adds UI expertise when applicable. Admission requires actual team reports, submission/activity correlation and the complete synthesis. |
 | `subagent-review` | Requires explicit selection and three fresh base host reviewers, plus one UI/UX specialist for UI-related work. The expected team reviews one target and Brief; Aquarium aggregates their reports. |
 | `waived` | Launches no delegated reviewer. The coordinator performs the required criterion assessment from current authorized evidence and records `review waived`, its authority, reason, and assurance limitation. |
@@ -104,7 +104,7 @@ authorization — plus negative, absence, busy, incompatibility, and teardown
 checks). These developer-time `/tmp` smoke checks do not replace UTM macOS VM
 release qualification at host baseline and leave host `~/.local/bin/mulgae`,
 `$use-mulgae`, MCP configs, `~/.haepari*`, `~/.aquarium/status.yaml`, tracked
-`.mulgae/config.yaml`, and Aquarium's `mulgae >= v0.1.28` floor untouched.
+`.mulgae/config.yaml`, and Aquarium's `mulgae >= v0.1.29` floor untouched.
 
 ## Selection and authorization
 
@@ -340,7 +340,7 @@ separate from stale attempts and provider findings.
 
 ## Recovery and compatibility
 
-Preserve recorded Mulgae dispositions and ordinals when a historical read is refused. `retired_provider_artifact` leaves the dependent evidence unavailable even after shared configuration migration. Active-provider history remains usable through supported receipt-bound reads. `mulgae clean` retains its separate native cleanup authority.
+Preserve recorded Mulgae dispositions and ordinals when an unrecognized pre-`v7`/`v4` or retired-provider run read is refused (pre-`v0.1.29` `retired_provider_artifact` readers were removed in `v0.1.29`; such directories are omitted from `runs list` as `omitted_count` and protected as `corrupt` in `mulgae clean`), leaving the dependent evidence unavailable even after shared configuration migration. Supported history remains usable through receipt-bound reads. `mulgae clean` retains its separate native cleanup authority.
 
 The effective route, prior operations, evidence references, assessment ordinals,
 findings, and remaining authority are part of workflow recovery. Selecting a

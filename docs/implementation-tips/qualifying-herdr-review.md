@@ -92,7 +92,7 @@ When qualifying paired `irootkernel/mulgae` prompt changes against Aquarium's
 `mulgae-review` Briefs during development, run this bounded Tier-2 `/tmp`
 dev-binary check without mutating host `~/.local/bin/mulgae`, `$use-mulgae`,
 host MCP configs, `~/.haepari*`, `~/.aquarium/status.yaml`, tracked repository
-`.mulgae/config.yaml` files, or Aquarium's `mulgae >= v0.1.28` floor:
+`.mulgae/config.yaml` files, or Aquarium's `mulgae >= v0.1.29` floor:
 
 - **Scratch build and identity pin:** Create a short mode-`0700` `<scratch>`
   root under `TMPDIR` (keeping Darwin UDS socket paths `< 103` bytes), build

@@ -91,9 +91,9 @@ ZCODE_MCP_STRIPPED_OR_INVALID_KEYS = frozenset(
 DOLGORAE_INVOCATION_ID_RE = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 )
-MULGAE_MINIMUM_VERSION = (0, 1, 28)
+MULGAE_MINIMUM_VERSION = (0, 1, 29)
 MULGAE_NATIVE_CONTRACT: dict[str, Any] = {
-    "minimum_command_schema": 26,
+    "minimum_command_schema": 27,
     "minimum_doctor_schema": 9,
     "provider_compatibility_fields": (
         "cli_compatible",

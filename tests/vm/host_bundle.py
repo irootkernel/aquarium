@@ -904,11 +904,11 @@ def mulgae_baseline(profile: dict[str, Any]) -> str:
         )
     commit, _, skill_sha = MULGAE.RELEASES[cli_tag]
     if (
-        plugin.get("version") != "0.1.23"
+        plugin.get("version") != "0.1.24"
         or plugin.get("provenance", {}).get("tag_commit")
-        != "695fe30cd403daaea88c81156340c4aa546127f3"
+        != "d51e8035c0634fff6e003d703ab7cb74da6d85bf"
         or plugin.get("skill_tree", {}).get("sha256")
-        != "abf0156d80b7030755ed4aa0185701508d177ec206aa5a8724d39170fc702337"
+        != "a118fa357ca89bab7898c9add73080d5500bed8873a141ab41993ec9c214ec13"
         or cli.get("role") != "guest"
         or cli.get("provenance", {}).get("release_tag") != cli_tag
         or cli.get("provenance", {}).get("tag_commit") != commit
@@ -927,22 +927,15 @@ def mulgae_baseline(profile: dict[str, Any]) -> str:
 def seal_mulgae(source, skill, bundle, baseline_sha, candidate_profile):
     if MULGAE.inventory(skill) != MULGAE.HERDR_SKILL.keys():
         raise BundleError(
-            "use-herdr-zcode source must contain exactly the approved two files"
+            "use-herdr-zcode source must contain exactly the official v0.2.1 two files"
         )
     source_files = MULGAE.inventory(source)
-    historical = MULGAE.corpus(source)
     expected = {
         "provenance.json",
         MULGAE.BINARY,
         MULGAE.HERDR_ARCHIVE,
         "SHA256SUMS",
-        "historical/corpus.json",
         *("skills/use-mulgae/" + name for name in MULGAE.SKILL),
-        *(
-            "historical/" + row["data"]
-            for case in historical.values()
-            for row in case["files"]
-        ),
     }
     has_prior = (source / "baseline").exists()
     if has_prior:
@@ -965,7 +958,9 @@ def seal_mulgae(source, skill, bundle, baseline_sha, candidate_profile):
             if prefix and (
                 sha != MULGAE.sha_pin(MULGAE.HERDR_SKILL[name]) or executable
             ):
-                raise BundleError("approved local use-herdr-zcode bytes or mode differ")
+                raise BundleError(
+                    "official v0.2.1 use-herdr-zcode bytes or mode differ"
+                )
             path = target / (prefix + name)
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("xb") as stream:
@@ -976,8 +971,6 @@ def seal_mulgae(source, skill, bundle, baseline_sha, candidate_profile):
             files[prefix + name] = sha
         if MULGAE.inventory(root) != set(names):
             raise BundleError("Mulgae adoption source membership changed")
-    if MULGAE.corpus(target) != historical:
-        raise BundleError("Mulgae historical inputs changed while copying")
     release = MULGAE.provenance(target, MULGAE.NEW)
     prior = MULGAE.provenance(target, MULGAE.OLD, "baseline/") if has_prior else None
     if prior and prior["binary_sha256"] != baseline_sha:
@@ -1019,7 +1012,7 @@ def seal_mulgae(source, skill, bundle, baseline_sha, candidate_profile):
                 "name": "herdr-zcode",
                 "role": "guest",
                 "installation_scope": "user-global",
-                "version": "0.2.0",
+                "version": MULGAE.HERDR_TAG.removeprefix("v"),
                 "archive_sha256": MULGAE.HERDR_ARCHIVE_SHA,
                 "executable_sha256": "sha256:" + package["bin/herdr-zcode"],
                 "provenance": {
@@ -1059,8 +1052,7 @@ def seal_mulgae(source, skill, bundle, baseline_sha, candidate_profile):
         "baseline": prior,
         "baseline_binary_sha256": baseline_sha,
         "package_files": package,
-        "historical_cases": list(MULGAE.CORPUS_CASES),
-        "local_skill_commit": MULGAE.HERDR_SKILL_COMMIT,
+        "herdr_zcode_skill_commit": MULGAE.HERDR_SKILL_COMMIT,
     }
 
 

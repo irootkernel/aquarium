@@ -1703,14 +1703,51 @@ Scope limits, reuse rationale, and custody:
   overall Epic acceptance, host installation, or release acceptance
   (`SUITE=release-acceptance`).
 
-## Current Mulgae v0.1.28 adoption suite
+## Current Mulgae v0.1.29 adoption suite
 
-Select `mulgae-adoption` directly in manual mode. The
-[scenario](recipes/scenarios/mulgae-adoption.md) owns exact offline inputs,
-guest prerequisites, evidence and the retain-upgraded cleanup flow. The
-[host runbook](../../docs/ops/haepari-vm-verification.md#epic-048-mulgae-adoption-job)
-owns gated submission and collection. Actual installed results belong to
-TASK-228.
+Select `mulgae-adoption` directly in manual mode (`TASK-348`). The
+[scenario](recipes/scenarios/mulgae-adoption.md) owns exact offline inputs
+(`Aquarium v0.1.24 + Mulgae v0.1.28` baseline -> official `Mulgae v0.1.29` at
+`4f73e16261d793e1f7a0b8f9327362f0aad6660c` + official `herdr-zcode v0.2.1` at
+`6e53f3b5f5c3035a5ea89eb7febb54732e01db8d` with `27` archive entries / `19`-file
+Mulgae package digest, single `core` runtime, `ZCode Desktop >= 4.2.1`, and
+`Grok CLI >= 2.0.25`; retired `v0.1.28` `historical/corpus.json` removed;
+`mulgae-runtime-run-status.v5` and `mulgae-haepari-lock-intent.v4` accepted in
+settlement checks).
+
+On `2026-12-29`, pre-amend AGY-primary `TASK-348` candidate `6a00c02cff8b`
+(`v0.1.24-dev.6a00c02cff8b`, AGY `1.5.32`, `Aquarium 0.1.24 ->
+v0.1.24-dev.6a00c02cff8b`) completed `SUITE=mulgae-adoption MODE=manual` with
+native `PASS` (`11/11` cases `pass`, `evidence_completeness: complete`,
+`cleanup_outcome: verified`, `consumer_cleanup: verified`, `partial: false`).
+Due to Haepari's `48 MiB` selected-input cap (`64,678,487` B with optional
+`baseline/` vs `49,303,753` B without), `mulgae v0.1.28 -> v0.1.29`
+(`4f73e162...`, `go1.27.5`) was pre-aligned outside the Job with the
+pre-alignment `v0.1.28` (`v26`/`v9`) receipt preserved in `released-baseline`.
+The run verified offline `herdr-zcode 0.2.0 -> 0.2.1` (`9a7143b8...`,
+`ZCode Desktop 4.2.1`, `hc 0.1.20`), real guest `grok 1.0.77 < 2.0.25`
+`provider_cli_version_below_minimum`, Config v5 `codex` refusal
+(`config_provider_identity_invalid`, exit `4`) with `init --refresh-local`
+(`0600`), isolated `haepari v0.1.2` (`attribution/v1`), live GUI Aqua
+`ZCode Desktop 4.2.1` review committing atomic `manifest.json`
+(`mulgae-run-manifest.v7`), `mulgae-runtime-run-status.v5`,
+`mulgae-runtime-invocation-status.v2`, `mulgae-haepari-lock-intent.v4`
+(`send_attribution: true`, verified drain, released), `--project-root` reads,
+`--context-ref` / `AQUARIUM_CONTEXT` filtering, `runs list` `omitted_count: 1`,
+and `clean --all --dry-run` legacy protection. Scope limits: live
+partial-parent `--resume-run` execution stayed unobserved because ZCode
+completed cleanly on the first pass (resume preflight refusals verified); the
+derived `host-artifacts/agy/` unpack cache created by `ensure_host_artifact()`
+was cleared after `consumer-cleanup` ahead of the follow-up fail-closed
+`native_scope_clear()` fix (unit-tested); raw Job IDs and exports remain in
+private runtime custody outside Git; and `herdr-runtimes`, `release-acceptance`,
+`ME2E-004`, and Master's manual four-host checks remain `unverified` prior to
+`v0.1.25` release.
+
+## Mulgae v0.1.28 adoption suite
+
+Historical `TASK-228` observations for the superseded `v0.1.27 -> v0.1.28` and
+`herdr-zcode v0.2.0` suite are preserved below:
 
 ### TASK-228 managed UTM observations
 

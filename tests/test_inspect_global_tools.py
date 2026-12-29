@@ -3837,9 +3837,12 @@ else:
     "version,expected_supported",
     [
         ("v0.1.27", False),
-        ("v0.1.28", True),
-        ("v0.1.28+pathfix", True),
+        ("v0.1.28", False),
+        ("v0.1.28+pathfix", False),
         ("v0.1.29", True),
+        ("v0.1.29+build.1", True),
+        ("v0.1.30", True),
+        ("v0.1.29-rc.1", False),
         ("v0.2.0", False),
         ("v1.0.0", False),
     ],
@@ -3863,7 +3866,12 @@ def test_global_mulgae_bounds_enforced(
         f"""#!{sys.executable}
 import json, sys
 if sys.argv[1:] == ["version", "--json"]:
-    print(json.dumps({{"name": "mulgae", "version": {version!r}}}))
+    print(json.dumps({{
+        "name": "mulgae",
+        "version": {version!r},
+        "read_schemas": [{{"command": "runs list", "schema": "mulgae.runs-list/v1"}}],
+        "errors": [{{"code": "artifact_unavailable", "retryable": False}}],
+    }}))
 else:
     sys.exit(2)
 """,
