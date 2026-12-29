@@ -2917,14 +2917,12 @@ def test_dolgorae_paired_skill_is_independent_and_exposes_freshness_evidence(
     canonical = home / ".agents/skills/use-dolgorae"
     expected = {
         "SKILL.md": "---\nname: use-dolgorae\n---\n# Dolgorae\n",
-        "references/configuration.md": "Profile configuration\n",
-        "references/lifecycle.md": "Lifecycle\n",
-        "references/recovery.md": "Recovery\n",
     }
-    if case != "missing":
+    if case == "incomplete":
+        canonical.mkdir(parents=True, exist_ok=True)
+        (canonical / "notes.md").write_text("Missing SKILL.md\n")
+    elif case != "missing":
         for relative, content in expected.items():
-            if case == "incomplete" and relative == "references/recovery.md":
-                continue
             target = canonical / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content + ("Local edit\n" if case == "changed" else ""))
@@ -2940,7 +2938,7 @@ def test_dolgorae_paired_skill_is_independent_and_exposes_freshness_evidence(
         lambda *args, **kwargs: {
             "status": "installed",
             "installed": True,
-            "version": "0.1.2",
+            "version": "0.2.1",
             "probes": {},
         },
     )
@@ -2972,6 +2970,75 @@ def test_dolgorae_paired_skill_is_independent_and_exposes_freshness_evidence(
             assert (
                 hashes[relative] == hashlib.sha256(content.encode()).hexdigest()
             ) is (case == "complete")
+
+
+@pytest.mark.parametrize(
+    ("version", "api_version", "expected_status", "expected_supported"),
+    [
+        ("0.2.1", "v2", "installed", True),
+        ("0.2.0", "v2", "degraded", False),
+        ("0.1.3", None, "degraded", False),
+    ],
+)
+def test_dolgorae_global_inspection_enforces_v2_floor(
+    tmp_path, monkeypatch, version, api_version, expected_status, expected_supported
+):
+    home = tmp_path / "home"
+    codex_home = tmp_path / "codex"
+    bin_dir = tmp_path / "bin"
+    home.mkdir()
+    codex_home.mkdir()
+    bin_dir.mkdir()
+    executable = bin_dir / "dolgorae"
+    payload = {"name": "dolgorae", "version": f"v{version}"}
+    if api_version is not None:
+        payload["api_version"] = api_version
+    executable.write_text(
+        f"#!{sys.executable}\nimport json, sys\n"
+        f"assert sys.argv[1:] == ['version', '--json']\n"
+        f"print(json.dumps({payload!r}))\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o700)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(codex_home))
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    inspector = inspect_global_tools.load_inspector()
+    monkeypatch.setattr(inspector, "is_arm64_macho", lambda _path: True)
+    monkeypatch.setattr(inspector.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(inspector.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(inspect_global_tools, "load_inspector", lambda: inspector)
+    result = inspect_global_tools.inspect_global(
+        str(tmp_path), 1.0, components=("dolgorae",)
+    )
+    assert result["schema_version"] == "aquarium-dev-setup-global-inspection.v13"
+    tool = result["tools"]["dolgorae"]
+    assert tool["status"] == tool["cli"]["status"] == expected_status
+    assert tool["cli"]["version_supported"] is expected_supported
+    for key in (
+        "status",
+        "arm64_macho",
+        "capabilities_compatible",
+        "capability_sha256",
+        "executable_sha256",
+        "file_identity",
+        "identity_stable",
+        "regular_file",
+        "safe_location",
+        "symlinked",
+    ):
+        assert key in tool
+    if expected_status == "installed":
+        assert tool["capabilities_compatible"] is True
+        assert (
+            tool["cli"]["capabilities_probe"]["reason"] == "verified_via_version_api_v2"
+        )
+    elif api_version is None:
+        assert tool["capabilities_compatible"] is False
+        assert tool["cli"]["version"] is None
+    else:
+        assert tool["cli"]["version"] == "0.2.0"
+        assert tool["capabilities_compatible"] is True
 
 
 def test_global_podway_identity_uses_neutral_directory(tmp_path: Path) -> None:

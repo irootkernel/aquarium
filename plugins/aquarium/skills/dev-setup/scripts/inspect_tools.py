@@ -90,9 +90,8 @@ ZCODE_MCP_STRIPPED_OR_INVALID_KEYS = frozenset(
         "disabled",
     }
 )
-DOLGORAE_INVOCATION_ID_RE = re.compile(
-    r"[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
-)
+DOLGORAE_MINIMUM_VERSION = (0, 2, 1)
+DOLGORAE_API_VERSION = "v2"
 MULGAE_MINIMUM_VERSION = (0, 1, 29)
 MULGAE_NATIVE_CONTRACT: dict[str, Any] = {
     "minimum_command_schema": 27,
@@ -159,12 +158,7 @@ HERDR_ZCODE_PROBE_ENV_REMOVE = frozenset(
 )
 HERDR_ZCODE_PATH_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
 SORAGE_ERROR_CODE = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
-DOLGORAE_SKILL_FILES = (
-    "SKILL.md",
-    "references/configuration.md",
-    "references/lifecycle.md",
-    "references/recovery.md",
-)
+DOLGORAE_SKILL_FILES = ("SKILL.md",)
 SANHO_SKILL_FILES = (
     "SKILL.md",
     "references/authoring.md",
@@ -920,10 +914,15 @@ def supported_sanho_version(version: str | None) -> bool:
 
 
 def supported_dolgorae_version(version: str | None) -> bool:
-    if not version:
+    if not isinstance(version, str) or not version:
         return False
-    match = re.fullmatch(rf"v?0\.1\.({CANONICAL_NUMERIC_COMPONENT})", version)
-    return bool(match and int(match.group(1)) >= 2)
+    major, minor, patch = DOLGORAE_MINIMUM_VERSION
+    match = re.fullmatch(
+        rf"v?{major}\.{minor}\.({CANONICAL_NUMERIC_COMPONENT})", version
+    )
+    return bool(
+        match and canonical_numeric_components_at_least((match.group(1),), (patch,))
+    )
 
 
 def supported_gaori_version(version: str | None) -> bool:
@@ -2857,123 +2856,14 @@ def inspect_sanho(
     return tool
 
 
-def valid_dolgorae_envelope(
-    probe: dict[str, Any], raw_probe: dict[str, Any], command: str
-) -> bool:
-    envelope = probe.get("result")
-    return bool(
-        probe["ok"]
-        and not raw_probe["stderr"]
-        and isinstance(envelope, dict)
-        and set(envelope)
-        == {"schema_version", "ok", "command", "invocation_id", "data"}
-        and type(envelope.get("schema_version")) is int
-        and envelope["schema_version"] == 2
-        and envelope.get("ok") is True
-        and envelope.get("command") == command
-        and isinstance(envelope.get("invocation_id"), str)
-        and DOLGORAE_INVOCATION_ID_RE.fullmatch(envelope["invocation_id"])
-    )
-
-
 def dolgorae_capabilities_compatible(data: Any, version: str) -> bool:
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or not version:
         return False
-    protocol_fields = (
-        "machine_protocol_version",
-        "event_protocol_version",
-        "rpc_protocol_version",
-        "timeline_protocol_version",
-        "event_projection_version",
-        "grpc_error_detail_version",
-    )
-    credential = data.get("controller_credential")
-    bounds = data.get("artifact_bounds")
-    lanes = data.get("lane_capabilities")
-    shared = lanes.get("shared_readonly") if isinstance(lanes, dict) else None
-    features = data.get("features")
-    interactions = data.get("interactions")
-    required_features = (
-        "controller_binding",
-        "operator_capability",
-        "operator_controller_reset",
-        "profile_diagnostics",
-        "profile_membership_repair",
-        "profile_server_migration",
-        "worker_controller_revalidation",
-    )
     return bool(
-        data.get("dolgorae_version") == version
-        and all(
-            type(data.get(field)) is int and data[field] == 1
-            for field in protocol_fields
-        )
-        and type(data.get("minimum_rpc_client_version")) is int
-        and data.get("minimum_rpc_client_version") == 1
-        and isinstance(data.get("maximum_rpc_client_version"), int)
-        and not isinstance(data["maximum_rpc_client_version"], bool)
-        and data["maximum_rpc_client_version"] >= 1
-        and isinstance(data.get("rpc_descriptor_sha256"), str)
-        and re.fullmatch(r"[0-9a-f]{64}", data["rpc_descriptor_sha256"])
-        and data.get("controller_carrier_root") == "home/.dolgorae/controller-carriers"
-        and isinstance(data.get("supported_transports"), list)
-        and "machine_cli" in data["supported_transports"]
-        and data.get("profile_launch_mode") == "dolgorae_owned_direct_executable"
-        and isinstance(data.get("control_modes"), list)
-        and "managed_agent" in data["control_modes"]
-        and isinstance(data.get("execution_lanes"), list)
-        and "shared_readonly" in data["execution_lanes"]
-        and isinstance(shared, dict)
-        and shared.get("writer_support") is False
-        and shared.get("codex_mode") == "plan"
-        and shared.get("command_execution") == "bounded_best_effort"
-        and isinstance(credential, dict)
-        and credential.get("schema_id")
-        == "https://dolgorae.local/schema/controller-credential/v1"
-        and type(credential.get("schema_version")) is int
-        and credential.get("schema_version") == 1
-        and isinstance(credential.get("schema_sha256"), str)
-        and re.fullmatch(r"[0-9a-f]{64}", credential["schema_sha256"])
-        and type(credential.get("capability_byte_length")) is int
-        and credential.get("capability_byte_length") == 32
-        and credential.get("capability_encoding") == "base64url_no_padding"
-        and credential.get("same_uid") is True
-        and credential.get("regular_file") is True
-        and credential.get("symlinks") == "forbidden"
-        and credential.get("create_exclusive") is True
-        and type(credential.get("maximum_file_bytes")) is int
-        and credential.get("maximum_file_bytes") == 4096
-        and credential.get("client_descendant_pattern") == "<client>/<installation-id>/"
-        and credential.get("normalized_principal")
-        == "kind+subject_id_else_kind+instance_id"
-        and type(credential.get("initial_generation")) is int
-        and credential.get("initial_generation") == 1
-        and isinstance(credential.get("accepted_kinds"), list)
-        and "workflow_orchestrator" in credential["accepted_kinds"]
-        and isinstance(bounds, dict)
-        and bounds.get("digest") == "sha256"
-        and bounds.get("exact_byte_length") is True
-        and all(
-            isinstance(bounds.get(field), int)
-            and not isinstance(bounds[field], bool)
-            and bounds[field] > 0
-            for field in (
-                "maximum_artifact_bytes",
-                "maximum_chunk_bytes",
-                "maximum_inline_response_bytes",
-            )
-        )
-        and isinstance(bounds.get("visibility_classes"), list)
-        and {"observer", "controller_only"}.issubset(bounds["visibility_classes"])
-        and isinstance(features, dict)
-        and all(features.get(field) is True for field in required_features)
-        and isinstance(interactions, dict)
-        and all(
-            isinstance(interactions.get(field), int)
-            and not isinstance(interactions[field], bool)
-            and interactions[field] > 0
-            for field in ("maximum_response_bytes", "maximum_safe_payload_bytes")
-        )
+        set(data) == {"name", "version", "api_version"}
+        and data.get("name") == "dolgorae"
+        and data.get("version") == f"v{version}"
+        and data.get("api_version") == DOLGORAE_API_VERSION
     )
 
 
@@ -3064,7 +2954,7 @@ def inspect_dolgorae(
         version_probe["ok"]
         and not raw_version_probe["stderr"]
         and isinstance(version_result, dict)
-        and set(version_result) == {"name", "version"}
+        and set(version_result) == {"name", "version", "api_version"}
         and version_result.get("name") == "dolgorae"
         and isinstance(version_result.get("version"), str)
         and re.fullmatch(
@@ -3073,58 +2963,37 @@ def inspect_dolgorae(
             r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
             version_result["version"],
         )
+        and isinstance(version_result.get("api_version"), str)
+        and bool(version_result["api_version"])
     )
     if valid_envelope:
         tool["version"] = version_result["version"].removeprefix("v")
-    if not valid_envelope:
+        if dolgorae_capabilities_compatible(version_result, tool["version"]):
+            canonical = (
+                json.dumps(
+                    version_result, sort_keys=True, separators=(",", ":")
+                ).encode("utf-8")
+                + b"\n"
+            )
+            tool["capability_sha256"] = hashlib.sha256(canonical).hexdigest()
+            tool["capabilities_compatible"] = True
+            tool["probes"]["capabilities"] = skipped_probe(
+                "verified_via_version_api_v2"
+            )
+        else:
+            tool["capabilities_compatible"] = False
+            tool["probes"]["capabilities"] = {
+                **skipped_probe("unsupported_api_version"),
+                "error_code": "incompatible_capabilities",
+            }
+    else:
         normalized_probe_result["ok"] = False
         if "error_code" not in normalized_probe_result:
             normalized_probe_result["error_code"] = "unexpected_version_envelope"
+        tool["capabilities_compatible"] = False
+        tool["probes"]["capabilities"] = skipped_probe("version_unknown")
     tool["probes"]["version"] = normalized_probe_result
     tool["version_supported"] = supported_dolgorae_version(tool["version"])
-
-    raw_capabilities_probe = run_command(
-        [str(executable.resolve()), "runtime", "capabilities"],
-        repository,
-        timeout_seconds,
-    )
-    capabilities_probe = parse_json_probe(raw_capabilities_probe)
-    normalized_capabilities = normalized_probe(capabilities_probe)
-    capability_envelope = capabilities_probe.get("result")
-    capability_data = (
-        capability_envelope.get("data")
-        if isinstance(capability_envelope, dict)
-        else None
-    )
-    valid_capabilities_envelope = valid_dolgorae_envelope(
-        capabilities_probe, raw_capabilities_probe, "runtime.capabilities"
-    )
-    valid_capabilities = bool(
-        tool["version"]
-        and valid_capabilities_envelope
-        and dolgorae_capabilities_compatible(capability_data, tool["version"])
-    )
-    if valid_capabilities:
-        canonical = (
-            json.dumps(capability_data, sort_keys=True, separators=(",", ":")).encode(
-                "utf-8"
-            )
-            + b"\n"
-        )
-        tool["capability_sha256"] = hashlib.sha256(canonical).hexdigest()
-        tool["capabilities_compatible"] = True
-    else:
-        normalized_capabilities["ok"] = False
-        if "error_code" not in normalized_capabilities:
-            if not valid_capabilities_envelope:
-                normalized_capabilities["error_code"] = (
-                    "unexpected_capabilities_envelope"
-                )
-            elif not tool["version"]:
-                normalized_capabilities["error_code"] = "version_unknown"
-            else:
-                normalized_capabilities["error_code"] = "incompatible_capabilities"
-    tool["probes"]["capabilities"] = normalized_capabilities
     try:
         final_stat = executable.stat()
         initial_identity = tool["file_identity"]
@@ -3144,7 +3013,7 @@ def inspect_dolgorae(
         and tool["platform"]["supported"]
         and tool["arm64_macho"]
         and tool["identity_stable"]
-        and valid_capabilities
+        and tool["capabilities_compatible"]
         else "degraded"
     )
     return tool

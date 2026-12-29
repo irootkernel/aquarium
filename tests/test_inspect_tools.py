@@ -265,91 +265,23 @@ class InspectToolsTest(unittest.TestCase):
         self.assertIsInstance(result, dict)
         return result
 
-    def dolgorae_capabilities(self, version: str = "0.1.2") -> dict[str, object]:
-        return {
-            "dolgorae_version": version,
-            "machine_protocol_version": 1,
-            "event_protocol_version": 1,
-            "rpc_protocol_version": 1,
-            "timeline_protocol_version": 1,
-            "event_projection_version": 1,
-            "grpc_error_detail_version": 1,
-            "minimum_rpc_client_version": 1,
-            "maximum_rpc_client_version": 1,
-            "rpc_descriptor_sha256": "3" * 64,
-            "controller_carrier_root": "home/.dolgorae/controller-carriers",
-            "controller_credential": {
-                "schema_id": "https://dolgorae.local/schema/controller-credential/v1",
-                "schema_version": 1,
-                "schema_sha256": "1" * 64,
-                "accepted_kinds": ["workflow_orchestrator"],
-                "capability_byte_length": 32,
-                "capability_encoding": "base64url_no_padding",
-                "same_uid": True,
-                "regular_file": True,
-                "symlinks": "forbidden",
-                "create_exclusive": True,
-                "maximum_file_bytes": 4096,
-                "client_descendant_pattern": "<client>/<installation-id>/",
-                "normalized_principal": "kind+subject_id_else_kind+instance_id",
-                "initial_generation": 1,
-            },
-            "artifact_bounds": {
-                "maximum_artifact_bytes": 33_554_432,
-                "maximum_chunk_bytes": 1_048_576,
-                "maximum_inline_response_bytes": 1_048_576,
-                "digest": "sha256",
-                "exact_byte_length": True,
-                "visibility_classes": ["observer", "controller_only"],
-            },
-            "supported_transports": ["machine_cli"],
-            "profile_launch_mode": "dolgorae_owned_direct_executable",
-            "control_modes": ["managed_agent"],
-            "execution_lanes": ["shared_readonly"],
-            "lane_capabilities": {
-                "shared_readonly": {
-                    "writer_support": False,
-                    "codex_mode": "plan",
-                    "command_execution": "bounded_best_effort",
-                }
-            },
-            "features": {
-                name: True
-                for name in (
-                    "controller_binding",
-                    "operator_capability",
-                    "operator_controller_reset",
-                    "profile_diagnostics",
-                    "profile_membership_repair",
-                    "profile_server_migration",
-                    "worker_controller_revalidation",
-                )
-            },
-            "interactions": {
-                "maximum_response_bytes": 1_048_576,
-                "maximum_safe_payload_bytes": 8_388_608,
-            },
-        }
-
     def write_fake_dolgorae(
         self,
-        capabilities: dict[str, object],
-        version: str = "0.1.2",
+        version: str = "0.2.1",
+        api_version: str | None = "v2",
     ) -> tuple[Path, str]:
         executable = self.bin_directory / "dolgorae"
+        payload: dict[str, object] = {"name": "dolgorae", "version": f"v{version}"}
+        if api_version is not None:
+            payload["api_version"] = api_version
         executable.write_text(
             f"""#!{sys.executable}
 import json
 import sys
 if sys.argv[1:] == ["version", "--json"]:
-    print(json.dumps({{"name": "dolgorae", "version": "v{version}"}}))
+    print(json.dumps({payload!r}))
     raise SystemExit(0)
-elif sys.argv[1:] == ["runtime", "capabilities"]:
-    data = {capabilities!r}
-    command = "runtime.capabilities"
-else:
-    raise SystemExit(2)
-print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocation_id": "019d0000-0000-7000-8000-000000000000", "data": data}}))
+raise SystemExit(2)
 """,
             encoding="utf-8",
         )
@@ -2910,8 +2842,8 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         )
 
     def test_dolgorae_requires_supported_machine_binary(self) -> None:
-        capabilities = self.dolgorae_capabilities()
-        _executable, digest = self.write_fake_dolgorae(capabilities)
+        self.assertEqual(inspect_tools.DOLGORAE_SKILL_FILES, ("SKILL.md",))
+        _executable, digest = self.write_fake_dolgorae()
         with (
             mock.patch.dict(os.environ, self.environment, clear=True),
             mock.patch.object(inspect_tools, "is_arm64_macho", return_value=True),
@@ -2922,43 +2854,63 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 self.repository, NORMAL_PROBE_TIMEOUT_SECONDS
             )
 
+        expected_envelope = {
+            "name": "dolgorae",
+            "version": "v0.2.1",
+            "api_version": "v2",
+        }
+        canonical = (
+            json.dumps(
+                expected_envelope, sort_keys=True, separators=(",", ":")
+            ).encode()
+            + b"\n"
+        )
         self.assertEqual(tool["status"], "installed")
-        self.assertEqual(tool["version"], "0.1.2")
+        self.assertEqual(tool["version"], "0.2.1")
         self.assertTrue(tool["version_supported"])
         self.assertTrue(tool["identity_stable"])
         self.assertTrue(tool["arm64_macho"])
         self.assertTrue(tool["capabilities_compatible"])
         self.assertEqual(tool["executable_sha256"], digest)
-        canonical = (
-            json.dumps(capabilities, sort_keys=True, separators=(",", ":")).encode()
-            + b"\n"
-        )
         self.assertEqual(
             tool["capability_sha256"], hashlib.sha256(canonical).hexdigest()
         )
+        self.assertEqual(
+            tool["probes"]["capabilities"]["reason"],
+            "verified_via_version_api_v2",
+        )
+        self.assertFalse(tool["probes"]["capabilities"]["attempted"])
 
     def test_dolgorae_rejects_invalid_version_json(self) -> None:
-        self.write_fake_dolgorae(self.dolgorae_capabilities())
-        valid = {"name": "dolgorae", "version": "v0.1.2"}
+        self.write_fake_dolgorae()
+        valid = {"name": "dolgorae", "version": "v0.2.1", "api_version": "v2"}
         cases = [
-            {"name": "other", "version": "v0.1.2"},
-            {"name": "dolgorae"},
+            {"name": "other", "version": "v0.2.1", "api_version": "v2"},
+            {"name": "dolgorae", "api_version": "v2"},
+            {"name": "dolgorae", "version": "v0.2.1"},
+            {"name": "dolgorae", "version": "v0.1.3"},
+            {"name": "dolgorae", "version": "v0.2.1", "api_version": ""},
+            {"name": "dolgorae", "version": "v0.2.1", "api_version": 2},
             valid | {"extra": True},
-            {"name": "dolgorae", "version": 2},
-            {"name": "dolgorae", "version": "0.1.2"},
-            {"name": "dolgorae", "version": "vv0.1.2"},
-            {"name": "dolgorae", "version": "v0.01.2"},
-            {"name": "dolgorae", "version": "v0.1.2+"},
+            {"name": "dolgorae", "version": 2, "api_version": "v2"},
+            {"name": "dolgorae", "version": "0.2.1", "api_version": "v2"},
+            {"name": "dolgorae", "version": "vv0.2.1", "api_version": "v2"},
+            {"name": "dolgorae", "version": "v0.02.1", "api_version": "v2"},
+            {"name": "dolgorae", "version": "v0.2.1+", "api_version": "v2"},
             {"schema_version": 1, "ok": True, "data": {"text": "dolgorae 0.1.1"}},
         ]
         outputs = [(json.dumps(case), 0, "") for case in cases]
         outputs.extend(
             [
                 (json.dumps(valid) + json.dumps(valid), 0, ""),
-                ('{"name":"other","name":"dolgorae","version":"v0.1.2"}', 0, ""),
+                (
+                    '{"name":"other","name":"dolgorae","version":"v0.2.1","api_version":"v2"}',
+                    0,
+                    "",
+                ),
                 (json.dumps(valid), 5, ""),
                 (json.dumps(valid), 0, "unexpected diagnostic"),
-                ("dolgorae v0.1.2\n", 0, ""),
+                ("dolgorae v0.2.1\n", 0, ""),
             ]
         )
         real_run = inspect_tools.run_command
@@ -2992,10 +2944,10 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                     )
                 self.assertIsNone(result["version"])
                 self.assertEqual(result["status"], "degraded")
+                self.assertFalse(result["capabilities_compatible"])
 
     def test_dolgorae_inspection_detects_executable_drift_after_probes(self) -> None:
-        capabilities = self.dolgorae_capabilities()
-        executable, _digest = self.write_fake_dolgorae(capabilities)
+        executable, _digest = self.write_fake_dolgorae()
         real_run_command = inspect_tools.run_command
         probe_count = 0
 
@@ -3005,7 +2957,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
             nonlocal probe_count
             result = real_run_command(*arguments, **keywords)
             probe_count += 1
-            if probe_count == 2:
+            if probe_count == 1:
                 executable.write_text("replaced\n", encoding="utf-8")
             return result
 
@@ -3022,332 +2974,130 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 self.repository, NORMAL_PROBE_TIMEOUT_SECONDS
             )
 
+        self.assertEqual(probe_count, 1)
         self.assertEqual(tool["status"], "degraded")
         self.assertFalse(tool["identity_stable"])
 
     def test_dolgorae_v010_and_prereleases_are_not_supported(self) -> None:
-        self.assertFalse(inspect_tools.supported_dolgorae_version("0.1.0"))
-        self.assertFalse(inspect_tools.supported_dolgorae_version("v0.1.1"))
-        self.assertFalse(inspect_tools.supported_dolgorae_version("v0.1.3-rc.1"))
-        self.assertFalse(inspect_tools.supported_dolgorae_version("v0.2.0"))
-        self.assertTrue(inspect_tools.supported_dolgorae_version("v0.1.2"))
-        self.assertTrue(inspect_tools.supported_dolgorae_version("0.1.99"))
-
-    def test_dolgorae_capability_contract_rejects_incompatible_fields(self) -> None:
-        mutations: list[tuple[str, tuple[str, ...], object]] = [
-            ("version", ("dolgorae_version",), "0.1.3"),
-            ("minimum_rpc_client", ("minimum_rpc_client_version",), 2),
-            ("maximum_rpc_client", ("maximum_rpc_client_version",), 0),
-            ("rpc_descriptor", ("rpc_descriptor_sha256",), "invalid"),
-            (
-                "carrier_root",
-                ("controller_carrier_root",),
-                "home/.dolgorae/other",
-            ),
-            ("transport", ("supported_transports",), []),
-            ("launch_mode", ("profile_launch_mode",), "other"),
-            ("control_mode", ("control_modes",), []),
-            ("execution_lane", ("execution_lanes",), []),
-            (
-                "writer_support",
-                ("lane_capabilities", "shared_readonly", "writer_support"),
-                True,
-            ),
-            (
-                "codex_mode",
-                ("lane_capabilities", "shared_readonly", "codex_mode"),
-                "default",
-            ),
-            (
-                "command_execution",
-                ("lane_capabilities", "shared_readonly", "command_execution"),
-                "unbounded",
-            ),
-            ("credential_object", ("controller_credential",), {}),
-            (
-                "credential_schema_id",
-                ("controller_credential", "schema_id"),
-                "other",
-            ),
-            (
-                "credential_schema_version",
-                ("controller_credential", "schema_version"),
-                2,
-            ),
-            (
-                "credential_schema_digest",
-                ("controller_credential", "schema_sha256"),
-                "invalid",
-            ),
-            (
-                "credential_byte_length",
-                ("controller_credential", "capability_byte_length"),
-                31,
-            ),
-            (
-                "credential_encoding",
-                ("controller_credential", "capability_encoding"),
-                "base64",
-            ),
-            ("credential_same_uid", ("controller_credential", "same_uid"), False),
-            (
-                "credential_regular_file",
-                ("controller_credential", "regular_file"),
-                False,
-            ),
-            (
-                "credential_symlinks",
-                ("controller_credential", "symlinks"),
-                "allowed",
-            ),
-            (
-                "credential_exclusive",
-                ("controller_credential", "create_exclusive"),
-                False,
-            ),
-            (
-                "credential_maximum_bytes",
-                ("controller_credential", "maximum_file_bytes"),
-                0,
-            ),
-            (
-                "credential_descendant_pattern",
-                ("controller_credential", "client_descendant_pattern"),
-                "other",
-            ),
-            (
-                "credential_principal",
-                ("controller_credential", "normalized_principal"),
-                "other",
-            ),
-            (
-                "credential_generation",
-                ("controller_credential", "initial_generation"),
-                0,
-            ),
-            (
-                "credential_kind",
-                ("controller_credential", "accepted_kinds"),
-                [],
-            ),
-            ("artifact_bounds_object", ("artifact_bounds",), {}),
-            ("artifact_digest", ("artifact_bounds", "digest"), "other"),
-            (
-                "artifact_exact_length",
-                ("artifact_bounds", "exact_byte_length"),
-                False,
-            ),
-            (
-                "artifact_maximum",
-                ("artifact_bounds", "maximum_artifact_bytes"),
-                0,
-            ),
-            (
-                "artifact_chunk_maximum",
-                ("artifact_bounds", "maximum_chunk_bytes"),
-                0,
-            ),
-            (
-                "artifact_inline_maximum",
-                ("artifact_bounds", "maximum_inline_response_bytes"),
-                0,
-            ),
-            (
-                "artifact_visibility",
-                ("artifact_bounds", "visibility_classes"),
-                ["observer"],
-            ),
-            ("features_object", ("features",), {}),
-            ("interactions_object", ("interactions",), {}),
-            (
-                "interaction_response_maximum",
-                ("interactions", "maximum_response_bytes"),
-                0,
-            ),
-            (
-                "interaction_payload_maximum",
-                ("interactions", "maximum_safe_payload_bytes"),
-                0,
-            ),
-        ]
-        mutations.extend(
-            (f"protocol_{field}", (field,), 2)
-            for field in (
-                "machine_protocol_version",
-                "event_protocol_version",
-                "rpc_protocol_version",
-                "timeline_protocol_version",
-                "event_projection_version",
-                "grpc_error_detail_version",
-            )
-        )
-        mutations.extend(
-            (f"feature_{field}", ("features", field), False)
-            for field in (
-                "controller_binding",
-                "operator_capability",
-                "operator_controller_reset",
-                "profile_diagnostics",
-                "profile_membership_repair",
-                "profile_server_migration",
-                "worker_controller_revalidation",
-            )
-        )
-
-        self.assertFalse(inspect_tools.dolgorae_capabilities_compatible([], "0.1.2"))
-        for name, path, replacement in mutations:
-            with self.subTest(name=name):
-                capabilities = copy.deepcopy(self.dolgorae_capabilities())
-                container = capabilities
-                for component in path[:-1]:
-                    nested = container[component]
-                    self.assertIsInstance(nested, dict)
-                    container = nested
-                container[path[-1]] = replacement
-                self.assertFalse(
-                    inspect_tools.dolgorae_capabilities_compatible(
-                        capabilities, "0.1.2"
-                    )
-                )
-
-        integer_fields = (
-            ("machine_protocol_version",),
-            ("event_protocol_version",),
-            ("rpc_protocol_version",),
-            ("timeline_protocol_version",),
-            ("event_projection_version",),
-            ("grpc_error_detail_version",),
-            ("minimum_rpc_client_version",),
-            ("controller_credential", "schema_version"),
-            ("controller_credential", "initial_generation"),
-            ("controller_credential", "capability_byte_length"),
-            ("controller_credential", "maximum_file_bytes"),
-        )
-        for path in integer_fields:
-            for wrong_type in (True, 1.0):
-                with self.subTest(path=path, wrong_type=wrong_type):
-                    capabilities = copy.deepcopy(self.dolgorae_capabilities())
-                    container = capabilities
-                    for component in path[:-1]:
-                        container = container[component]
-                    expected = container[path[-1]]
-                    container[path[-1]] = (
-                        float(expected) if type(wrong_type) is float else wrong_type
-                    )
-                    self.assertFalse(
-                        inspect_tools.dolgorae_capabilities_compatible(
-                            capabilities, "0.1.2"
-                        )
-                    )
-
-        widened_rpc_range = self.dolgorae_capabilities()
-        widened_rpc_range["maximum_rpc_client_version"] = 2
-        self.assertTrue(
-            inspect_tools.dolgorae_capabilities_compatible(widened_rpc_range, "0.1.2")
-        )
-
-    def test_dolgorae_machine_envelope_rejects_structural_drift(self) -> None:
-        envelope = {
-            "schema_version": 2,
-            "ok": True,
-            "command": "runtime.capabilities",
-            "invocation_id": "019d0000-0000-7000-8000-000000000000",
-            "data": self.dolgorae_capabilities(),
-        }
-        raw_probe = {
-            "attempted": True,
-            "ok": True,
-            "exit_code": 0,
-            "timed_out": False,
-            "stdout": "",
-            "stderr": "",
-        }
-        probe = {
-            "attempted": True,
-            "ok": True,
-            "exit_code": 0,
-            "timed_out": False,
-            "result": envelope,
-        }
-        self.assertTrue(
-            inspect_tools.valid_dolgorae_envelope(
-                probe, raw_probe, "runtime.capabilities"
-            )
-        )
-
-        mutations = {
-            "unknown key": lambda item: item.__setitem__("extra", True),
-            "schema": lambda item: item.__setitem__("schema_version", 1),
-            "float schema": lambda item: item.__setitem__("schema_version", 2.0),
-            "not ok": lambda item: item.__setitem__("ok", False),
-            "command": lambda item: item.__setitem__("command", "other"),
-            "invocation": lambda item: item.__setitem__("invocation_id", "invalid"),
-        }
-        for name, mutate in mutations.items():
-            with self.subTest(name=name):
-                changed_probe = copy.deepcopy(probe)
-                mutate(changed_probe["result"])
-                self.assertFalse(
-                    inspect_tools.valid_dolgorae_envelope(
-                        changed_probe, raw_probe, "runtime.capabilities"
-                    )
-                )
-
-        contaminated = copy.deepcopy(raw_probe)
-        contaminated["stderr"] = "unexpected"
-        self.assertFalse(
-            inspect_tools.valid_dolgorae_envelope(
-                probe, contaminated, "runtime.capabilities"
-            )
-        )
-
-    def test_dolgorae_inspection_rejects_incompatible_capabilities(self) -> None:
-        capabilities = self.dolgorae_capabilities()
-        capabilities["controller_carrier_root"] = "home/.dolgorae/other"
-        self.write_fake_dolgorae(capabilities)
-        with (
-            mock.patch.dict(os.environ, self.environment, clear=True),
-            mock.patch.object(inspect_tools, "is_arm64_macho", return_value=True),
-            mock.patch.object(inspect_tools.platform, "system", return_value="Darwin"),
-            mock.patch.object(inspect_tools.platform, "machine", return_value="arm64"),
+        for rejected in (
+            "0.1.0",
+            "v0.1.1",
+            "v0.1.2",
+            "0.1.3",
+            "v0.1.4",
+            "0.2.0",
+            "v0.2.0",
+            "v0.2.1-rc.1",
+            "0.2.1+build",
+            "v0.3.0",
+            "1.0.0",
+            "",
+            None,
         ):
-            tool = inspect_tools.inspect_dolgorae(
-                self.repository, NORMAL_PROBE_TIMEOUT_SECONDS
-            )
+            with self.subTest(rejected=rejected):
+                self.assertFalse(inspect_tools.supported_dolgorae_version(rejected))
+        for accepted in ("v0.2.1", "0.2.1", "0.2.2", "0.2.99", "0.2." + "9" * 5000):
+            with self.subTest(accepted=accepted):
+                self.assertTrue(inspect_tools.supported_dolgorae_version(accepted))
 
-        self.assertEqual(tool["status"], "degraded")
-        self.assertFalse(tool["capabilities_compatible"])
-        self.assertEqual(
-            tool["probes"]["capabilities"]["error_code"],
-            "incompatible_capabilities",
+    def test_dolgorae_capability_contract_validates_v2_envelope(self) -> None:
+        valid = {"name": "dolgorae", "version": "v0.2.1", "api_version": "v2"}
+        self.assertTrue(inspect_tools.dolgorae_capabilities_compatible(valid, "0.2.1"))
+        self.assertFalse(inspect_tools.dolgorae_capabilities_compatible([], "0.2.1"))
+        self.assertFalse(inspect_tools.dolgorae_capabilities_compatible(valid, ""))
+        mutations = (
+            {"name": "other", "version": "v0.2.1", "api_version": "v2"},
+            {"name": "dolgorae", "version": "v0.2.2", "api_version": "v2"},
+            {"name": "dolgorae", "version": "0.2.1", "api_version": "v2"},
+            {"name": "dolgorae", "version": "v0.2.1", "api_version": "v1"},
+            {"name": "dolgorae", "version": "v0.2.1", "api_version": "v3"},
+            {"name": "dolgorae", "version": "v0.2.1"},
+            valid | {"extra": True},
         )
+        for mutated in mutations:
+            with self.subTest(mutated=mutated):
+                self.assertFalse(
+                    inspect_tools.dolgorae_capabilities_compatible(mutated, "0.2.1")
+                )
+
+    def test_dolgorae_inspection_rejects_incompatible_api_version(self) -> None:
+        for api_version in ("v1", "v3"):
+            with self.subTest(api_version=api_version):
+                self.write_fake_dolgorae(version="0.2.1", api_version=api_version)
+                with (
+                    mock.patch.dict(os.environ, self.environment, clear=True),
+                    mock.patch.object(
+                        inspect_tools, "is_arm64_macho", return_value=True
+                    ),
+                    mock.patch.object(
+                        inspect_tools.platform, "system", return_value="Darwin"
+                    ),
+                    mock.patch.object(
+                        inspect_tools.platform, "machine", return_value="arm64"
+                    ),
+                ):
+                    tool = inspect_tools.inspect_dolgorae(
+                        self.repository, NORMAL_PROBE_TIMEOUT_SECONDS
+                    )
+
+                self.assertEqual(tool["status"], "degraded")
+                self.assertEqual(tool["version"], "0.2.1")
+                self.assertTrue(tool["version_supported"])
+                self.assertFalse(tool["capabilities_compatible"])
+                self.assertIsNone(tool["capability_sha256"])
+                self.assertEqual(
+                    tool["probes"]["capabilities"]["reason"],
+                    "unsupported_api_version",
+                )
+                self.assertEqual(
+                    tool["probes"]["capabilities"]["error_code"],
+                    "incompatible_capabilities",
+                )
 
     def test_dolgorae_inspection_distinguishes_unknown_and_unsupported_versions(
         self,
     ) -> None:
-        for version in ("invalid", "0.1.0", "0.1.1"):
-            with self.subTest(version=version):
-                self.write_fake_dolgorae(
-                    self.dolgorae_capabilities(version), version=version
-                )
-                with mock.patch.dict(os.environ, self.environment, clear=True):
+        for version, api_version in (
+            ("invalid", "v2"),
+            ("0.1.3", None),
+            ("0.2.0", "v2"),
+        ):
+            with self.subTest(version=version, api_version=api_version):
+                self.write_fake_dolgorae(version=version, api_version=api_version)
+                with (
+                    mock.patch.dict(os.environ, self.environment, clear=True),
+                    mock.patch.object(
+                        inspect_tools, "is_arm64_macho", return_value=True
+                    ),
+                    mock.patch.object(
+                        inspect_tools.platform, "system", return_value="Darwin"
+                    ),
+                    mock.patch.object(
+                        inspect_tools.platform, "machine", return_value="arm64"
+                    ),
+                ):
                     tool = inspect_tools.inspect_dolgorae(
                         self.repository, NORMAL_PROBE_TIMEOUT_SECONDS
                     )
                 self.assertEqual(tool["status"], "degraded")
                 self.assertFalse(tool["version_supported"])
-                if version == "invalid":
+                if api_version is None or version == "invalid":
+                    self.assertIsNone(tool["version"])
+                    self.assertFalse(tool["capabilities_compatible"])
                     self.assertEqual(
                         tool["probes"]["version"]["error_code"],
                         "unexpected_version_envelope",
                     )
                     self.assertEqual(
-                        tool["probes"]["capabilities"]["error_code"],
+                        tool["probes"]["capabilities"]["reason"],
                         "version_unknown",
                     )
+                else:
+                    self.assertEqual(tool["version"], "0.2.0")
+                    self.assertTrue(tool["capabilities_compatible"])
 
     def test_dolgorae_inspection_preserves_version_probe_failures(self) -> None:
-        self.write_fake_dolgorae(self.dolgorae_capabilities())
+        self.write_fake_dolgorae()
         for stdout, execution_error, expected_code in (
             ("not-json", None, "invalid_json"),
             ('{"name":"dolgorae"} trailing', None, "invalid_json"),
@@ -3380,34 +3130,10 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 self.assertEqual(tool["probes"]["version"]["error_code"], expected_code)
                 self.assertIsNone(tool["version"])
 
-    def test_dolgorae_inspection_preserves_capabilities_probe_failure(self) -> None:
-        executable = self.bin_directory / "dolgorae"
-        executable.write_text(
-            f"""#!{sys.executable}
-import json
-import sys
-if sys.argv[1:] == ["version", "--json"]:
-    print(json.dumps({{"name": "dolgorae", "version": "v0.1.2"}}))
-elif sys.argv[1:] == ["runtime", "capabilities"]:
-    print("not-json")
-else:
-    raise SystemExit(2)
-""",
-            encoding="utf-8",
-        )
-        executable.chmod(0o700)
-        with mock.patch.dict(os.environ, self.environment, clear=True):
-            tool = inspect_tools.inspect_dolgorae(
-                self.repository, NORMAL_PROBE_TIMEOUT_SECONDS
-            )
-
-        self.assertEqual(tool["status"], "degraded")
-        self.assertEqual(tool["probes"]["capabilities"]["error_code"], "invalid_json")
-
     def test_dolgorae_inspection_skips_unsafe_executable(self) -> None:
         unsafe_bin = self.home / ".aquarium-dev/bin"
         unsafe_bin.mkdir(parents=True)
-        executable, _digest = self.write_fake_dolgorae(self.dolgorae_capabilities())
+        executable, _digest = self.write_fake_dolgorae()
         executable.replace(unsafe_bin / "dolgorae")
         unsafe_environment = self.environment | {"PATH": f"{unsafe_bin}:/usr/bin:/bin"}
         with (
@@ -3426,7 +3152,7 @@ else:
 
     def test_dolgorae_inspection_skips_symlinked_executable(self) -> None:
         target = self.base / "dolgorae-target"
-        executable, _digest = self.write_fake_dolgorae(self.dolgorae_capabilities())
+        executable, _digest = self.write_fake_dolgorae()
         executable.replace(target)
         (self.bin_directory / "dolgorae").symlink_to(target)
         with (

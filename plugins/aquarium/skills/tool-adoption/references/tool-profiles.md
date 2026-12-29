@@ -15,7 +15,7 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 | `gaori` | `irootkernel/gaori` | Required | Yes (global/local) | `make test-gaori-compat` (`GAORI_BIN`) | — (breaking adoption Dossier must plan installed VM verification) |
 | `sorage` | `irootkernel/sorage` | Optional | Yes (global/local, 59 tools) | — | `sorage-adoption` (+ `squad-channel`) |
 | `sanho` | `irootkernel/sanho` | Optional | No | `make test-sanho-compat` (`SANHO_BIN`) | — (breaking adoption Dossier must plan installed VM verification) |
-| `dolgorae` | `irootkernel/dolgorae` | Optional | No | — | — (breaking adoption Dossier must plan installed VM verification) |
+| `dolgorae` | `irootkernel/dolgorae` | Optional | No (upstream optional, not auto-registered) | — | — (breaking adoption Dossier must plan installed VM verification) |
 | `haepari` | `irootkernel/haepari` | Optional | No | — | Haepari host/VM probes (`baseline`, `guard-failure-probe`, `immutability-probe`, `vm-blocked-probe`, etc.) |
 | `haeryong` | `irootkernel/haeryong` | Optional | No | — | `haeryong-adoption` |
 | `herdr-zcode` | `irootkernel/herdr-zcode` | Optional | No | — | `mulgae-adoption` / `herdr-runtimes` |
@@ -109,7 +109,7 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 
 ### `dolgorae` (`irootkernel/dolgorae`)
 
-- **Role & paired skill:** Optional global/repo tool, no MCP; paired skill `use-dolgorae` (AST symbol: `DOLGORAE_SKILL_FILES`).
+- **Role & paired skill:** Optional global/repo tool, no auto-registered MCP (upstream Dolgorae v2 ships optional `dolgorae mcp` backed by `dolgorae serve`, owned by `$use-dolgorae`); single-file paired skill `use-dolgorae` (AST symbol: `DOLGORAE_SKILL_FILES = ("SKILL.md",)`).
 - **Compat & VM gates:** No standalone compat target and no dedicated VM suite (`—`): **any breaking `dolgorae` adoption Dossier MUST define a concrete installed UTM macOS VM verification plan** under `docs/ops/release-policy.md`.
 - **Tool-specific touchpoints:**
   - `inspectors`: `plugins/aquarium/tools/aquarium-status/status_contract.py`.
