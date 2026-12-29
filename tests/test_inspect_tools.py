@@ -7997,7 +7997,7 @@ else:
             "operation": "version",
             "ok": True,
             "data": {
-                "version": "0.1.0",
+                "version": "0.1.2",
                 "go_version": "go1.27.1",
                 "platform": "darwin/arm64",
                 "source_revision": "fc3b975f" + "0" * 32,
@@ -8022,6 +8022,12 @@ else:
                     "managed-recovery/v1",
                     "artifact-delivery/v1",
                     "evidence-retention/v1",
+                    "job-evidence-recovery/v1",
+                    "persistent-guest-identity/v1",
+                    "attribution/v1",
+                    "observer-reads/v1",
+                    "controller-observation/v1",
+                    "observer-profile/v1",
                 ],
             },
         }
@@ -8221,7 +8227,7 @@ else:
             haepari_resource="sample-vm",
         )
         self.assertEqual(tool["status"], "installed")
-        self.assertEqual(tool["version"], "0.1.0")
+        self.assertEqual(tool["version"], "0.1.2")
         self.assertTrue(tool["version_supported"])
         self.assertTrue(tool["capabilities_compatible"])
         self.assertEqual(
@@ -8234,6 +8240,12 @@ else:
                     "managed-recovery/v1",
                     "artifact-delivery/v1",
                     "evidence-retention/v1",
+                    "job-evidence-recovery/v1",
+                    "persistent-guest-identity/v1",
+                    "attribution/v1",
+                    "observer-reads/v1",
+                    "controller-observation/v1",
+                    "observer-profile/v1",
                 ],
                 "compiled_backends": ["local"],
                 "qualified_backends": [],

@@ -266,6 +266,12 @@ HAEPARI_CAPABILITIES = (
     "managed-recovery/v1",
     "artifact-delivery/v1",
     "evidence-retention/v1",
+    "job-evidence-recovery/v1",
+    "persistent-guest-identity/v1",
+    "attribution/v1",
+    "observer-reads/v1",
+    "controller-observation/v1",
+    "observer-profile/v1",
 )
 SORAGE_DOCTOR_CATALOG = (
     "home.permissions",
@@ -1151,7 +1157,7 @@ def supported_haepari_version(version: str | None) -> bool:
     if not version:
         return False
     match = re.fullmatch(rf"v?0\.1\.({CANONICAL_NUMERIC_COMPONENT})", version)
-    return bool(match and int(match.group(1)) >= 0)
+    return bool(match and int(match.group(1)) >= 2)
 
 
 def supported_haeryong_version(version: str | None) -> bool:

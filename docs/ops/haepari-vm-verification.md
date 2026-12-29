@@ -17,7 +17,7 @@ exact-candidate verification and distribution identity requirements.
 
 Use a verified Haepari release and complete same-release `use-haepari` skill
 under the [tool catalog](../../plugins/aquarium/references/tool-catalog.md#haepari).
-Use the official v0.1.1 archive for the v0.1.1 combination or its recovery features.
+Use the official `v0.1.2` or newer `v0.1.x` archive (`v0.1.0` and `v0.1.1` are below Aquarium's minimum supported floor and are rejected by setup). Upgrading an existing controller to `v0.1.2` migrates the private store one-way to SQLite schema 14: drain active work and take a quiesced SQLite backup including WAL state before upgrading, because `v0.1.0` and `v0.1.1` refuse schema 14. On macOS, `v0.1.2` also refuses control-socket connections from any other UID, including root via `sudo` (`LOCAL_PEERCRED`).
 Set `HAEPARI_HOME` to the absolute path of the shared per-user installation and
 select its registered capacity-one `utm-macos` resource. VM and SSH registration, host-key
 pins and private machine identities belong to native operator configuration.
@@ -245,13 +245,25 @@ machine preparation handles its documented abort residues. Neither grants genera
 foreign-state cleanup. Haepari never restores arbitrary guest installations or
 excludes direct callers that bypass its selected installation/resource.
 
-On v0.1.1, check the selected binary for `job-evidence-recovery/v1` before planning
+Check the selected `v0.1.2+` binary for `job-evidence-recovery/v1` before planning
 recollection for one Job and for `persistent-guest-identity/v1` before relying on a
 recorded prepared identity. Preserve the original INCOMPLETE verdict and gap when
 the adapter verifies a partial export. Recollection preserves that original
 snapshot. To retrieve newly collected supplementary files, use native export into
 a fresh private destination and retain both receipts. Other unresolved Jobs can
 still block resource reuse.
+
+On v0.1.2, check `haepari capabilities --json` for `attribution/v1`,
+`observer-reads/v1`, `controller-observation/v1`, and `observer-profile/v1`
+before using optional context refs, `--active`/`--attribution` queries,
+`changes wait`, or observer routes. Ambient `AQUARIUM_CONTEXT` on `submit` may
+emit one stderr diagnostic line without invalidating a valid stdout JSON
+envelope. Per upstream v0.1.2 operations guidance, a used guest Job root retains
+one `.haepari-control-<job>.json` control-metadata file per VM Job after
+verified cleanup for original-identity recovery and delayed-request refusal;
+never delete those files to make a live resource look healthy, and retire a
+guest Job root only as a separate explicit operator action once no installation
+that could recover those Jobs registers the VM with that root.
 
 The pilot also observed conservative wrapper `UNKNOWN` after
 `OBSERVER_TEARDOWN_INCOMPLETE` reported local observer teardown `EPERM`. Preserve
@@ -283,7 +295,7 @@ case.
 This runbook authorizes no host candidate installation, controller replacement,
 VM power operation, or publication.
 
-## Haepari v0.1.1 installed qualification
+## Haepari v0.1.1 installed qualification (historical v0.1.24 record)
 
 For the separately authorized VM gate, bind the exact Aquarium candidate and
 official Haepari v0.1.1 binary and complete skill to the selected installation,
@@ -296,11 +308,17 @@ installation using the applicable combination scenario and retain its original
 observations. See the [release acceptance](../../tests/vm/recipes/scenarios/release-acceptance.md)
 and [Mulgae adoption](../../tests/vm/recipes/scenarios/mulgae-adoption.md) (`HAEPARI_HOME`, lock exclusions, and recovery) and [Four-host qualification](../../tests/vm/recipes/scenarios/four-host-qualification.md) scenarios.
 
+Because Aquarium raises the minimum Haepari floor to `v0.1.2` (breaking change),
+live `v0.1.2` shared-controller schema-14 upgrade and installed UTM macOS VM
+combination verification are required before `v0.1.25` release and remain
+`unverified` until separately authorized runs.
+
 ## Shared controller relocation
 
-Keep the shared release controller explicitly selected at `~/.haepari-aquarium-dev/`
-through qualification of the official Haepari v0.1.1 and Aquarium v0.1.24
-combination. Haepari development uses its independent `~/.haepari-dev/` controller.
+Historically, the shared release controller stayed explicitly selected at
+`~/.haepari-aquarium-dev/` through qualification of the official Haepari v0.1.1
+and Aquarium v0.1.24 combination. Haepari development uses its independent
+`~/.haepari-dev/` controller.
 Only one installation may operate the registered shared VM at a time.
 
 Relocation to `~/.haepari/` requires separate host authority. Follow the native

@@ -3064,6 +3064,12 @@ HAEPARI_CAPABILITY_SET = [
     "managed-recovery/v1",
     "artifact-delivery/v1",
     "evidence-retention/v1",
+    "job-evidence-recovery/v1",
+    "persistent-guest-identity/v1",
+    "attribution/v1",
+    "observer-reads/v1",
+    "controller-observation/v1",
+    "observer-profile/v1",
 ]
 
 FAKE_HAEPARI = (
@@ -3246,11 +3252,13 @@ def test_haepari_selected_home_without_an_executable_reports_missing(
 @pytest.mark.parametrize(
     ("version", "supported"),
     [
-        ("0.1.0", True),
-        ("0.1.1", True),
+        ("0.1.0", False),
+        ("0.1.1", False),
+        ("0.1.2", True),
+        ("0.1.3", True),
         ("0.0.9", False),
         ("0.2.0", False),
-        ("0.1.0-rc1", False),
+        ("0.1.2-rc1", False),
     ],
 )
 def test_haepari_global_version_floor(tmp_path, monkeypatch, version, supported):
@@ -3275,13 +3283,13 @@ def test_haepari_global_version_floor(tmp_path, monkeypatch, version, supported)
 def test_haepari_executable_digest_mismatch_degrades(tmp_path, monkeypatch):
     responses = {
         "version --json": haepari_version_response(
-            "0.1.0", executable_sha256="sha256:" + "f" * 64
+            "0.1.2", executable_sha256="sha256:" + "f" * 64
         ),
         "capabilities --json": haepari_capabilities_response(),
     }
     tool, _ = run_haepari_component(tmp_path, monkeypatch, responses)
     assert tool["cli"]["status"] == "degraded"
-    assert tool["cli"]["version"] == "0.1.0"
+    assert tool["cli"]["version"] == "0.1.2"
     assert tool["cli"]["version_probe"]["error_code"] == "executable_digest_mismatch"
 
 
@@ -3289,9 +3297,9 @@ def test_haepari_capability_contract_mismatch_degrades_only_capabilities(
     tmp_path, monkeypatch
 ):
     responses = {
-        "version --json": haepari_version_response("0.1.0"),
+        "version --json": haepari_version_response("0.1.2"),
         "capabilities --json": haepari_capabilities_response(
-            capabilities=HAEPARI_CAPABILITY_SET[:5]
+            capabilities=HAEPARI_CAPABILITY_SET[:6]
         ),
     }
     tool, _ = run_haepari_component(tmp_path, monkeypatch, responses)
@@ -3304,7 +3312,7 @@ def test_haepari_capability_contract_mismatch_degrades_only_capabilities(
 
 def test_haepari_wrong_compiled_backends_degrades(tmp_path, monkeypatch):
     responses = {
-        "version --json": haepari_version_response("0.1.0"),
+        "version --json": haepari_version_response("0.1.2"),
         "capabilities --json": haepari_capabilities_response(
             compiled_backends=["utm-macos"]
         ),
@@ -3316,7 +3324,7 @@ def test_haepari_wrong_compiled_backends_degrades(tmp_path, monkeypatch):
 
 def test_haepari_nonempty_qualified_backends_stay_acceptable(tmp_path, monkeypatch):
     responses = {
-        "version --json": haepari_version_response("0.1.0"),
+        "version --json": haepari_version_response("0.1.2"),
         "capabilities --json": haepari_capabilities_response(
             qualified_backends=["utm-macos"]
         ),
@@ -3328,7 +3336,7 @@ def test_haepari_nonempty_qualified_backends_stay_acceptable(tmp_path, monkeypat
 
 def test_haepari_backend_capabilities_report_observed_lists(tmp_path, monkeypatch):
     responses = {
-        "version --json": haepari_version_response("0.1.0"),
+        "version --json": haepari_version_response("0.1.2"),
         "capabilities --json": haepari_capabilities_response(
             qualified_backends=["utm-macos"]
         ),
@@ -3342,11 +3350,58 @@ def test_haepari_backend_capabilities_report_observed_lists(tmp_path, monkeypatc
     }
 
 
+def test_haepari_v012_twelve_capabilities_observed_and_compatible(
+    tmp_path, monkeypatch
+):
+    capabilities = list(HAEPARI_CAPABILITY_SET)
+    responses = {
+        "version --json": haepari_version_response("0.1.2"),
+        "capabilities --json": haepari_capabilities_response(capabilities=capabilities),
+    }
+    tool, _ = run_haepari_component(tmp_path, monkeypatch, responses)
+    assert tool["cli"]["status"] == "installed"
+    assert tool["cli"]["version"] == "0.1.2"
+    assert tool["cli"]["version_supported"] is True
+    assert tool["capabilities_compatible"] is True
+    assert tool["backend_capabilities"]["capabilities"] == capabilities
+
+    v011_responses = {
+        "version --json": haepari_version_response("0.1.2"),
+        "capabilities --json": haepari_capabilities_response(
+            capabilities=HAEPARI_CAPABILITY_SET[:8]
+        ),
+    }
+    v011_tool, _ = run_haepari_component(tmp_path, monkeypatch, v011_responses)
+    assert v011_tool["cli"]["status"] == "degraded"
+    assert v011_tool["capabilities_compatible"] is False
+    assert (
+        v011_tool["cli"]["capabilities_probe"]["error_code"]
+        == "incompatible_capabilities"
+    )
+
+
+@pytest.mark.parametrize("missing_capability", HAEPARI_CAPABILITY_SET)
+def test_haepari_missing_any_single_v012_capability_degrades(
+    tmp_path, monkeypatch, missing_capability
+):
+    capabilities = [c for c in HAEPARI_CAPABILITY_SET if c != missing_capability]
+    responses = {
+        "version --json": haepari_version_response("0.1.2"),
+        "capabilities --json": haepari_capabilities_response(capabilities=capabilities),
+    }
+    tool, _ = run_haepari_component(tmp_path, monkeypatch, responses)
+    assert tool["cli"]["status"] == "degraded"
+    assert tool["capabilities_compatible"] is False
+    assert (
+        tool["cli"]["capabilities_probe"]["error_code"] == "incompatible_capabilities"
+    )
+
+
 def test_haepari_backend_capabilities_absent_without_a_valid_envelope(
     tmp_path, monkeypatch
 ):
     responses = {
-        "version --json": haepari_version_response("0.1.0"),
+        "version --json": haepari_version_response("0.1.2"),
         "capabilities --json": haepari_capabilities_response(
             operation="capability.report"
         ),
@@ -3363,7 +3418,7 @@ def test_haepari_malformed_version_envelope_is_reported(tmp_path, monkeypatch):
             "operation": "version",
             "ok": True,
             "data": {
-                "version": "0.1.0",
+                "version": "0.1.2",
                 "platform": "darwin/amd64",
                 "executable_sha256": "sha256:" + "e" * 64,
             },
@@ -3382,7 +3437,7 @@ def test_haepari_controller_reachable_via_projection_without_reading_resources(
 ):
     controller_home = str(tmp_path / "haepari-home")
     responses = {
-        "version --json": haepari_version_response("0.1.0"),
+        "version --json": haepari_version_response("0.1.2"),
         "capabilities --json": haepari_capabilities_response(),
         "doctor --projection --section queue --limit 1 --json": (
             haepari_projection_response("local-0011223344556677")
@@ -3408,7 +3463,7 @@ def test_haepari_controller_projection_without_installation_id_is_unobserved(
 ):
     controller_home = str(tmp_path / "haepari-home")
     responses = {
-        "version --json": haepari_version_response("0.1.0"),
+        "version --json": haepari_version_response("0.1.2"),
         "capabilities --json": haepari_capabilities_response(),
         "doctor --projection --section queue --limit 1 --json": (
             haepari_projection_response(None)
@@ -3426,7 +3481,7 @@ def test_haepari_controller_projection_without_installation_id_is_unobserved(
 def test_haepari_controller_unreachable_keeps_cli_verdicts(tmp_path, monkeypatch):
     controller_home = str(tmp_path / "haepari-home")
     responses = {
-        "version --json": haepari_version_response("0.1.0"),
+        "version --json": haepari_version_response("0.1.2"),
         "capabilities --json": haepari_capabilities_response(),
         "doctor --projection --section queue --limit 1 --json": {"__exit__": 6},
     }
@@ -3445,7 +3500,7 @@ def test_haepari_controller_rejects_a_foreign_projection_operation(
 ):
     controller_home = str(tmp_path / "haepari-home")
     responses = {
-        "version --json": haepari_version_response("0.1.0"),
+        "version --json": haepari_version_response("0.1.2"),
         "capabilities --json": haepari_capabilities_response(),
         "doctor --projection --section queue --limit 1 --json": (
             haepari_projection_response(
@@ -3462,7 +3517,7 @@ def test_haepari_controller_rejects_a_foreign_projection_operation(
 def test_haepari_rejected_executable_skips_the_controller_probe(tmp_path, monkeypatch):
     controller_home = str(tmp_path / "haepari-home")
     responses = {
-        "version --json": haepari_version_response("0.1.0"),
+        "version --json": haepari_version_response("0.1.2"),
         "capabilities --json": haepari_capabilities_response(),
     }
     tool, log_path = run_haepari_component(
@@ -3495,7 +3550,7 @@ def test_haepari_duplicate_skill_copies_degrade_only_the_paired_skill(
             "---\nname: use-haepari\ndescription: test\n---\n", encoding="utf-8"
         )
     responses = {
-        "version --json": haepari_version_response("0.1.0"),
+        "version --json": haepari_version_response("0.1.2"),
         "capabilities --json": haepari_capabilities_response(),
     }
     tool, _ = run_haepari_component(tmp_path, monkeypatch, responses)
