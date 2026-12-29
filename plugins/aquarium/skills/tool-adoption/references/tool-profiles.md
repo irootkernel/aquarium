@@ -87,7 +87,7 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 
 ### `sorage` (`irootkernel/sorage`)
 
-- **Role & paired skills:** Optional global/repo tool, optional global/local MCP (59 tools, mandatory lazy-load in AGY); release-pinned paired skills `use-sorage`, `start-exchange`, and `join-exchange` (`audit_tool_adoption.py` AST symbols: `SORAGE_DOCTOR_CATALOG`, `SORAGE_SKILL_FILES`; additional skill constants `SORAGE_START_EXCHANGE_SKILL_FILES` and `SORAGE_JOIN_EXCHANGE_SKILL_FILES` are defined in `inspect_tools.py` and consumed by `inspect_global_tools.py`).
+- **Role & paired skills:** Optional global/repo tool, optional global/local MCP (59 tools, mandatory lazy-load in AGY); release-pinned paired skills `use-sorage`, `start-exchange`, `join-exchange`, `supervise-channel`, and `report-channel` (`audit_tool_adoption.py` AST symbols: `SORAGE_DOCTOR_CATALOG`, `SORAGE_SKILL_FILES`; additional skill constants `SORAGE_START_EXCHANGE_SKILL_FILES`, `SORAGE_JOIN_EXCHANGE_SKILL_FILES`, `SORAGE_SUPERVISE_CHANNEL_SKILL_FILES`, and `SORAGE_REPORT_CHANNEL_SKILL_FILES` are defined in `inspect_tools.py` and consumed by `inspect_global_tools.py`).
 - **Compat & VM gates:** No standalone `make test-*-compat`; dedicated VM suites `sorage-adoption` (+ `squad-channel` for Channel/Exchange changes).
 - **Tool-specific touchpoints:**
   - `inspectors`: `plugins/aquarium/tools/aquarium-status/status_contract.py`, `plugins/aquarium/shared/adaptive_channel.py`.

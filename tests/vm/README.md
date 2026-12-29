@@ -1531,19 +1531,22 @@ were included in restoration. Private model, effort and operating-system
 isolation remain unconfirmed. These results supply no all-scenarios or all-harness
 pass, and Master's final overall EPIC-028 acceptance remains separate.
 
-## Sorage v0.1.6 adoption suite
+## Sorage v0.2.0 adoption suite
 
 The [manual scenario](recipes/scenarios/sorage-adoption.md) defines the managed
 `sorage-adoption` suite for matching-prior-binary backup and rollback drills
-(`v0.1.4` and `v0.1.5`), one-way upgrades to `v0.1.6` (`schema 17`, `format 5
-notices`), three-skill and 59-tool MCP discovery, `HND-027` and `ADR-0041`
-checks, Memo and Channel parity, CLI fallback and recovery, Plan Mode
-communication and Exchange, and consumer restoration. Submit only with exact
-candidate and guest installation authority; local checks do not establish an
-installed result. The [EPIC-035 directed closeout](#epic-035-installed-observations-and-directed-closeout)
+(`v0.1.6`, retaining `v0.1.4` and `v0.1.5` historical pins), one-way upgrades to
+`v0.2.0` (`Schema 19`, `Format 7`, `chmod 0700 run/`, `16 KiB` inline routing),
+five-skill and 59-tool MCP discovery, `HND-027`, `ADR-0041`, UDS `daemon.sock`,
+Web UI retirement (`sorage web` exit `2`), `context_refs`, Memo and Channel
+parity (`$supervise-channel` / `$report-channel`), CLI fallback and recovery,
+Plan Mode communication and Exchange, and consumer restoration. Submit only with
+exact candidate and guest installation authority; local checks do not establish
+an installed result. Pre-`v0.1.25` UTM macOS VM runs against official `v0.2.0`
+remain `unverified`. The [EPIC-035 directed closeout](#epic-035-installed-observations-and-directed-closeout)
 records the historical `v0.1.4` baseline, and
 [TASK-245 managed UTM Sorage v0.1.6 observations](#task-245-managed-utm-sorage-v016-observations)
-record the current `v0.1.6` managed run and its remaining limits.
+record the historical `v0.1.6` managed run and its remaining limits.
 
 ### TASK-094 direct UTM Sorage observations
 

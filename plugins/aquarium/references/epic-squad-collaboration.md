@@ -15,12 +15,12 @@ plugin references own the Squad collaboration contract; a temporary development
 dossier is not required to interpret it. Existing Handler and Validator behavior,
 report schemas and admitted sessions retain their contracts.
 
-New packaged Squad work uses Sorage `v0.1.6+` Channel through the
+New packaged Squad work uses Sorage `v0.2.0+` Channel through the
 [Channel helper](../shared/adaptive_channel.py) across `herdr-core`, read-only
 `herdr-zcode` Support Operators, and linked `herdr-review` for original
 upstream intake and settlement; see
 [sorage-collaboration.md](sorage-collaboration.md) for the shared Sorage
-`v0.1.6+` topology-first primitive, Master explicit override, and cross-project
+`v0.2.0+` topology-first primitive, Master explicit override, and cross-project
 Exchange contract, and [planning-capabilities.md](planning-capabilities.md) for
 Track 1 read-only `$lore-query`/`$use-gaori-status` auto-enrichment and Track 2
 conditional plan-time opt-in triggers (AGY same-model `swarm`/clean-parent
@@ -297,13 +297,14 @@ direction. Recheck capabilities on resume, retain earlier configuration records
 and disclose changed native inheritance. Record requested, applied, observed and
 unconfirmed settings separately, including relevant descendants and replacements.
 
-For a due Sorage `v0.1.6+` Channel operation, check Sorage's 59-tool
+For a due Sorage `v0.2.0+` Channel operation, check Sorage's 59-tool
 (`readOnlyHint: true`) MCP tool and argument schema first under
-[sorage-collaboration.md](sorage-collaboration.md). Use the compatible CLI when
+[sorage-collaboration.md](sorage-collaboration.md) (Coordinator `main` loads
+`$supervise-channel`; Worker/Judge roles load `$report-channel`). Use the compatible CLI when
 the MCP capability is absent and the same Installation, acting workspace and
 actor are permitted on that surface. Check actual permission in Plan Mode.
-Staging refusals return native `CHN_INVALID_INPUT` (`64`) or `CHN_TOO_LARGE`
-(`65`) and settle the exact pending call as `native-refused` without mutating
+Staging refusals return native `CHN_INVALID_INPUT` (`64`) (`CHN_TOO_LARGE` is
+retired in `v0.2.0`) and settle the exact pending call as `native-refused` without mutating
 Channel state. A refusal at `PS_CHANNEL` takes `PS_CHANNEL_READY(blocked)` to
 `PCONTINUE`. Keep the original operation, refusal and any already open UUID.
 Observe the current permission without switching modes, providers or transports
@@ -650,8 +651,8 @@ when Master's approved `Initiative Execution Envelope` explicitly names this
 child `$aquarium:epic-squad` Coordinator to participate as `worker` on the
 parent **Level-1 Initiative Channel** or join an Initiative-level Exchange as
 its own Project's participant—follow
-[sorage-collaboration.md](sorage-collaboration.md) via upstream `$use-sorage`
-and `$start-exchange`/`$join-exchange` (preferring Sorage `v0.1.6+` 59-tool MCP
+[sorage-collaboration.md](sorage-collaboration.md) via upstream `$supervise-channel`/`$report-channel` (Channel),
+`$start-exchange`/`$join-exchange` (Exchange), and `$use-sorage` (Handoff/Memo) (preferring Sorage `v0.2.0+` 59-tool MCP
 and its automatic session keeper over CLI fallback; zero implicit discovery;
 same-Installation `>= 2` Projects for Exchange; `Paused` escalation and
 `exchange_join` resumption; unanimous completion voting plus disposition of

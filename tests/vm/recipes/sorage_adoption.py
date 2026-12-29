@@ -13,19 +13,25 @@ from typing import Any
 import recipe_lib as lib
 from tree_digest import TreeDigestError, inventory_entries
 
-TARGET_VERSION = "v0.1.6"
+TARGET_VERSION = "v0.2.0"
 
-# Published GitHub Release darwin-arm64 ad-hoc signed binary digest (irootkernel/sorage v0.1.6).
-RELEASE_SHA256 = "31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228"
+# Published GitHub Release darwin-arm64 ad-hoc signed binary digest (irootkernel/sorage v0.2.0).
+RELEASE_SHA256 = "613ec442042baae5345d7363f4306e643be551b2d021f1cfd8f93446e4b7059a"
 
-# Published v0.1.6 aquarium-skill-tree-sha256/v1 digests for all three Sorage skills.
+# Published v0.2.0 aquarium-skill-tree-sha256/v1 digests for all five Sorage skills.
 RELEASE_SKILL_TREE_SHA256S: dict[str, str] = {
-    "use-sorage": "8677abbf5edca8b68d70cca92e414572c7d91ba99f0285fa20f26e1c8a87e204",
+    "use-sorage": "17cc34ae24b4ec3e4a6c1e3e354102c1e12c929c629fc317a354edcf70f50e4c",
     "start-exchange": (
-        "d38ddbcdbac9e42358e1f9d5f0aa3100bfb224f263fc1023ab555b9a7c2f6040"
+        "2ff5c7c4b88249f7adf83c6fa657b766754271a62933f3711468800aae11020a"
     ),
     "join-exchange": (
-        "f8f069337395fc054def4162dffdec0ebcc4c46d17f2b06afe1006d0ab2fa47c"
+        "b6dfc2fd91c90967e5477ea473fca48b7d5ebdce7891dc7e120d9fbdf9a00ffe"
+    ),
+    "supervise-channel": (
+        "9c0480f824f3a5219d51456969f0e3b5955a4d9b972326b03e78adb65268501b"
+    ),
+    "report-channel": (
+        "ae38b858ed4ee4aaa9df53566899b20f189f95f7bf5a4d27550cc6a45fb05939"
     ),
 }
 RELEASE_SKILL_TREE_SHA256 = RELEASE_SKILL_TREE_SHA256S["use-sorage"]
@@ -34,6 +40,7 @@ RELEASE_SKILL_TREE_SHA256 = RELEASE_SKILL_TREE_SHA256S["use-sorage"]
 PRIOR_RELEASE_SHA256S: dict[str, str] = {
     "v0.1.4": "838555333dac99483ed58fab5e6a79276d0ce712c69c2cd22ab64b9290c64eb6",
     "v0.1.5": "d50fbfe17271982a90c66e36a816e7e8da2ac751d26422bee4a7b07c39f74677",
+    "v0.1.6": "31e2a3ec197b03ce4c3f99779cd271c7482d78e1e0da3169d3ffc074b595b228",
 }
 
 PRIOR_RELEASE_SKILL_TREE_SHA256S: dict[str, dict[str, str | None]] = {
@@ -43,6 +50,8 @@ PRIOR_RELEASE_SKILL_TREE_SHA256S: dict[str, dict[str, str | None]] = {
         ),
         "start-exchange": None,
         "join-exchange": None,
+        "supervise-channel": None,
+        "report-channel": None,
     },
     "v0.1.5": {
         "use-sorage": (
@@ -54,6 +63,21 @@ PRIOR_RELEASE_SKILL_TREE_SHA256S: dict[str, dict[str, str | None]] = {
         "join-exchange": (
             "f8f069337395fc054def4162dffdec0ebcc4c46d17f2b06afe1006d0ab2fa47c"
         ),
+        "supervise-channel": None,
+        "report-channel": None,
+    },
+    "v0.1.6": {
+        "use-sorage": (
+            "8677abbf5edca8b68d70cca92e414572c7d91ba99f0285fa20f26e1c8a87e204"
+        ),
+        "start-exchange": (
+            "d38ddbcdbac9e42358e1f9d5f0aa3100bfb224f263fc1023ab555b9a7c2f6040"
+        ),
+        "join-exchange": (
+            "f8f069337395fc054def4162dffdec0ebcc4c46d17f2b06afe1006d0ab2fa47c"
+        ),
+        "supervise-channel": None,
+        "report-channel": None,
     },
 }
 
@@ -110,7 +134,7 @@ def classify_published_release(
     binary_sha256: str,
     skill_tree_sha256s: dict[str, str | None],
 ) -> dict[str, Any]:
-    """Verify an observed installation against published v0.1.4/v0.1.5/v0.1.6 pins."""
+    """Verify an observed installation against published v0.1.4/v0.1.5/v0.1.6/v0.2.0 pins."""
     published_binaries = {**PRIOR_RELEASE_SHA256S, TARGET_VERSION: RELEASE_SHA256}
     published_skills = {
         **PRIOR_RELEASE_SKILL_TREE_SHA256S,
@@ -141,7 +165,7 @@ def classify_published_release(
 def observe_prior_release(
     binary_path: Path, expected_version: str | None = None
 ) -> dict[str, Any]:
-    """Verify a published prior-release binary (v0.1.4 or v0.1.5) before executing it."""
+    """Verify a published prior-release binary (v0.1.4, v0.1.5, or v0.1.6) before executing it."""
     if (
         not binary_path.is_absolute()
         or binary_path.is_symlink()
@@ -187,12 +211,13 @@ def observe_prior_release(
 
 
 def observe_installation(context: Any, candidate: bool = False) -> dict[str, Any]:
-    """Observe the installed Sorage binary and all three canonical Sorage skills.
+    """Observe the installed Sorage binary and all five canonical Sorage skills.
 
     Shared by ``squad_channel.py`` (imported at ``squad_channel.py:8``): when
     ``candidate=True``, both ``sorage-adoption`` and ``squad-channel`` require
-    the published ``v0.1.6`` binary digest and all three ``v0.1.6`` skill trees
-    (``use-sorage``, ``start-exchange``, ``join-exchange``) installed in the VM.
+    the published ``v0.2.0`` binary digest and all five ``v0.2.0`` skill trees
+    (``use-sorage``, ``start-exchange``, ``join-exchange``,
+    ``supervise-channel``, ``report-channel``) installed in the VM.
     """
     selected = shutil.which("sorage")
     if not selected or Path(selected).is_symlink():

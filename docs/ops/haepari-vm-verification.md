@@ -463,15 +463,17 @@ Practical non-sensitive notes for macOS UTM guest verification:
   use `hc send --json --if idle --wait` only for Turn 0 (`hc send --json --wait`
   for follow-ups because `hc 0.1.20` rejects `--if idle` once a terminal
   reports `done`).
-- **Isolated Sorage Channels and Exchanges (`v0.1.6+`)**: Point `SORAGE_HOME`
+- **Isolated Sorage Channels and Exchanges (`v0.2.0+`)**: Point `SORAGE_HOME`
   to a Job-private directory (`sorage init --non-interactive`) when testing
   Squad Channels or cross-project Exchanges so the guest's personal `~/.sorage`
   stays untouched; `sorage channel` subcommands always use User provenance and
-  do not accept `--as`. Under Sorage `v0.1.6+`, both `sorage-adoption` (which
-  exercises `v014-upgrade`, `v015-upgrade` with matching-prior-binary rollback
-  drills from published GitHub Release assets, and `exchange-plan-mode`) and
+  do not accept `--as`. Under Sorage `v0.2.0+`, both `sorage-adoption` (which
+  exercises `v016-upgrade` with matching-prior-binary rollback drills from
+  published GitHub Release assets, `chmod 0700 run/`, Schema `17 -> 19` /
+  Format `5 -> 7`, `16 KiB` inline routing, Web UI retirement, UDS
+  `run/daemon.sock`, `context_refs`, and `exchange-plan-mode`) and
   `squad-channel` share `sorage_adoption.observe_installation()`, so candidate
-  VM verification requires the official `v0.1.6` binary and all three
+  VM verification requires the official `v0.2.0` binary and all five
   release-matched Sorage skill directories (`use-sorage`, `start-exchange`,
-  `join-exchange`, excluding orphan `skills/exchange-loop.md`) installed under
-  `~/.agents/skills/`.
+  `join-exchange`, `supervise-channel`, `report-channel`, excluding orphan
+  `skills/exchange-loop.md`) installed under `~/.agents/skills/`.

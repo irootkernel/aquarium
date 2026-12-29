@@ -39,6 +39,8 @@ CANONICAL_TRUSTED_SKILLS = (
     "use-sorage",
     "start-exchange",
     "join-exchange",
+    "supervise-channel",
+    "report-channel",
     "use-podway",
     "create-podway-procedure",
     "use-haepari",
@@ -217,7 +219,6 @@ SORAGE_SKILL_FILES = (
     "SKILL.md",
     "references/handoffs.md",
     "references/project-memos.md",
-    "references/channels.md",
 )
 SORAGE_START_EXCHANGE_SKILL_FILES = (
     "SKILL.md",
@@ -227,6 +228,8 @@ SORAGE_JOIN_EXCHANGE_SKILL_FILES = (
     "SKILL.md",
     "references/exchange-loop.md",
 )
+SORAGE_SUPERVISE_CHANNEL_SKILL_FILES = ("SKILL.md",)
+SORAGE_REPORT_CHANNEL_SKILL_FILES = ("SKILL.md",)
 HAEPARI_SKILL_FILES = ("SKILL.md",)
 HAERYONG_SKILL_FILES = ("SKILL.md",)
 STACK_DIAGRAM_SKILL_FILES = (
@@ -1164,8 +1167,8 @@ def mulgae_native_contract(version: str | None) -> dict[str, Any] | None:
 def supported_sorage_version(version: str | None) -> bool:
     if not version:
         return False
-    match = re.fullmatch(rf"v?0\.1\.({CANONICAL_NUMERIC_COMPONENT})", version)
-    return bool(match and int(match.group(1)) >= 6)
+    match = re.fullmatch(rf"v?0\.2\.({CANONICAL_NUMERIC_COMPONENT})", version)
+    return bool(match and int(match.group(1)) >= 0)
 
 
 def supported_haepari_version(version: str | None) -> bool:
@@ -5517,6 +5520,8 @@ def inspect_sorage(
     *,
     start_exchange_skill: dict[str, Any] | None = None,
     join_exchange_skill: dict[str, Any] | None = None,
+    supervise_channel_skill: dict[str, Any] | None = None,
+    report_channel_skill: dict[str, Any] | None = None,
     host: str = "codex",
 ) -> dict[str, Any]:
     tool = base_tool("sorage")
@@ -5542,6 +5547,16 @@ def inspect_sorage(
             join_exchange_skill
             if join_exchange_skill is not None
             else trusted_skill_presence("join-exchange")
+        ),
+        "supervise-channel": (
+            supervise_channel_skill
+            if supervise_channel_skill is not None
+            else trusted_skill_presence("supervise-channel")
+        ),
+        "report-channel": (
+            report_channel_skill
+            if report_channel_skill is not None
+            else trusted_skill_presence("report-channel")
         ),
     }
     tool["agent_skill"] = skills["use-sorage"]
@@ -9087,6 +9102,8 @@ def inspect(
             agent_skill=trusted_global_skills.get("use-sorage"),
             start_exchange_skill=trusted_global_skills.get("start-exchange"),
             join_exchange_skill=trusted_global_skills.get("join-exchange"),
+            supervise_channel_skill=trusted_global_skills.get("supervise-channel"),
+            report_channel_skill=trusted_global_skills.get("report-channel"),
             upgrade_preflight_complete=sorage_upgrade_preflight_complete,
             host=active_host,
         ),

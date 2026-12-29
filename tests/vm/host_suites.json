@@ -559,8 +559,7 @@
           "handoff-reporting",
           "memo-channel",
           "cli-fallback-recovery",
-          "v014-upgrade",
-          "v015-upgrade",
+          "v016-upgrade",
           "exchange-plan-mode",
           "plan-mode-communication",
           "consumer-restoration"

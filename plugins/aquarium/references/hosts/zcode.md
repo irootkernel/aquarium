@@ -25,7 +25,7 @@ Keep native ZCode host execution strictly separate from external Herdr `cli: "he
 
 - **Storage isolation and validation:** ZCode stores CLI configuration and plugin state under `${ZCODE_STORAGE_DIR:-~/.zcode}`. Always isolate disposable checks and package validation with a temporary `ZCODE_STORAGE_DIR` (for example `ZCODE_STORAGE_DIR=<tmp> zcode plugins validate --json <target>`) so host state is never mutated.
 - **`.strict()` MCP schema with `"alwaysLoad": false`:** Register `mulgae`, `gaori`, and `sorage` under `${ZCODE_STORAGE_DIR:-~/.zcode}/cli/config.json` `mcp.servers` using `.strict()` keys including mandatory `"alwaysLoad": false` (and matching `env.SORAGE_HOME` for `sorage`; see [tool-catalog.md](../tool-catalog.md) and [sorage-collaboration.md](../sorage-collaboration.md)).
-- **Plan Mode Sorage MCP verification limit:** In `TASK-252` VM qualification against Sorage `v0.1.6`, non-interactive `herdr-zcode --mode plan` scheduled both `project_list` and `memo_add` and blocked both reads and writes at the non-interactive permission gate (`state=blocked:kind=permission`). Report this host limit explicitly rather than assuming Plan Mode read/write separation.
+- **Plan Mode Sorage MCP verification limit:** In historical `TASK-252` VM qualification against Sorage `v0.1.6`, non-interactive `herdr-zcode --mode plan` scheduled both `project_list` and `memo_add` and blocked both reads and writes at the non-interactive permission gate (`state=blocked:kind=permission`). Report this host limit explicitly rather than assuming Plan Mode read/write separation.
 
 ## Herdr-Paired Routing
 

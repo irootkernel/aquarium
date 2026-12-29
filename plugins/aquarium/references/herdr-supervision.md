@@ -505,7 +505,7 @@ the single `herdr-core` contract above:
 - **Level-1 Initiative Channel downstream control via `herdr-core` and
   Level-1/Level-2 isolation:** When Master's approved `Initiative Execution Envelope`
   activates the recommended **Level-1 Initiative Channel** (`adaptive_channel.py`
-  / `$use-sorage` under [sorage-collaboration.md](sorage-collaboration.md)),
+  / `$supervise-channel` for `Commander` `main`, `$report-channel` for child `worker`/`judge` under [sorage-collaboration.md](sorage-collaboration.md)),
   `Commander` (`main`) cannot post on Sorage Channels and therefore delivers all
   downstream directives, `P06`/closeout relays, and follow-ups through the
   persisted nested `herdr-core` terminal while child Coordinators (`worker`)

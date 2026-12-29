@@ -1016,6 +1016,8 @@ class TestInspectGlobalTools:
             "use-sorage",
             "start-exchange",
             "join-exchange",
+            "supervise-channel",
+            "report-channel",
         }
         assert (
             payload["tools"]["sorage"]["paired_skill"]
@@ -1107,13 +1109,24 @@ class TestInspectGlobalTools:
             payload["tools"]["sorage"]["paired_skills"]["join-exchange"]["status"]
             == "missing"
         )
+        assert (
+            payload["tools"]["sorage"]["paired_skills"]["supervise-channel"]["status"]
+            == "missing"
+        )
+        assert (
+            payload["tools"]["sorage"]["paired_skills"]["report-channel"]["status"]
+            == "missing"
+        )
 
-    @pytest.mark.parametrize("skill_name", ("start-exchange", "join-exchange"))
+    @pytest.mark.parametrize(
+        "skill_name",
+        ("start-exchange", "join-exchange", "supervise-channel", "report-channel"),
+    )
     @pytest.mark.parametrize(
         "case",
         ["valid", "missing", "partial", "invalid", "duplicate", "alternate", "symlink"],
     )
-    def test_sorage_exchange_skills_are_independent(
+    def test_sorage_exchange_and_channel_skills_are_independent(
         self, skill_name: str, case: str
     ) -> None:
         inspector = inspect_global_tools.load_inspector()
@@ -1127,17 +1140,27 @@ class TestInspectGlobalTools:
                 else "Policy reference\n",
                 encoding="utf-8",
             )
-        other_skill = (
-            "join-exchange" if skill_name == "start-exchange" else "start-exchange"
+        all_extras = (
+            "start-exchange",
+            "join-exchange",
+            "supervise-channel",
+            "report-channel",
         )
         canonical = self.home / ".agents/skills" / skill_name
         alternate = self.codex_home / "skills" / skill_name
-        required = (
-            inspector.SORAGE_START_EXCHANGE_SKILL_FILES
-            if skill_name == "start-exchange"
-            else inspector.SORAGE_JOIN_EXCHANGE_SKILL_FILES
-        )
-        assert required == ("SKILL.md", "references/exchange-loop.md")
+        required_map = {
+            "start-exchange": inspector.SORAGE_START_EXCHANGE_SKILL_FILES,
+            "join-exchange": inspector.SORAGE_JOIN_EXCHANGE_SKILL_FILES,
+            "supervise-channel": inspector.SORAGE_SUPERVISE_CHANNEL_SKILL_FILES,
+            "report-channel": inspector.SORAGE_REPORT_CHANNEL_SKILL_FILES,
+        }
+        required = required_map[skill_name]
+        if skill_name in ("start-exchange", "join-exchange"):
+            assert required == ("SKILL.md", "references/exchange-loop.md")
+        else:
+            assert required == ("SKILL.md",)
+            if case == "partial":
+                return
         if case != "missing":
             target = alternate if case == "alternate" else canonical
             target.mkdir(parents=True)
@@ -1145,8 +1168,8 @@ class TestInspectGlobalTools:
             target.joinpath("SKILL.md").write_text(
                 f"---\nname: {declared}\ndescription: test\n---\n", encoding="utf-8"
             )
-            if case != "partial":
-                ref = target / "references/exchange-loop.md"
+            if case != "partial" and len(required) > 1:
+                ref = target / required[1]
                 ref.parent.mkdir(parents=True, exist_ok=True)
                 ref.write_text("Exchange loop reference\n", encoding="utf-8")
             if case == "duplicate":
@@ -1156,9 +1179,10 @@ class TestInspectGlobalTools:
                     dest.parent.mkdir(parents=True, exist_ok=True)
                     dest.write_bytes((canonical / relative).read_bytes())
             if case == "symlink":
-                external = self.base / "external-exchange-loop.md"
-                (canonical / "references/exchange-loop.md").rename(external)
-                (canonical / "references/exchange-loop.md").symlink_to(external)
+                link_target = required[1] if len(required) > 1 else "SKILL.md"
+                external = self.base / f"external-{Path(link_target).name}"
+                (canonical / link_target).rename(external)
+                (canonical / link_target).symlink_to(external)
 
         with mock.patch.dict(os.environ, self.environment, clear=True):
             payload = inspect_global_tools.inspect_global(
@@ -1170,8 +1194,10 @@ class TestInspectGlobalTools:
         assert sorage["cli"]["status"] == "missing"
         assert sorage["paired_skill"] == sorage["paired_skills"]["use-sorage"]
         assert sorage["paired_skill"]["status"] == "configured"
-        assert sorage["paired_skills"][other_skill]["status"] == "missing"
-        exchange = sorage["paired_skills"][skill_name]
+        for other_skill in all_extras:
+            if other_skill != skill_name:
+                assert sorage["paired_skills"][other_skill]["status"] == "missing"
+        extra = sorage["paired_skills"][skill_name]
         expected = (
             "configured"
             if case == "valid"
@@ -1179,11 +1205,11 @@ class TestInspectGlobalTools:
             if case == "missing"
             else "degraded"
         )
-        assert exchange["status"] == expected
-        assert exchange["duplicate"] is (case == "duplicate")
-        assert exchange["canonical_path"] == str(canonical)
+        assert extra["status"] == expected
+        assert extra["duplicate"] is (case == "duplicate")
+        assert extra["canonical_path"] == str(canonical)
         if case == "valid":
-            files = exchange["installations"][0]["files"]
+            files = extra["installations"][0]["files"]
             assert [row["path"] for row in files] == list(required)
             assert all(row["present"] and row["sha256"] for row in files)
 
@@ -1263,6 +1289,8 @@ class TestInspectGlobalTools:
         inspector.SORAGE_SKILL_FILES = ()
         inspector.SORAGE_START_EXCHANGE_SKILL_FILES = ()
         inspector.SORAGE_JOIN_EXCHANGE_SKILL_FILES = ()
+        inspector.SORAGE_SUPERVISE_CHANNEL_SKILL_FILES = ()
+        inspector.SORAGE_REPORT_CHANNEL_SKILL_FILES = ()
         inspector.HAEPARI_SKILL_FILES = ()
         inspector.HAERYONG_SKILL_FILES = ()
         inspector.STACK_DIAGRAM_SKILL_FILES = ()
@@ -1386,6 +1414,8 @@ class TestInspectGlobalTools:
         inspector.SORAGE_SKILL_FILES = ()
         inspector.SORAGE_START_EXCHANGE_SKILL_FILES = ()
         inspector.SORAGE_JOIN_EXCHANGE_SKILL_FILES = ()
+        inspector.SORAGE_SUPERVISE_CHANNEL_SKILL_FILES = ()
+        inspector.SORAGE_REPORT_CHANNEL_SKILL_FILES = ()
         inspector.inspect_dolgorae.return_value = {
             "status": "configured",
             "installed": True,
@@ -1693,7 +1723,7 @@ class TestInspectGlobalTools:
         sorage.write_text(
             "#!/bin/sh\n"
             'if [ "$1" = "version" ]; then\n'
-            "  printf '%s\\n' '{\"version\":\"v0.1.6\"}'\n"
+            "  printf '%s\\n' '{\"version\":\"v0.2.0\"}'\n"
             "  exit 0\n"
             "fi\n"
             f"touch {doctor_marker}\n"
@@ -1730,7 +1760,7 @@ class TestInspectGlobalTools:
 
     @pytest.mark.parametrize(
         "version",
-        ("v0.1.1", "v0.1.3", "v0.1.4", "v0.1.5", "v0.1.6-rc.1", "v0.2.0"),
+        ("v0.1.1", "v0.1.4", "v0.1.5", "v0.1.6", "v0.2.0-rc.1", "v0.3.0"),
     )
     def test_sorage_unsupported_version_is_refused_before_doctor(
         self, version: str

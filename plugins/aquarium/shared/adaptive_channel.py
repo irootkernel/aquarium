@@ -28,8 +28,8 @@ HERDR_ADDRESSES = {"herdr-core": CORE_ADDRESS}
 HERDR_FIELDS = {"adapter", "address", "herdr_session", "pane", *CORE_ADDRESS}
 ACTOR_FIELDS = ("public_handle", "runtime_session")
 MESSAGE_KINDS = ("report", "question", "relay_request")
-INLINE_BYTES = 65_536
-ACK_NOTE_BYTES = 8_000
+INLINE_BYTES = 16_384
+HISTORICAL_INLINE_BYTES = 65_536
 # ECMAScript trim characters used by the native body and reference checks.
 NATIVE_WHITESPACE = "\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff"
 DECISION_KINDS = {
@@ -61,7 +61,6 @@ OPERATION_FIELDS = {
 RECOVERY_REASON = "outcome-unknown"
 NATIVE_REFUSAL_EXITS = {
     "CHN_INVALID_INPUT": 64,
-    "CHN_TOO_LARGE": 65,
     "CHN_CLOSED": 65,
     "CHN_NOT_FOUND": 66,
     "CHN_MESSAGE_NOT_FOUND": 66,
@@ -104,7 +103,7 @@ def _bounded_integer(value, minimum=0, maximum=MAX_SAFE_INTEGER):
 
 
 def _valid_handle(value):
-    # Sorage v0.1.6+ counts Unicode scalars and preserves the exact handle.
+    # Sorage v0.2.0+ counts Unicode scalars and preserves the exact handle.
     return (
         isinstance(value, str)
         and 1 <= len(value) <= 64
@@ -737,7 +736,7 @@ def _message_arguments(request):
         ("after", 0, MAX_SAFE_INTEGER),
         ("timeout", 0, MAX_SAFE_INTEGER),
         ("interval", 1, MAX_SAFE_INTEGER),
-        ("limit", 1, 200),
+        ("limit", 1, MAX_SAFE_INTEGER),
     ):
         if key in arguments and not _bounded_integer(arguments[key], minimum, maximum):
             raise ValueError(f"{key} is out of range")
@@ -799,10 +798,8 @@ def _plan_ack(state, admission, request):
     note = request.get("note")
     if not isinstance(items, list) or not items:
         raise ValueError("Ack needs at least one observed message")
-    if note is not None and (
-        not isinstance(note, str) or len(note.encode("utf-8")) > ACK_NOTE_BYTES
-    ):
-        raise ValueError("Ack note must be at most 8000 UTF-8 bytes")
+    if note is not None and not isinstance(note, str):
+        raise ValueError("Ack note must be a string")
     if isinstance(note, str) and "\0" in note:
         raise ValueError("Ack note cannot contain NUL")
     records = {}
@@ -1531,6 +1528,8 @@ def _body_matches(channel_id, row, readback):
 def _body_path_matches(path, size):
     if size <= INLINE_BYTES:
         return path is None
+    if size <= HISTORICAL_INLINE_BYTES:
+        return path is None or (isinstance(path, str) and isabs(path))
     return isinstance(path, str) and isabs(path)
 
 
@@ -2012,8 +2011,8 @@ def _post_input(request, cwd):
         ):
             raise ValueError("Expected a single-line message reference")
         reference = reference.strip(NATIVE_WHITESPACE)
-        if not 1 <= len(reference) <= 200 or len(reference.encode("utf-8")) > 800:
-            raise ValueError("Message reference exceeds its bound")
+        if not reference:
+            raise ValueError("Message reference must be non-empty")
         arguments["ref"] = reference
     body = arguments.get("body")
     if "bodyFile" in arguments:

@@ -261,7 +261,6 @@ def _v3_participant_post_inputs(
     ("code", "exit_code"),
     [
         ("CHN_INVALID_INPUT", 64),
-        ("CHN_TOO_LARGE", 65),
     ],
 )
 def test_v3_participant_post_staging_refusals_settle_exact_call(
@@ -306,6 +305,7 @@ def test_v3_participant_post_staging_refusals_settle_exact_call(
     [
         ("CHN_INVALID_INPUT", 65),
         ("CHN_INVALID_INPUT", 1),
+        ("CHN_TOO_LARGE", 65),
         ("CHN_TOO_LARGE", 64),
         ("CHN_TOO_LARGE", 1),
         ("MEMO_TOO_LARGE", 65),
@@ -346,16 +346,8 @@ def test_v3_participant_post_mismatched_staging_refusal_keeps_pending(
 
 @pytest.mark.parametrize("adapter", ["herdr-core"])
 @pytest.mark.parametrize("transport", ["cli", "mcp"])
-@pytest.mark.parametrize(
-    ("code", "exit_code"),
-    [
-        ("CHN_INVALID_INPUT", 64),
-        ("CHN_TOO_LARGE", 65),
-    ],
-)
-def test_v3_coordinator_ack_refusals_handle_chn_invalid_input_and_too_large(
-    adapter, transport, code, exit_code
-):
+def test_v3_coordinator_ack_refusals_handle_chn_invalid_input(adapter, transport):
+    code, exit_code = "CHN_INVALID_INPUT", 64
     state, case = channel_role_case(adapter=adapter)
     reservation = reserve(**case)["reservation"]
     report = original_channel_report(state, reservation)
@@ -392,8 +384,7 @@ def test_v3_coordinator_ack_refusals_handle_chn_invalid_input_and_too_large(
     assert refused["native"] == original
     assert refused["channel"] == state["channel"]
     if transport == "cli":
-        wrong_exit = 65 if code == "CHN_INVALID_INPUT" else 64
-        mismatched = native_refusal(ack["operation"], code, exit_code=wrong_exit)
+        mismatched = native_refusal(ack["operation"], code, exit_code=65)
         unknown = observe(ack, mismatched)
         assert (unknown["status"], unknown["reason"], unknown["pending"]) == (
             "recover-original",
@@ -401,3 +392,17 @@ def test_v3_coordinator_ack_refusals_handle_chn_invalid_input_and_too_large(
             outstanding(ack),
         )
         assert unknown["native"] == mismatched
+    removed = native_refusal(
+        ack["operation"], "CHN_TOO_LARGE", exit_code=65 if transport == "cli" else None
+    )
+    unknown_removed = observe(ack, removed)
+    assert (
+        unknown_removed["status"],
+        unknown_removed["reason"],
+        unknown_removed["pending"],
+    ) == (
+        "recover-original",
+        "outcome-unknown",
+        outstanding(ack),
+    )
+    assert unknown_removed["native"] == removed

@@ -1005,7 +1005,6 @@ def test_ambiguous_cli_failure_cannot_clear_pending_create(code, exit_code):
     ("code", "exit_code"),
     [
         ("CHN_INVALID_INPUT", 64),
-        ("CHN_TOO_LARGE", 65),
         ("CHN_CLOSED", 65),
         ("CHN_NOT_FOUND", 66),
         ("CHN_MESSAGE_NOT_FOUND", 66),
@@ -1024,6 +1023,19 @@ def test_definitive_native_channel_refusals_settle_exact_call(code, exit_code):
         None,
     )
     assert refused["native"] == original
+
+
+def test_removed_chn_too_large_stays_pending_for_recovery():
+    cli = {**ADMISSION, "mcp": {"status": "unavailable", "evidence": "tool absent"}}
+    intent = plan("bind", state=opened(), admission=cli, **bind_request())
+    original = native_refusal(intent["operation"], "CHN_TOO_LARGE", exit_code=65)
+    unknown = observe(intent, original)
+    assert (unknown["status"], unknown["reason"], unknown["pending"]) == (
+        "recover-original",
+        "outcome-unknown",
+        outstanding(intent),
+    )
+    assert unknown["native"] == original
 
 
 def test_cli_internal_error_keeps_pending_channel_add():
@@ -1048,7 +1060,7 @@ def test_cli_internal_error_keeps_pending_channel_add():
             "permission-denied",
         ),
         (
-            {"status": "available", "version": "0.1.6"},
+            {"status": "available", "version": "0.2.0"},
             ADMISSION["cli"],
             "blocked",
             "transport-unavailable",
@@ -1096,7 +1108,7 @@ def test_plan_mode_transport_requires_actual_context(mcp, cli, status, reason):
         {"wait": True, "timeout": 1 << 53},
         {"wait": True, "interval": 1.0},
         {"limit": 0},
-        {"limit": 201},
+        {"limit": 1 << 53},
         {"after": True},
         {"kind": "unknown"},
     ],
@@ -1131,6 +1143,11 @@ def test_wait_forwards_native_defaults_and_explicit_safe_integer_limits(use_cli)
         "operation"
     ]
     assert all(explicit["arguments"][key] == value for key, value in request.items())
+    above_legacy = plan("messages", state=opened(), admission=admission, limit=201)
+    assert (
+        above_legacy["status"] == "intent"
+        and above_legacy["operation"]["arguments"]["limit"] == 201
+    )
     if use_cli:
         assert default["argv"] == [
             "/tools/sorage",
@@ -1638,16 +1655,28 @@ def test_post_body_file_is_bound_to_worker_workspace_and_native_refusal():
             )
 
 
-@pytest.mark.parametrize("size", [65536, 65537])
-def test_body_readback_uses_exact_bytes_and_native_uuid(size, channel_io_guard):
+@pytest.mark.parametrize(
+    ("size", "body_path"),
+    [
+        (16384, None),
+        (16385, None),
+        (16385, "/vault/channels/17"),
+        (65536, None),
+        (65536, "/vault/channels/17"),
+        (65537, "/vault/channels/17"),
+    ],
+)
+def test_body_readback_uses_exact_bytes_and_native_uuid(
+    size, body_path, channel_io_guard
+):
     state = added()
     reservation = reserve(**reservation_case())["reservation"]
     state["channel"]["participants"]["worker-1"]["runtime"] = runtime_for(
         reservation["instance"]
     )
     row = upstream_message(
-        "é" * 32768 + "x" * (size - 65536),
-        bodyPath=None if size == 65536 else "/vault/channels/17",
+        "x" * size,
+        bodyPath=body_path,
     )
     inputs = {
         "channel": state["channel"],
@@ -1679,6 +1708,37 @@ def test_body_readback_uses_exact_bytes_and_native_uuid(size, channel_io_guard):
     assert inspect_upstream(**pending)["reason"] == "body-pending"
 
 
+@pytest.mark.parametrize(
+    ("size", "bad_body_path"),
+    [
+        (16384, "/vault/channels/17"),
+        (65537, None),
+        (16385, "relative/path"),
+    ],
+)
+def test_body_readback_rejects_mismatched_v020_storage_layout(size, bad_body_path):
+    state = added()
+    reservation = reserve(**reservation_case())["reservation"]
+    state["channel"]["participants"]["worker-1"]["runtime"] = runtime_for(
+        reservation["instance"]
+    )
+    row = upstream_message("x" * size, bodyPath=bad_body_path)
+    inputs = {
+        "channel": state["channel"],
+        "reservation": reservation,
+        "messages_observation": upstream_page(state, row),
+        "seq": row["seq"],
+        "body_readback": upstream_readback(state["channel"], row),
+        "assignment_evidence": {
+            **upstream_pin(state["channel"], row),
+            "assignment": reservation["assignment"],
+            "operation_ref": reservation["request"]["reference"],
+            "evidence": "observed original assignment",
+        },
+    }
+    assert inspect_upstream(**inputs)["status"] == "held"
+
+
 def test_closed_ack_batch_recovers_all_rows_and_preserves_state_on_refusal():
     state = added()
     state["channel"]["state"] = "closed"
@@ -1691,10 +1751,9 @@ def test_closed_ack_batch_recovers_all_rows_and_preserves_state_on_refusal():
     )
     operation = intent["operation"]
     assert operation["argv"][-3:] == [CHANNEL_ID, "17", "19"]
-    at_limit = "é" * 4000
-    assert plan("ack", state=state, items=items, note=at_limit)["status"] == "intent"
-    with pytest.raises(ValueError, match="8000"):
-        plan("ack", state=state, items=items, note=at_limit + "x")
+    assert plan("ack", state=state, items=items, note="é" * 4001)["status"] == "intent"
+    with pytest.raises(ValueError, match="NUL"):
+        plan("ack", state=state, items=items, note="bad\0note")
     refused = observe(
         intent, native_refusal(operation, "CHN_MESSAGE_NOT_FOUND", exit_code=66)
     )
@@ -2126,6 +2185,14 @@ def test_cli_messages_and_ack_survive_sorted_json_and_reject_foreign_argv():
 
 def test_cli_participant_post_survives_sorted_json_and_rejects_foreign_argv():
     inputs = participant_post_inputs(transport="cli")
+    inputs["request"]["message_ref"] = "r" * 801
+    long_ref = plan_participant_post(**inputs)
+    assert long_ref["status"] == "intent"
+    assert long_ref["operation"]["arguments"]["ref"] == "r" * 801
+    for bad_ref in ("   ", "line1\nline2", "bad\0ref"):
+        inputs["request"]["message_ref"] = bad_ref
+        with pytest.raises(ValueError):
+            plan_participant_post(**inputs)
     inputs["request"]["message_ref"] = "post-reference"
     intent = plan_participant_post(**inputs)
     restored = json.loads(json.dumps(intent, sort_keys=True))

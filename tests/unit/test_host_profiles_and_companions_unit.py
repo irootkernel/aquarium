@@ -151,7 +151,7 @@ def test_non_agy_hosts_have_empty_companions_and_zero_agy_probes(
     }
     if host == "claude":
         assert payload["host_skill_links"] is not None
-        assert len(payload["host_skill_links"]["skills"]) == 19
+        assert len(payload["host_skill_links"]["skills"]) == 21
     else:
         assert payload["host_skill_links"] is None
 
@@ -413,7 +413,7 @@ def test_shadowed_by_sibling_dir_across_all_skill_scanners(
     assert ko["reason"] == "shadowed_by_sibling_dir"
 
 
-def test_claude_19_absolute_symlinks_with_custom_config_dir(
+def test_claude_21_absolute_symlinks_with_custom_config_dir(
     tmp_path: Path, monkeypatch
 ) -> None:
     home = tmp_path / "home"
@@ -431,7 +431,7 @@ def test_claude_19_absolute_symlinks_with_custom_config_dir(
 
     links = inspect_tools.inspect_claude_skill_links()
     assert links["status"] == "configured"
-    assert len(links["skills"]) == 19
+    assert len(links["skills"]) == 21
     assert all(
         row["state"] == "linked" and row["is_absolute"] is True
         for row in links["skills"].values()
@@ -483,20 +483,20 @@ def test_claude_skill_links_optional_not_installed_vs_stray_entries(
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude_dir))
 
-    # Empty HOME: 14 required missing + 5 optional not_installed -> overall missing
+    # Empty HOME: 16 required missing + 5 optional not_installed -> overall missing
     empty = inspect_tools.inspect_claude_skill_links()
     assert empty["status"] == "missing"
-    assert len(empty["skills"]) == 19
+    assert len(empty["skills"]) == 21
     missing_names = {
         name for name, row in empty["skills"].items() if row["state"] == "missing"
     }
     not_installed_names = {
         name for name, row in empty["skills"].items() if row["state"] == "not_installed"
     }
-    assert len(missing_names) == 14
+    assert len(missing_names) == 16
     assert not_installed_names == set(inspect_tools.OPTIONAL_CANONICAL_SKILLS)
 
-    # 14 required linked + 5 optional absent -> overall configured
+    # 16 required linked + 5 optional absent -> overall configured
     canonical_root.mkdir(parents=True)
     claude_skills.mkdir(parents=True)
     for name in inspect_tools.CANONICAL_TRUSTED_SKILLS:

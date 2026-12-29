@@ -5,9 +5,11 @@ A v0.2.17 baseline requires its exact sealed previous input and original writer.
 Use fresh Store 18 candidate fixtures and preserve released Store 15 originals.
 The actual installed results come from the separately authorized VM Job.
 
-`EPIC-051` (`TASK-245`) owns the installed Sorage `v0.1.6` non-regression
+`EPIC-051` (`TASK-245`) records the historical Sorage `v0.1.6` non-regression
 observations (`authorization_reference`: `epic-051-task245-explicit-vm-test-authority`;
-prior `EPIC-044` `v0.1.4` observations remain historical). Select
+prior `EPIC-044` `v0.1.4` observations also remain historical); `TASK-349`
+requires re-running `squad-channel` against official Sorage `v0.2.0` and all
+five `v0.2.0` skills before `v0.1.25` release (`unverified`). Select
 `make test-vm-host SUITE=squad-channel MODE=manual` under the explicit VM-test
 authority and the [host runbook](../../../../docs/ops/haepari-vm-verification.md).
 Use one registered `utm-macos` Job, the shared `HAEPARI_HOME`, private guest
@@ -31,9 +33,10 @@ skill tree and the original Podway executable and paired skill.
 After the authorized guest installation, run `--phase candidate`. This
 checks the sealed Aquarium candidate, official generation-2 Podway and the
 complete paired skill. Through shared `sorage_adoption.observe_installation()`,
-it checks the installed Sorage `v0.1.6` binary before executing it, pins all
-three complete Sorage `v0.1.6` skill trees (`use-sorage`, `start-exchange`, and
-`join-exchange`, excluding orphan `skills/exchange-loop.md`), and observes
+it checks the installed Sorage `v0.2.0` binary before executing it, pins all
+five complete Sorage `v0.2.0` skill trees (`use-sorage`, `start-exchange`,
+`join-exchange`, `supervise-channel`, and `report-channel`, excluding orphan
+`skills/exchange-loop.md`), and observes
 `herdr-core` (`hc` / `herdr-core --version`, no Core version floor). Exercise
 real `herdr-core` control in the mixed cases. Use the
 separate `gen2` fixture for fresh sessions and keep the released fixture history.
@@ -65,7 +68,7 @@ All 13 retired `epic-squad` scenario groups (9 mapped 1:1 into `squad-channel` `
 | Retired group | Target suite / case | Key consolidated observations |
 | --- | --- | --- |
 | `epic-squad:released-baseline` | `squad-channel` (`--phase released-baseline`) / `baseline` | `released-retained-and-opt-out`, sealed baseline registration and skill pin |
-| `epic-squad:installed-discovery` | `squad-channel` (`--phase candidate`) / `install` | sealed candidate skill tree, Sorage v0.1.6, and `herdr-core` (`hc`) discovery |
+| `epic-squad:installed-discovery` | `squad-channel` (`--phase candidate`) / `install` | sealed candidate skill tree, Sorage v0.2.0, and `herdr-core` (`hc`) discovery |
 | `epic-squad:consumer-restoration` | `squad-channel` (`--phase consumer-cleanup`) | full zero-drift consumer inventory and registration restoration |
 | `epic-squad:mixed-delivery` | `squad-channel` (`mixed-channel-delivery`) | `explicit-same-cli-model-herdr`, `first-due-herdr-creates-invocation-channel`, `linked-review-same-uuid-complete-children` |
 | `epic-squad:native-multitask` | `squad-channel` (`native-packaged-squad`) | `two-members-and-validation`, `native-multitask-two-member-delivery` |

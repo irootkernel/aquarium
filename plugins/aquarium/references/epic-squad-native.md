@@ -51,15 +51,15 @@ model/effort telemetry remains unconfirmed. Changing a requested/defaulted profi
 or route needs user direction.
 Do not change host defaults or invent CLI flags, enforcement helpers or probes.
 
-On a Channel-activated Herdr route (Sorage `v0.1.6+` **Level-2 Intra-Epic Squad
+On a Channel-activated Herdr route (Sorage `v0.2.0+` **Level-2 Intra-Epic Squad
 Channel** across `herdr-core`, read-only `herdr-zcode` SO, and
 linked `herdr-review`—strictly disjoint from any parent `$aquarium:initiative-commander`
 **Level-1 Initiative Channel** via `channel-mismatch`), observe
 the actual allocation and startup identity before sending the role
 initialization prompt. Verify the invocation UUID, register the actual judge or
 worker, then initialize the role. Prefer Sorage's 59-tool MCP surface with CLI
-fallback only when unavailable; native `CHN_INVALID_INPUT` (`64`) and
-`CHN_TOO_LARGE` (`65`) staging refusals settle the exact pending call as
+fallback only when unavailable; native `CHN_INVALID_INPUT` (`64`) staging
+refusals (`CHN_TOO_LARGE` retired in `v0.2.0`) settle the exact pending call as
 `native-refused` without mutating Channel state. The Coordinator verifies its
 main row through `channel_create` or `channel_show`.
 Include the UUID and the role's own reporting handle in its initialization
@@ -101,16 +101,16 @@ allocation and Channel registration.
 Use interactive `build` mode with automatic approval off. Use the installed
 `--tool-allowlist` and, as applicable, `--tool-denylist` creation flags to scope
 reads and authorized reporting. Confirm the enforceable scope before dispatch.
-Permit the bound Sorage `v0.1.6+` Channel `worker` strictly to post its
+Permit the bound Sorage `v0.2.0+` Channel `worker` strictly to post its
 intra-Squad factual report (and readback its own pending post on recovery) via
-Sorage Channel MCP tools or bounded `sorage channel ...` CLI access when MCP is
+Sorage Channel MCP tools (`$report-channel`) or bounded `sorage channel post` CLI access when MCP is
 absent and the same Installation, workspace and actor are authorized. Exclude
 all Sorage `exchange_*` tools and `sorage exchange ...` commands: `herdr-zcode`
 SO stays strictly on intra-Squad Channel `worker` reporting and NEVER initiates,
 joins, pauses, resumes, proposes, disposes requests, or votes on external
 cross-project Exchanges (which remain Coordinator-only under
 [sorage-collaboration.md](sorage-collaboration.md)). Native `CHN_INVALID_INPUT`
-(`64`) and `CHN_TOO_LARGE` (`65`) staging refusals settle the participant's
+(`64`) staging refusals (`CHN_TOO_LARGE` retired in `v0.2.0`) settle the participant's
 pending post as `native-refused` without mutating CO's Channel state. An
 unrestricted shell cannot enforce this boundary. Hold if the executor cannot
 both stay read-only and report. Retain facts, evidence, output disposition and
@@ -410,7 +410,7 @@ messaging or their result channel. If only a completed turn exposes a request,
 end that turn instead of waiting in a circular dependency. No agent may inject
 results or questions into the Coordinator's interactive user input.
 
-On an activated Sorage `v0.1.6+` Channel route, the Coordinator waits on the
+On an activated Sorage `v0.2.0+` Channel route, the Coordinator waits on the
 original UUID (native Channel wait defaults: MCP `30s`/`2s`, CLI `60s`/`2s`
 under [sorage-collaboration.md](sorage-collaboration.md)).
 `wait` selects unhandled messages. Use `timeout` and `interval` only with
@@ -424,8 +424,8 @@ Cross-project Exchanges are Coordinator-only and are never delegated to native
 or Herdr Squad participants, `herdr-zcode` SO, or linked `herdr-review`.
 
 Participants post from their own bound workspaces. A removed handle cannot
-start a new post. Native `CHN_INVALID_INPUT` (`64`) and `CHN_TOO_LARGE` (`65`)
-staging refusals settle the exact pending post as `native-refused` without
+start a new post. Native `CHN_INVALID_INPUT` (`64`) staging
+refusals (`CHN_TOO_LARGE` retired in `v0.2.0`) settle the exact pending post as `native-refused` without
 mutating CO's Channel state; mismatched CLI exit codes keep the post pending
 for recovery. To recover an already submitted post, retain the participant
 descriptor and use authorized `channel_messages` readback on the same UUID,

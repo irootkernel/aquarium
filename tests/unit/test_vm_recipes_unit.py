@@ -3193,7 +3193,7 @@ class SorageAdoptionRecipeTest(unittest.TestCase):
             "candidate_sha": "a" * 40,
             "capture": "candidate",
             "tools": {
-                "version": "v0.1.6",
+                "version": "v0.2.0",
                 "binary_sha256": module.RELEASE_SHA256,
                 "skill_tree_sha256": module.RELEASE_SKILL_TREE_SHA256,
                 "skill_tree_sha256s": dict(module.RELEASE_SKILL_TREE_SHA256S),
@@ -3249,11 +3249,16 @@ class SorageAdoptionRecipeTest(unittest.TestCase):
                 document = copy.deepcopy(self.candidate_capture(module))
                 document["tools"][key] = "wrong"
                 cases.append(json.dumps(document))
-            for stale_skill in ("start-exchange", "join-exchange"):
+            for stale_skill in (
+                "start-exchange",
+                "join-exchange",
+                "supervise-channel",
+                "report-channel",
+            ):
                 document = copy.deepcopy(self.candidate_capture(module))
                 document["tools"]["skill_tree_sha256s"][stale_skill] = "wrong"
                 cases.append(json.dumps(document))
-            for old_version in ("v0.1.3", "v0.1.4", "v0.1.5"):
+            for old_version in ("v0.1.4", "v0.1.5", "v0.1.6", "v0.3.0"):
                 old_capture = copy.deepcopy(self.candidate_capture(module))
                 old_capture["tools"]["version"] = old_version
                 cases.append(json.dumps(old_capture))
@@ -3330,6 +3335,8 @@ class SorageAdoptionRecipeTest(unittest.TestCase):
                 "use-sorage": "mixed-skill",
                 "start-exchange": None,
                 "join-exchange": None,
+                "supervise-channel": None,
+                "report-channel": None,
             },
             "published_release": {
                 "release_role": "prior",
@@ -3397,7 +3404,7 @@ class SorageAdoptionRecipeTest(unittest.TestCase):
                             module.observe(context)
                 skill.assert_not_called()
                 storage.assert_not_called()
-                for version in ("v0.1.4", "v0.1.5", "v0.1.6"):
+                for version in ("v0.1.4", "v0.1.5", "v0.1.6", "v0.2.0"):
                     with self.subTest(version=version):
                         run.return_value = mock.Mock(
                             returncode=0,
@@ -3411,10 +3418,12 @@ class SorageAdoptionRecipeTest(unittest.TestCase):
                                 "use-sorage": "baseline-skill",
                                 "start-exchange": None,
                                 "join-exchange": None,
+                                "supervise-channel": None,
+                                "report-channel": None,
                             },
                         )
 
-    def test_candidate_installation_requires_all_three_v016_skills(self):
+    def test_candidate_installation_requires_all_five_v020_skills(self):
         module = load_module(
             "sorage_adoption_test", RECIPES_ROOT / "sorage_adoption.py"
         )
@@ -3440,7 +3449,7 @@ class SorageAdoptionRecipeTest(unittest.TestCase):
                     "run",
                     return_value=mock.Mock(
                         returncode=0,
-                        stdout=json.dumps({"name": "sorage", "version": "v0.1.6"}),
+                        stdout=json.dumps({"name": "sorage", "version": "v0.2.0"}),
                     ),
                 ),
                 mock.patch.object(
@@ -3448,7 +3457,7 @@ class SorageAdoptionRecipeTest(unittest.TestCase):
                 ) as digest_mock,
             ):
                 observed = module.observe_installation(context, candidate=True)
-                self.assertEqual(observed["version"], "v0.1.6")
+                self.assertEqual(observed["version"], "v0.2.0")
                 self.assertEqual(
                     observed["skill_tree_sha256"], module.RELEASE_SKILL_TREE_SHA256
                 )
@@ -3456,14 +3465,19 @@ class SorageAdoptionRecipeTest(unittest.TestCase):
                     observed["skill_tree_sha256s"], module.RELEASE_SKILL_TREE_SHA256S
                 )
                 self.assertEqual(
-                    observed["published_release"]["matched_release"], "v0.1.6"
+                    observed["published_release"]["matched_release"], "v0.2.0"
                 )
 
-                # Missing Exchange skill must fail closed in candidate mode.
-                (skills_root / "join-exchange").rmdir()
-                with self.assertRaises(module.lib.RecipeError):
-                    module.observe_installation(context, candidate=True)
-                (skills_root / "join-exchange").mkdir()
+                # Missing Exchange or Channel skill must fail closed in candidate mode.
+                for missing_skill in (
+                    "join-exchange",
+                    "supervise-channel",
+                    "report-channel",
+                ):
+                    (skills_root / missing_skill).rmdir()
+                    with self.assertRaises(module.lib.RecipeError):
+                        module.observe_installation(context, candidate=True)
+                    (skills_root / missing_skill).mkdir()
 
                 # Symlinked skill must fail closed.
                 (skills_root / "start-exchange").rmdir()
@@ -3474,19 +3488,24 @@ class SorageAdoptionRecipeTest(unittest.TestCase):
                 (skills_root / "start-exchange").mkdir()
 
                 # Wrong digest on any skill must fail closed.
-                digest_mock.side_effect = lambda _checkout, path: (
-                    "0" * 64
-                    if path.name == "start-exchange"
-                    else module.RELEASE_SKILL_TREE_SHA256S[path.name]
-                )
-                with self.assertRaises(module.lib.RecipeError):
-                    module.observe_installation(context, candidate=True)
+                for bad_skill in (
+                    "start-exchange",
+                    "supervise-channel",
+                    "report-channel",
+                ):
+                    digest_mock.side_effect = lambda _checkout, path, target=bad_skill: (
+                        "0" * 64
+                        if path.name == target
+                        else module.RELEASE_SKILL_TREE_SHA256S[path.name]
+                    )
+                    with self.assertRaises(module.lib.RecipeError):
+                        module.observe_installation(context, candidate=True)
 
     def test_prior_release_classification_and_rollback_drill(self):
         module = load_module(
             "sorage_adoption_test", RECIPES_ROOT / "sorage_adoption.py"
         )
-        for prior_version in ("v0.1.4", "v0.1.5"):
+        for prior_version in ("v0.1.4", "v0.1.5", "v0.1.6"):
             classified = module.classify_published_release(
                 prior_version,
                 module.PRIOR_RELEASE_SHA256S[prior_version],
@@ -3526,8 +3545,8 @@ class SorageAdoptionRecipeTest(unittest.TestCase):
                 module.observe_prior_release(bad_bin, "v0.1.4")
             run_mock.assert_not_called()
 
-            # Valid v0.1.4 and v0.1.5 rollback drills record pinned prior digests.
-            for prior_version in ("v0.1.4", "v0.1.5"):
+            # Valid v0.1.4, v0.1.5, and v0.1.6 rollback drills record pinned prior digests.
+            for prior_version in ("v0.1.4", "v0.1.5", "v0.1.6"):
                 prior_bin = root / f"sorage-{prior_version}"
                 prior_bin.write_text(f"synthetic {prior_version}")
                 with (
@@ -3964,7 +3983,7 @@ def test_task211_squad_channel_herdr_floor(monkeypatch, version, allowed):
             squad_channel.observe_herdr()
 
 
-def test_task244_squad_channel_candidate_requires_sorage_v016_and_three_skills(
+def test_task244_squad_channel_candidate_requires_sorage_v020_and_five_skills(
     tmp_path, monkeypatch
 ):
     from types import SimpleNamespace
@@ -3983,7 +4002,7 @@ def test_task244_squad_channel_candidate_requires_sorage_v016_and_three_skills(
         (directory / "plugin.json").write_text("{}")
 
     binary = tmp_path / "sorage"
-    binary.write_text("sorage v0.1.6")
+    binary.write_text("sorage v0.2.0")
     skills_root = home / ".agents/skills"
     for name in sorage_adoption.RELEASE_SKILL_TREE_SHA256S:
         (skills_root / name).mkdir(parents=True)
@@ -4022,7 +4041,7 @@ def test_task244_squad_channel_candidate_requires_sorage_v016_and_three_skills(
         "skill_tree_digest",
         lambda _checkout, path: sorage_adoption.RELEASE_SKILL_TREE_SHA256S[path.name],
     )
-    sorage_version = {"value": "v0.1.6"}
+    sorage_version = {"value": "v0.2.0"}
     monkeypatch.setattr(
         sorage_adoption.lib,
         "run",
@@ -4033,22 +4052,23 @@ def test_task244_squad_channel_candidate_requires_sorage_v016_and_three_skills(
     )
 
     env = squad_channel.observe_environment(context, "candidate")
-    assert env["sorage"]["version"] == "v0.1.6"
+    assert env["sorage"]["version"] == "v0.2.0"
     assert (
         env["sorage"]["skill_tree_sha256s"]
         == sorage_adoption.RELEASE_SKILL_TREE_SHA256S
     )
 
-    # Missing Exchange skill must fail closed in squad-channel via shared observe_installation().
-    (skills_root / "start-exchange").rmdir()
-    with pytest.raises(squad_channel.lib.RecipeError, match="start-exchange"):
-        squad_channel.observe_environment(context, "candidate")
-    (skills_root / "start-exchange").mkdir()
+    # Missing Exchange or Channel skill must fail closed in squad-channel via shared observe_installation().
+    for missing_skill in ("start-exchange", "supervise-channel", "report-channel"):
+        (skills_root / missing_skill).rmdir()
+        with pytest.raises(squad_channel.lib.RecipeError, match=missing_skill):
+            squad_channel.observe_environment(context, "candidate")
+        (skills_root / missing_skill).mkdir()
 
-    # Prior Sorage version must fail closed with the v0.1.6 floor message.
-    for old_version in ("v0.1.4", "v0.1.5"):
+    # Prior Sorage version must fail closed with the v0.2.0 floor message.
+    for old_version in ("v0.1.4", "v0.1.5", "v0.1.6"):
         sorage_version["value"] = old_version
-        with pytest.raises(squad_channel.lib.RecipeError, match="Sorage v0.1.6"):
+        with pytest.raises(squad_channel.lib.RecipeError, match="Sorage v0.2.0"):
             squad_channel.observe_environment(context, "candidate")
 
 

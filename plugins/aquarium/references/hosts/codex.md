@@ -17,7 +17,7 @@ This profile defines Codex (`codex`, 3rd-priority host) runtime delegation mecha
 ## Plan Mode vs. Execution Mode Sorage MCP Boundaries
 
 - Preserve user-global MCP registrations (`mulgae`, `gaori`, `sorage`) in `$CODEX_HOME/config.toml` ([tool-catalog.md](../tool-catalog.md)).
-- Sorage `v0.1.6` annotates all 59 MCP tools with `readOnlyHint: true`, which describes internal broker communication rather than physical zero writes ([sorage-collaboration.md](../sorage-collaboration.md)):
+- Sorage `v0.2.0+` annotates all 59 MCP tools with `readOnlyHint: true`, which describes internal broker communication rather than physical zero writes ([sorage-collaboration.md](../sorage-collaboration.md)):
   - In Codex `0.172.0` interactive Plan Mode, read-only Sorage MCP calls were admitted while persistent Sorage writes were declined in model reasoning under Plan Mode's non-mutating instructions.
   - In non-interactive `codex -a on-request -s read-only exec`, `mcp__sorage__channel_post` was admitted while direct CLI writes were refused.
   - Always respect actual host or Plan Mode refusals without altering approval settings or falling back to CLI to bypass a tool denial; switch to Execution Mode only with explicit user approval.

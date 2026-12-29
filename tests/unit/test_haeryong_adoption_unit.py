@@ -451,9 +451,9 @@ def test_stack_diagram_v080_19_file_tree_and_missing_python_playwright_diagnosti
 def test_claude_not_installed_vs_absolute_symlinks_across_19_canonical_skills(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Verify Claude skill-link matrix across all 19 canonical trusted skills."""
-    inspect_tools = _load("inspect_tools_claude_19", INSPECT_TOOLS_PATH)
-    assert len(inspect_tools.CANONICAL_TRUSTED_SKILLS) == 19
+    """Verify Claude skill-link matrix across all 21 canonical trusted skills."""
+    inspect_tools = _load("inspect_tools_claude_21", INSPECT_TOOLS_PATH)
+    assert len(inspect_tools.CANONICAL_TRUSTED_SKILLS) == 21
     assert {"use-haeryong", "stack-diagram"} <= set(
         inspect_tools.CANONICAL_TRUSTED_SKILLS
     )
@@ -482,7 +482,7 @@ def test_claude_not_installed_vs_absolute_symlinks_across_19_canonical_skills(
 
     baseline = inspect_tools.inspect_claude_skill_links()
     assert baseline["status"] == "configured"
-    assert len(baseline["skills"]) == 19
+    assert len(baseline["skills"]) == 21
     for opt in inspect_tools.OPTIONAL_CANONICAL_SKILLS:
         assert baseline["skills"][opt]["state"] == "not_installed"
 

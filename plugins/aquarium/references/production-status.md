@@ -467,7 +467,10 @@ entries (`+use-haeryong`, `+stack-diagram`) and adds opt-in `--include-haeryong`
 Haeryong `out_of_scope`) while preserving
 `tools.sorage.agent_skills`, `agent_skill` (`use-sorage`), and
 `global_skill_readiness` with `use-sorage` as the sole skill gate for
-repository `readiness_status`. Adding `haeryong` and `stack-diagram` to
+repository `readiness_status` (subsequently expanded for Sorage `v0.2.0` from
+three to five Sorage skills and `19` to `21` canonical trusted skills by
+adding `supervise-channel` and `report-channel`, keeping `.v13`/`.v29`
+unchanged). Adding `haeryong` and `stack-diagram` to
 `status_contract.py` `COMPONENTS` changes the bundled `source_sha256` and
 requires an approved managed `aquarium-status` runtime update before submitting
 records naming either component, without rewriting historical rows.

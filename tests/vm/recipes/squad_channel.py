@@ -5,11 +5,12 @@ import shutil
 
 import manual_cases
 import recipe_lib as lib
+from sorage_adoption import TARGET_VERSION as SORAGE_TARGET_VERSION
 from sorage_adoption import observe_installation
 
 # observe_installation() is shared with sorage_adoption.py: candidate mode
-# requires official Sorage v0.1.6 and all three v0.1.6 Sorage skills
-# (use-sorage, start-exchange, join-exchange).
+# requires official Sorage v0.2.0 and all five v0.2.0 Sorage skills
+# (use-sorage, start-exchange, join-exchange, supervise-channel, report-channel).
 
 SUITE = "squad-channel"
 CASE_IDS = (
@@ -127,8 +128,10 @@ def observe_environment(context, phase):
     }
     if candidate:
         sorage = observe_installation(context, candidate=True)
-        if sorage["version"] != "v0.1.6":
-            raise lib.RecipeError("The mixed cases require Sorage v0.1.6", "incomplete")
+        if sorage["version"] != SORAGE_TARGET_VERSION:
+            raise lib.RecipeError(
+                f"The mixed cases require Sorage {SORAGE_TARGET_VERSION}", "incomplete"
+            )
         result.update(sorage=sorage, herdr=observe_herdr())
     return result
 

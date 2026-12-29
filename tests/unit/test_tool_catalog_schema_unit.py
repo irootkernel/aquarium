@@ -149,8 +149,8 @@ def _catalog_fixture() -> dict:
         ),
         "sorage": _tool(
             "sorage",
-            minimum="0.1.6",
-            upper_bound_exclusive="0.2.0",
+            minimum="0.2.0",
+            upper_bound_exclusive="0.3.0",
             home_env="SORAGE_HOME",
             home_subpath="sorage",
             paired_skills=[
@@ -172,6 +172,18 @@ def _catalog_fixture() -> dict:
                     "required": False,
                     "expected_tree_digest": None,
                 },
+                {
+                    "name": "supervise-channel",
+                    "relative_source_dir": "skills/supervise-channel",
+                    "required": False,
+                    "expected_tree_digest": None,
+                },
+                {
+                    "name": "report-channel",
+                    "relative_source_dir": "skills/report-channel",
+                    "required": False,
+                    "expected_tree_digest": None,
+                },
             ],
             mcp_supported=True,
             default_scope="global",
@@ -179,7 +191,7 @@ def _catalog_fixture() -> dict:
             max_default_schema_bytes=16384,
             profiles=["core", "full"],
             has_background_service=True,
-            uds_relative_path="sorage/broker.sock",
+            uds_relative_path="sorage/run/daemon.sock",
         ),
         "mulgae": _tool(
             "mulgae",

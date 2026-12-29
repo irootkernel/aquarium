@@ -2031,6 +2031,16 @@ def inspect_global(
                 "join-exchange",
                 inspector.SORAGE_JOIN_EXCHANGE_SKILL_FILES,
             ),
+            "supervise-channel": inspect_canonical_agent_skill(
+                inspector,
+                "supervise-channel",
+                inspector.SORAGE_SUPERVISE_CHANNEL_SKILL_FILES,
+            ),
+            "report-channel": inspect_canonical_agent_skill(
+                inspector,
+                "report-channel",
+                inspector.SORAGE_REPORT_CHANNEL_SKILL_FILES,
+            ),
         }
         raw_tools["sorage"]["paired_skills"] = sorage_skills
         raw_tools["sorage"]["agent_skill"] = sorage_skills["use-sorage"]

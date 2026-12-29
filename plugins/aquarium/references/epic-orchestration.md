@@ -95,8 +95,8 @@ or Execution Mode—or when Master's approved `Initiative Execution Envelope`
 explicitly names this child `$aquarium:epic-handler` owner to participate as
 `worker` on the parent **Level-1 Initiative Channel** or join an
 Initiative-level Exchange as its own Project's participant—follow
-[sorage-collaboration.md](sorage-collaboration.md) via upstream `$use-sorage`
-or `$start-exchange`/`$join-exchange` (preferring 59-tool MCP and its automatic
+[sorage-collaboration.md](sorage-collaboration.md) via upstream `$supervise-channel`/`$report-channel`
+(Channel), `$start-exchange`/`$join-exchange` (Exchange), or `$use-sorage` (Handoff/Memo) (preferring 59-tool MCP and its automatic
 session keeper over CLI fallback; zero implicit discovery; same-Installation
 `>= 2` Projects for Exchange; disclosing native `main`-cannot-post constraints
 for Channel). `$aquarium:epic-handler` still exposes no `CLI + model`

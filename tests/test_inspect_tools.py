@@ -1257,7 +1257,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
     def install_fake_sorage(
         self,
         *,
-        version: str = "v0.1.6",
+        version: str = "v0.2.0",
         initialized: bool = True,
         registered: bool = True,
         project_status: str = "active",
@@ -1486,6 +1486,8 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 "use-sorage",
                 "start-exchange",
                 "join-exchange",
+                "supervise-channel",
+                "report-channel",
                 "use-podway",
                 "create-podway-procedure",
                 "use-haepari",
@@ -1498,7 +1500,7 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
                 "stack-diagram",
             },
         )
-        self.assertEqual(len(payload["trusted_global_skills"]), 19)
+        self.assertEqual(len(payload["trusted_global_skills"]), 21)
         self.assertTrue(
             all(
                 skill["verification_scope"] == "presence_only"
@@ -1521,7 +1523,13 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         )
         self.assertEqual(
             set(payload["tools"]["sorage"]["agent_skills"]),
-            {"use-sorage", "start-exchange", "join-exchange"},
+            {
+                "use-sorage",
+                "start-exchange",
+                "join-exchange",
+                "supervise-channel",
+                "report-channel",
+            },
         )
         self.assertEqual(
             payload["tools"]["sorage"]["agent_skill"],
@@ -1535,14 +1543,13 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         )
         self.assertNotIn("podway", payload["tools"])
 
-    def test_sorage_supports_only_stable_v01_releases(self) -> None:
+    def test_sorage_supports_only_stable_v02_releases(self) -> None:
         self.assertEqual(
             inspect_tools.SORAGE_SKILL_FILES,
             (
                 "SKILL.md",
                 "references/handoffs.md",
                 "references/project-memos.md",
-                "references/channels.md",
             ),
         )
         self.assertEqual(
@@ -1553,33 +1560,38 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
             inspect_tools.SORAGE_JOIN_EXCHANGE_SKILL_FILES,
             ("SKILL.md", "references/exchange-loop.md"),
         )
+        self.assertEqual(
+            inspect_tools.SORAGE_SUPERVISE_CHANNEL_SKILL_FILES,
+            ("SKILL.md",),
+        )
+        self.assertEqual(
+            inspect_tools.SORAGE_REPORT_CHANNEL_SKILL_FILES,
+            ("SKILL.md",),
+        )
         for version, supported in (
             ("v0.1.0", False),
-            ("v0.1.1", False),
-            ("v0.1.2", False),
-            ("v0.1.3", False),
             ("v0.1.4", False),
-            ("0.1.4", False),
             ("v0.1.5", False),
-            ("0.1.5", False),
-            ("v0.1.6", True),
-            ("0.1.6", True),
-            ("v0.1.6-rc.1", False),
-            ("v0.1.6+build", False),
-            ("v0.1.06", False),
-            ("v0.1.10", True),
-            ("0.1.99", True),
-            ("v0.1.2-rc.1", False),
+            ("v0.1.6", False),
+            ("0.1.6", False),
+            ("v0.2.0", True),
+            ("0.2.0", True),
+            ("v0.2.0-rc.1", False),
+            ("v0.2.0+build", False),
+            ("v0.2.00", False),
+            ("v0.2.10", True),
+            ("0.2.99", True),
+            ("v0.3.0", False),
+            ("v1.0.0", False),
             ("v0.0.9", False),
-            ("v0.2.0", False),
         ):
             with self.subTest(version=version):
                 self.assertEqual(
                     inspect_tools.supported_sorage_version(version), supported
                 )
 
-    def test_sorage_pre_v016_stops_before_readiness_probes(self) -> None:
-        for version in ("v0.1.3", "v0.1.4", "v0.1.5", "v0.2.0"):
+    def test_sorage_pre_v020_stops_before_readiness_probes(self) -> None:
+        for version in ("v0.1.5", "v0.1.6", "v0.3.0"):
             with self.subTest(version=version):
                 self.install_fake_sorage(version=version)
                 with (
@@ -2285,8 +2297,10 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         self.assertEqual(sorage["agent_skill"], sorage["agent_skills"]["use-sorage"])
         self.assertFalse(sorage["agent_skills"]["start-exchange"]["present"])
         self.assertFalse(sorage["agent_skills"]["join-exchange"]["present"])
+        self.assertFalse(sorage["agent_skills"]["supervise-channel"]["present"])
+        self.assertFalse(sorage["agent_skills"]["report-channel"]["present"])
 
-    def test_sorage_three_skill_readiness_preserves_use_sorage_gate(self) -> None:
+    def test_sorage_five_skill_readiness_preserves_use_sorage_gate(self) -> None:
         self.install_fake_sorage()
         self.repository.joinpath(".gitignore").write_text(
             ".sorage/\n", encoding="utf-8"
@@ -2294,15 +2308,17 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         self.repository.joinpath(".sorage").mkdir()
         skill_root = self.home / ".agents/skills"
 
-        # Exchange skills present without use-sorage still degrades readiness_status.
-        for exchange_skill, required in (
+        # Exchange and Channel skills present without use-sorage still degrade readiness_status.
+        for extra_skill, required in (
             ("start-exchange", inspect_tools.SORAGE_START_EXCHANGE_SKILL_FILES),
             ("join-exchange", inspect_tools.SORAGE_JOIN_EXCHANGE_SKILL_FILES),
+            ("supervise-channel", inspect_tools.SORAGE_SUPERVISE_CHANNEL_SKILL_FILES),
+            ("report-channel", inspect_tools.SORAGE_REPORT_CHANNEL_SKILL_FILES),
         ):
             self.install_sorage_skill(
                 root=skill_root,
-                name=exchange_skill,
-                directory_name=exchange_skill,
+                name=extra_skill,
+                directory_name=extra_skill,
                 files=required,
             )
         completed = self.inspect(include_sorage=True)
@@ -2314,8 +2330,10 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
         self.assertFalse(sorage["agent_skills"]["use-sorage"]["present"])
         self.assertTrue(sorage["agent_skills"]["start-exchange"]["present"])
         self.assertTrue(sorage["agent_skills"]["join-exchange"]["present"])
+        self.assertTrue(sorage["agent_skills"]["supervise-channel"]["present"])
+        self.assertTrue(sorage["agent_skills"]["report-channel"]["present"])
 
-        # All three present makes both readiness_status and global_skill_readiness ready.
+        # All five present makes both readiness_status and global_skill_readiness ready.
         self.install_sorage_skill(root=skill_root)
         completed = self.inspect(include_sorage=True)
         self.assertEqual(completed.returncode, 0, completed.stderr)
@@ -2328,7 +2346,20 @@ print(json.dumps({{"schema_version": 2, "ok": True, "command": command, "invocat
             all(entry["present"] for entry in sorage["agent_skills"].values())
         )
 
-        # Removing one Exchange skill (or dangling symlink) degrades only global_skill_readiness.
+        # Removing one Channel skill (or dangling symlink) degrades only global_skill_readiness.
+        shutil.rmtree(skill_root / "supervise-channel")
+        skill_root.joinpath("supervise-channel").symlink_to(
+            self.base / "missing-supervise-channel", target_is_directory=True
+        )
+        completed = self.inspect(include_sorage=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        sorage = json.loads(completed.stdout)["tools"]["sorage"]
+        self.assertEqual(sorage["status"], "configured")
+        self.assertEqual(sorage["readiness_status"], "ready")
+        self.assertEqual(sorage["global_skill_readiness"], "degraded")
+        self.assertFalse(sorage["agent_skills"]["supervise-channel"]["present"])
+
+        # Removing one Exchange skill (or dangling symlink) also degrades only global_skill_readiness.
         shutil.rmtree(skill_root / "join-exchange")
         skill_root.joinpath("join-exchange").symlink_to(
             self.base / "missing-join-exchange", target_is_directory=True
@@ -7923,6 +7954,8 @@ else:
             "use-sorage",
             "start-exchange",
             "join-exchange",
+            "supervise-channel",
+            "report-channel",
             "use-podway",
             "use-haepari",
             "use-haeryong",
@@ -7984,7 +8017,13 @@ else:
             payload["tools"]["sorage"]["agent_skills"],
             {
                 name: payload["trusted_global_skills"][name]
-                for name in ("use-sorage", "start-exchange", "join-exchange")
+                for name in (
+                    "use-sorage",
+                    "start-exchange",
+                    "join-exchange",
+                    "supervise-channel",
+                    "report-channel",
+                )
             },
         )
         self.assertEqual(payload["tools"]["sorage"]["global_skill_readiness"], "ready")

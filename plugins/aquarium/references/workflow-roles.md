@@ -37,7 +37,7 @@ for due criteria and dependent effects. [Release QA](../skills/release-qa/SKILL.
 requires fresh scenario Executors for full work and admitted confirmation work.
 Missing required fresh coverage leaves QA `INCOMPLETE`.
 
-On Channel-activated **Level-2 Intra-Epic Squad** routes (Sorage `v0.1.6+` across
+On Channel-activated **Level-2 Intra-Epic Squad** routes (Sorage `v0.2.0+` across
 `herdr-core`, read-only `herdr-zcode` SO, and linked `herdr-review`),
 CO is Sorage `main`, EE/TE/EV are `judge`, and TO/EX/SO are `worker`. On an
 approved **Level-1 Initiative Channel** (`$aquarium:initiative-commander` via
@@ -47,7 +47,7 @@ and `epic-squad` COs) are `worker`, and optional `Initiative Evaluator` is
 `judge`; Level-1 and Level-2 Channels remain strictly disjoint (`channel-mismatch`).
 New packaged Squad invocations create their Level-2 Channel when the first Herdr
 role is due (59-tool MCP preferred over CLI fallback, with `CHN_INVALID_INPUT`
-`64` / `CHN_TOO_LARGE` `65` staging refusal parity) and keep the UUID through
+`64` staging refusal parity; `CHN_TOO_LARGE` retired in `v0.2.0`) and keep the UUID through
 settlement and resume. Retained invocations keep their original role and
 transport contracts.
 
@@ -56,7 +56,8 @@ or Handoff), follow [sorage-collaboration.md](sorage-collaboration.md) and
 [planning-capabilities.md](planning-capabilities.md): only CO, Commander, or the
 active non-Squad workflow owner may own a Master-authorized Channel or initiate,
 join, pause, resume (`exchange_join`), propose, dispose requests, or vote on an
-external Exchange via upstream `$use-sorage` / `$start-exchange` / `$join-exchange`.
+external Exchange via upstream `$supervise-channel` / `$report-channel` (Channel),
+`$start-exchange` / `$join-exchange` (Exchange), and `$use-sorage` (Handoff/Memo).
 Delegated `EE`, `TE`, `EV`, `TO`, `EX`, `SO` (including read-only `herdr-zcode`
 SO, strictly confined to intra-Squad Channel `worker` factual reporting), linked
 `herdr-review`, standalone reviews, and commit/QA/closeout leaves NEVER own
@@ -204,8 +205,8 @@ When reusing a binding, use the TASK-203 judgment for that same actual
 instance. Main comes from the broker's create or show result.
 
 The shared helpers preserve Release Evaluator and Release Executor as Sorage
-`v0.1.6+` Channel `judge` and `worker`. Release Squad uses the shared selector,
-Sorage `v0.1.6+` Channel, Coordinator-only cross-project Exchange boundary
+`v0.2.0+` Channel `judge` and `worker`. Release Squad uses the shared selector,
+Sorage `v0.2.0+` Channel, Coordinator-only cross-project Exchange boundary
 ([sorage-collaboration.md](sorage-collaboration.md)), and role identity,
 settlement and recovery contracts (keeping `EX`, fresh QA `EX`, `EV`, `SO`, and
 `task-commit` out of external Exchanges). Whichever of EPIC-045 TASK-198

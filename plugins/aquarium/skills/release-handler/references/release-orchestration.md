@@ -77,7 +77,7 @@ When the user explicitly authorizes a cross-project Exchange (or supplies an
 Exchange ID) or explicitly requests an owner-level Sorage Channel during Release
 preparation or coordination in Plan Mode or Execution Mode, follow
 [Sorage collaboration](../../../references/sorage-collaboration.md) via upstream
-`$use-sorage` or `$start-exchange`/`$join-exchange` (preferring 59-tool MCP and
+`$supervise-channel`/`$report-channel` (Channel), `$start-exchange`/`$join-exchange` (Exchange), or `$use-sorage` (Handoff/Memo) (preferring 59-tool MCP and
 its automatic session keeper over CLI fallback; zero implicit discovery;
 same-Installation `>= 2` Projects for Exchange; disclosing native
 `main`-cannot-post constraints for Channel). Internal single-host Release

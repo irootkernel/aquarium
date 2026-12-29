@@ -1601,7 +1601,9 @@ def test_task244_sorage_adoption_registry_uses_v016_scenarios_and_authority():
     assert row["authorization_reference"] == "epic-051-explicit-vm-test-authority"
     scenarios = row["manual"]["required_scenarios"]
     assert "v013-update" not in scenarios
-    assert {"v014-upgrade", "v015-upgrade", "exchange-plan-mode"} <= set(scenarios)
+    assert "v014-upgrade" not in scenarios
+    assert "v015-upgrade" not in scenarios
+    assert {"v016-upgrade", "exchange-plan-mode"} <= set(scenarios)
 
 
 def test_task262_haeryong_adoption_registry_and_sealing(tmp_path):

@@ -90,12 +90,13 @@ Under the approved `not-required` policy, retain the dedicated policy
 artifact and complete independent first views. Provider or waiver routes
 retain their actual operation and settlement.
 
-A new mixed invocation opens one Sorage `v0.1.6+` Channel when its first Herdr
+A new mixed invocation opens one Sorage `v0.2.0+` Channel when its first Herdr
 role is due (preferring Sorage's 59-tool `readOnlyHint: true` MCP surface with
-CLI fallback only when unavailable). The same Channel carries verified
+CLI fallback only when unavailable; Coordinator `main` uses `$supervise-channel`
+and assigned Worker/Judge roles use `$report-channel`). The same Channel carries verified
 `herdr-core`, read-only `herdr-zcode` Support Operator (`worker`
 factual reporting only), and linked `herdr-review` bindings, with native
-`CHN_INVALID_INPUT` (`64`) and `CHN_TOO_LARGE` (`65`) staging refusal parity.
+`CHN_INVALID_INPUT` (`64`) staging refusal parity (`CHN_TOO_LARGE` is retired in `v0.2.0`).
 Carry its UUID and separate pending operation across Actions, successors
 and resume. Native roles return native results. Resolve the original role
 request, upstream handling, execution and descendants before redispatch or
@@ -108,7 +109,8 @@ collaboration (or a Master-supplied Exchange ID)—and for Commander-mediated
 `Initiative Execution Envelope` (strictly disjoint from this Squad's **Level-2**
 intra-Epic Channel via `channel-mismatch`)—follow
 [sorage-collaboration.md](../../references/sorage-collaboration.md) via upstream
-`$use-sorage`/`$start-exchange`/`$join-exchange` (Coordinator-only; zero
+`$supervise-channel`/`$report-channel` (Channel), `$start-exchange`/`$join-exchange`
+(Exchange), and `$use-sorage` (Handoff/Memo) (Coordinator-only; zero
 implicit discovery; same-Installation `>= 2` Projects for Exchange; native
 constraints disclosed). Delegated `TO`, `TE`, `EE`, `SO`
 (including read-only `herdr-zcode` SO, strictly confined to intra-Squad Channel

@@ -414,8 +414,8 @@ Before a replacement, apply the [Design Regression](adaptive-execution.md#design
 settlement and authority gates. Older state stays with its compatible
 original writer.
 
-Sorage `v0.1.6+` Channel intake, settlement, and staging refusal handling
-(`CHN_INVALID_INPUT` `64` / `CHN_TOO_LARGE` `65`) apply uniformly across
+Sorage `v0.2.0+` Channel intake, settlement, and staging refusal handling
+(`CHN_INVALID_INPUT` `64`; `CHN_TOO_LARGE` retired in `v0.2.0`) apply uniformly across
 `herdr-core`, read-only `herdr-zcode` Support Operators (`worker`
 factual reporting only), and linked `herdr-review`. When an explicitly
 authorized Coordinator cross-project Exchange
