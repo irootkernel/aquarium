@@ -25,7 +25,7 @@ FORGET_RECEIPT_SCHEMA = "aquarium-production-status-forget-receipt/v1"
 ERROR_SCHEMA = "aquarium-production-status-error/v1"
 VERSION_RE = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 DEV_VERSION_RE = re.compile(
-    r"^v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-dev\.[0-9a-f]{12}$"
+    r"^v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)-dev\.(?:worktree\.)?[0-9a-f]{12}$"
 )
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 _VERSION_ATOM = (

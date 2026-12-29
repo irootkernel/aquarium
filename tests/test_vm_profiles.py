@@ -585,6 +585,29 @@ def test_sealed_artifact_is_an_optional_closed_identity_axis(validator: Any) -> 
         assert validator.validate_profile(broken), mutation
 
 
+def test_sealed_artifact_accepts_worktree_development_version_and_rejects_malformed(
+    validator: Any,
+) -> None:
+    module = load_host_bundle("vm_host_bundle_worktree_profile")
+    stable = load_json(FULL_COMBINATION_STABLE)
+    generated = module.derive_candidate_profile(
+        stable, "c" * 64, "v0.1.24-dev.worktree.0123456789ab", "d" * 64
+    )
+    assert "-dev-worktree-0123456789ab" in generated["profile_id"]
+    assert validator.validate_profile(generated) == []
+    for bad_version in (
+        "v0.1.24-dev.worktree.0123456789a",
+        "v0.1.24-dev.worktree.0123456789abc",
+        "v0.1.24-dev.worktree.0123456789AB",
+        "v0.1.24-dev.dirty.0123456789ab",
+    ):
+        broken = json.loads(json.dumps(generated))
+        for component in broken["components"]:
+            if component.get("name") == "aquarium-plugin":
+                component["sealed_artifact"]["development_version"] = bad_version
+        assert validator.validate_profile(broken), bad_version
+
+
 def test_skill_only_override_retains_the_sealed_artifact_binding(
     validator: Any,
 ) -> None:

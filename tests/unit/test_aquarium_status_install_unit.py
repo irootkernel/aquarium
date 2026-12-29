@@ -98,6 +98,10 @@ def selected(runtime_install):
         "0.1.19-rc.0123456789ab",
         "0.1.19-dev.0123456789ab+build",
         "00.1.19-dev.0123456789ab",
+        "0.1.19-dev.worktree.0123456789a",
+        "0.1.19-dev.worktree.0123456789abc",
+        "0.1.19-dev.worktree.0123456789AB",
+        "0.1.19-dev.dirty.0123456789ab",
     ],
 )
 def test_runtime_source_and_receipt_reject_unsupported_development_versions(
@@ -203,6 +207,25 @@ def test_development_runtime_install_records_and_reports_existing_stable_state(
         (stable_generation / relative).read_bytes() == content
         for relative, content in stable_files.items()
     )
+
+
+def test_worktree_development_runtime_install_and_report_succeed(
+    runtime_install, package, offline_dependencies
+):
+    manifest = package.parents[1] / ".codex-plugin/plugin.json"
+    document = json.loads(manifest.read_text())
+    document["version"] = "0.1.19-dev.worktree.abcdef012345"
+    manifest.write_text(json.dumps(document))
+    result = install(runtime_install, package)
+    assert result["status"] == "current"
+    _generation, receipt = selected(runtime_install)
+    assert receipt["plugin_version"] == "v0.1.19-dev.worktree.abcdef012345"
+    assert runtime_install.validate_receipt(receipt) == receipt
+    assert (
+        runtime_install.diagnose(package)["installed"]["plugin_version"]
+        == "v0.1.19-dev.worktree.abcdef012345"
+    )
+    assert len(offline_dependencies) == 1
 
 
 @pytest.mark.parametrize(

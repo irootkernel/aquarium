@@ -14,7 +14,10 @@ five `v0.2.0` skills before `v0.1.25` release (`unverified`). Select
 authority and the [host runbook](../../../../docs/ops/haepari-vm-verification.md).
 Use one registered `utm-macos` Job, the shared `HAEPARI_HOME`, private guest
 context, and an empty physical mode-0700 run directory. Supply the clean
-committed `AQUARIUM_VM_CANDIDATE_SHA`, `AQUARIUM_VM_BASELINE_PROFILE` and the
+committed `AQUARIUM_VM_CANDIDATE_SHA` (`SOURCE=committed`, default and required
+for `docs/ops/release-policy.md` release-prerequisite runs; `SOURCE=worktree`
+is permitted only for pre-commit development iteration),
+`AQUARIUM_VM_BASELINE_PROFILE` and the
 sealed official v0.2.20 `AQUARIUM_VM_PODWAY_RELEASE`. A v0.2.17 baseline also
 requires its sealed `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`.
 

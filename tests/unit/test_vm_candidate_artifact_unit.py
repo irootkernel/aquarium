@@ -356,3 +356,307 @@ def test_build_host_rejects_unknown_host_and_missing_target_manifest(payload, tm
     with pytest.raises(builder.ArtifactError, match="missing required codex file"):
         builder.build_host(repository, sha, output, "codex")
     assert not list(output.iterdir())
+
+
+def test_build_worktree_and_host_worktree_seal_dirty_branch_and_linked_worktree(
+    tmp_path,
+):
+    repository, base_sha = _create_four_host_fixture(tmp_path)
+    (repository / ".gitignore").write_text("*.ignored\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", str(repository), "checkout", "-qb", "feat/worktree-dev"],
+        check=True,
+    )
+    (repository / "plugins/aquarium/skills/demo/SKILL.md").write_text(
+        "---\nname: demo\ndescription: dirty edit\n---\nupdated body\n",
+        encoding="utf-8",
+    )
+    (repository / "plugins/aquarium/skills/demo/extra.md").write_text(
+        "untracked non-ignored skill file\n", encoding="utf-8"
+    )
+    (repository / "plugins/aquarium/local.ignored").write_text(
+        "must not be sealed\n", encoding="utf-8"
+    )
+
+    out_unified = tmp_path / "worktree-unified"
+    out_unified.mkdir()
+    manifest = builder.build_worktree(repository, out_unified)
+    payload_sha = manifest["payload_tree_sha256"]
+    expected_stamp = f"0.1.23-dev.worktree.{payload_sha[:12]}"
+    assert manifest["source_mode"] == "worktree"
+    assert manifest["git_sha"] == base_sha
+    assert manifest["base_commit"] == base_sha
+    assert manifest["worktree_dirty"] is True
+    assert manifest["development_version"] == f"v{expected_stamp}"
+    assert (out_unified / "marketplace/plugins/aquarium/skills/demo/extra.md").exists()
+    assert not (out_unified / "marketplace/plugins/aquarium/local.ignored").exists()
+
+    profile_spec = importlib.util.spec_from_file_location(
+        "candidate_artifact_test_validate_profiles",
+        Path(__file__).parents[1] / "vm/profiles/validate_profiles.py",
+    )
+    profile_validator = importlib.util.module_from_spec(profile_spec)
+    profile_spec.loader.exec_module(profile_validator)
+    assert manifest[
+        "skill_tree_sha256"
+    ] == profile_validator.tree_digest_from_directory(
+        out_unified / "marketplace/plugins/aquarium/skills"
+    )
+
+    out_agy = tmp_path / "worktree-agy"
+    out_agy.mkdir()
+    agy_manifest = builder.build_host_worktree(
+        repository, out_agy, "agy", stamp_sha12=payload_sha[:12]
+    )
+    assert agy_manifest["source_mode"] == "worktree"
+    assert agy_manifest["development_version"] == f"v{expected_stamp}"
+    assert agy_manifest["artifact_path"] == "plugin"
+    assert agy_manifest[
+        "skill_tree_sha256"
+    ] == profile_validator.tree_digest_from_directory(out_agy / "plugin/skills")
+    assert not (out_agy / "plugin/skills/demo/agents").exists()
+
+    # Linked Git worktree (.git is a regular file, not a directory) is supported.
+    linked = tmp_path / "linked-worktree"
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repository),
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "wt-link",
+            str(linked),
+        ],
+        check=True,
+    )
+    assert (linked / ".git").is_file()
+    out_linked = tmp_path / "linked-out"
+    out_linked.mkdir()
+    linked_manifest = builder.build_worktree(linked, out_linked)
+    assert linked_manifest["source_mode"] == "worktree"
+    assert linked_manifest["worktree_dirty"] is False
+
+
+def test_worktree_refuses_symlinks_pycache_and_unstaged_deletions(tmp_path):
+    repository, _sha = _create_four_host_fixture(tmp_path)
+
+    # Unstaged deletion is refused; staged `git rm` succeeds.
+    readme = repository / "plugins/aquarium/README.md"
+    readme.unlink()
+    out_missing = tmp_path / "out-missing"
+    out_missing.mkdir()
+    with pytest.raises(builder.ArtifactError, match="missing on disk"):
+        builder.build_worktree(repository, out_missing)
+    subprocess.run(
+        ["git", "-C", str(repository), "rm", "-q", "plugins/aquarium/README.md"],
+        check=True,
+    )
+    manifest = builder.build_worktree(repository, out_missing)
+    assert manifest["source_mode"] == "worktree"
+    assert not (out_missing / "marketplace/plugins/aquarium/README.md").exists()
+
+    # Symlink inside worktree payload is refused.
+    link = repository / "plugins/aquarium/skills/demo/alias.md"
+    link.symlink_to(repository / "plugins/aquarium/skills/demo/SKILL.md")
+    out_link = tmp_path / "out-link"
+    out_link.mkdir()
+    with pytest.raises(builder.ArtifactError, match="symbolic link"):
+        builder.build_worktree(repository, out_link)
+    link.unlink()
+
+    # Unignored __pycache__ is refused.
+    cache = repository / "plugins/aquarium/hooks/__pycache__/gate.pyc"
+    cache.parent.mkdir(parents=True)
+    cache.write_bytes(b"pyc")
+    out_cache = tmp_path / "out-cache"
+    out_cache.mkdir()
+    with pytest.raises(builder.ArtifactError, match="bytecode cache"):
+        builder.build_worktree(repository, out_cache)
+
+
+def test_payload_tree_sha256_invariance_across_worktree_commit_and_version_bump(
+    tmp_path,
+):
+    repository, _base_sha = _create_four_host_fixture(tmp_path)
+    skill = repository / "plugins/aquarium/skills/demo/SKILL.md"
+    skill.write_text(
+        "---\nname: demo\ndescription: v2\n---\nchanged\n", encoding="utf-8"
+    )
+
+    wt_unified = builder.compute_payload_digest(repository, source="worktree")
+    wt_agy = builder.compute_payload_digest(repository, source="worktree", host="agy")
+    wt_claude = builder.compute_payload_digest(
+        repository, source="worktree", host="claude"
+    )
+
+    out_wt = tmp_path / "wt"
+    out_wt.mkdir()
+    wt_manifest = builder.build_worktree(repository, out_wt)
+    assert wt_manifest["payload_tree_sha256"] == wt_unified["payload_tree_sha256"]
+    assert wt_manifest["skill_tree_sha256"] == wt_unified["skill_tree_sha256"]
+
+    # Commit the exact same plugin bytes (plus an unrelated docs file).
+    (repository / "README.md").write_text("unrelated repo doc\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repository), "add", "."], check=True)
+    subprocess.run(
+        ["git", "-C", str(repository), "commit", "-qm", "commit-verified-bytes"],
+        check=True,
+    )
+    committed_sha = subprocess.check_output(
+        ["git", "-C", str(repository), "rev-parse", "HEAD"], text=True
+    ).strip()
+
+    head_unified = builder.compute_payload_digest(repository, source="committed")
+    head_agy = builder.compute_payload_digest(
+        repository, source="committed", host="agy"
+    )
+    head_claude = builder.compute_payload_digest(
+        repository, source="committed", host="claude"
+    )
+    assert head_unified["payload_tree_sha256"] == wt_unified["payload_tree_sha256"]
+    assert head_unified["skill_tree_sha256"] == wt_unified["skill_tree_sha256"]
+    assert head_agy["payload_tree_sha256"] == wt_agy["payload_tree_sha256"]
+    assert head_claude["payload_tree_sha256"] == wt_claude["payload_tree_sha256"]
+
+    out_committed = tmp_path / "committed"
+    out_committed.mkdir()
+    committed_manifest = builder.build(repository, committed_sha, out_committed)
+    assert (
+        committed_manifest["payload_tree_sha256"] == wt_unified["payload_tree_sha256"]
+    )
+
+    # Version-only bump across all four manifests preserves payload_tree_sha256.
+    for rel in builder.HOST_MANIFEST_BY_HOST.values():
+        path = repository / "plugins/aquarium" / rel
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["version"] = "0.1.25"
+        path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")
+    bumped_unified = builder.compute_payload_digest(repository, source="worktree")
+    bumped_agy = builder.compute_payload_digest(
+        repository, source="worktree", host="agy"
+    )
+    assert bumped_unified["payload_tree_sha256"] == wt_unified["payload_tree_sha256"]
+    assert bumped_agy["payload_tree_sha256"] == wt_agy["payload_tree_sha256"]
+
+    # Changing any non-version manifest field immediately changes payload_tree_sha256.
+    agy_manifest_path = repository / "plugins/aquarium/.antigravity-plugin/plugin.json"
+    original_agy_manifest = agy_manifest_path.read_bytes()
+    agy_doc = json.loads(original_agy_manifest.decode("utf-8"))
+    agy_doc["logo"] = "assets/other.svg"
+    agy_manifest_path.write_text(json.dumps(agy_doc, indent=2) + "\n", encoding="utf-8")
+    mutated_agy = builder.compute_payload_digest(
+        repository, source="worktree", host="agy"
+    )
+    assert mutated_agy["payload_tree_sha256"] != wt_agy["payload_tree_sha256"]
+    agy_manifest_path.write_bytes(original_agy_manifest)
+
+    # A same-length 1-byte mutation in a regular non-manifest file changes payload_tree_sha256.
+    readme_path = repository / "plugins/aquarium/README.md"
+    original_readme = readme_path.read_bytes()
+    flipped_byte = b"X" if original_readme[:1] != b"X" else b"Y"
+    mutated_readme = flipped_byte + original_readme[1:]
+    assert len(mutated_readme) == len(original_readme)
+    readme_path.write_bytes(mutated_readme)
+    assert (
+        builder.compute_payload_digest(repository, source="worktree")[
+            "payload_tree_sha256"
+        ]
+        != wt_unified["payload_tree_sha256"]
+    )
+    assert (
+        builder.compute_payload_digest(repository, source="worktree", host="agy")[
+            "payload_tree_sha256"
+        ]
+        != wt_agy["payload_tree_sha256"]
+    )
+    readme_path.write_bytes(original_readme)
+
+    # Toggling the executable bit on a regular non-manifest file changes payload_tree_sha256.
+    original_mode = readme_path.stat().st_mode
+    readme_path.chmod(0o755)
+    try:
+        assert (
+            builder.compute_payload_digest(repository, source="worktree")[
+                "payload_tree_sha256"
+            ]
+            != wt_unified["payload_tree_sha256"]
+        )
+        assert (
+            builder.compute_payload_digest(repository, source="worktree", host="agy")[
+                "payload_tree_sha256"
+            ]
+            != wt_agy["payload_tree_sha256"]
+        )
+    finally:
+        readme_path.chmod(original_mode)
+
+
+def test_payload_digest_cli_reports_match_mismatch_and_invalid_args(tmp_path, capsys):
+    repository, _sha = _create_four_host_fixture(tmp_path)
+    rc_ok = builder.main(
+        [
+            "payload-digest",
+            "--repository",
+            str(repository),
+            "--source",
+            "worktree",
+            "--host",
+            "agy",
+        ]
+    )
+    assert rc_ok == 0
+    doc = json.loads(capsys.readouterr().out)
+    assert doc["schema"] == "aquarium-payload-digest/v1"
+    assert doc["algorithm"] == "aquarium-payload-tree-sha256/v1"
+
+    rc_match = builder.main(
+        [
+            "payload-digest",
+            "--repository",
+            str(repository),
+            "--source",
+            "committed",
+            "--rev",
+            "HEAD",
+            "--host",
+            "agy",
+            "--expect-payload-sha256",
+            doc["payload_tree_sha256"],
+            "--expect-skill-sha256",
+            doc["skill_tree_sha256"],
+        ]
+    )
+    assert rc_match == 0
+    matched = json.loads(capsys.readouterr().out)
+    assert matched["expectation_check"]["matched"] is True
+
+    rc_mismatch = builder.main(
+        [
+            "payload-digest",
+            "--repository",
+            str(repository),
+            "--source",
+            "committed",
+            "--host",
+            "agy",
+            "--expect-payload-sha256",
+            "0" * 64,
+        ]
+    )
+    assert rc_mismatch == 1
+    mismatched = json.loads(capsys.readouterr().out)
+    assert mismatched["expectation_check"]["matched"] is False
+
+    rc_invalid = builder.main(
+        [
+            "payload-digest",
+            "--repository",
+            str(repository),
+            "--expect-payload-sha256",
+            "not-a-sha",
+        ]
+    )
+    assert rc_invalid == 2

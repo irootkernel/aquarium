@@ -622,6 +622,10 @@ def validate_record(record: dict[str, Any], args: Any) -> None:
             )
     if args.suite != "all" and record.get("mode") != args.mode:
         raise Refusal("resume requires the original mode; select a new run directory")
+    if record.get("source_mode", "committed") != getattr(args, "source", "committed"):
+        raise Refusal(
+            "resume requires the original source mode; select a new run directory"
+        )
     names = record.get("declared_suites")
     entries = record.get("jobs")
     if (
@@ -1965,6 +1969,17 @@ def _verify_export(
         for key in ("git_sha", "development_version", "artifact_tree_sha256")
     ):
         return None
+    if candidate.get("source_mode", "committed") != sealed_candidate.get(
+        "source_mode", "committed"
+    ):
+        return None
+    if (
+        isinstance(sealed_candidate.get("payload_tree_sha256"), str)
+        and "payload_tree_sha256" in candidate
+        and candidate.get("payload_tree_sha256")
+        != sealed_candidate["payload_tree_sha256"]
+    ):
+        return None
     if (
         baseline_only
         and suite == "podway-upgrade"
@@ -1995,7 +2010,10 @@ def _verify_export(
         try:
             if (
                 candidate.get("base_commit") != candidate["git_sha"]
-                or candidate.get("dirty_harness_snapshot") is not False
+                or (
+                    candidate.get("source_mode", "committed") != "worktree"
+                    and candidate.get("dirty_harness_snapshot") is not False
+                )
                 or type(result.get("lease_generation")) is not int
                 or result["lease_generation"] <= 0
             ):
@@ -2140,9 +2158,14 @@ def settle_suite_result(
         binding = record.get("installation_binding", {})
         sealed_candidate = {
             "git_sha": binding.get("candidate_git_sha"),
+            "source_mode": binding.get(
+                "source_mode", record.get("source_mode", "committed")
+            ),
             "development_version": binding.get("development_version"),
             "artifact_tree_sha256": binding.get("artifact_tree_sha256"),
         }
+        if isinstance(binding.get("payload_tree_sha256"), str):
+            sealed_candidate["payload_tree_sha256"] = binding["payload_tree_sha256"]
         if entry["suite"] in {
             host_bundle.MULGAE.SUITE,
             host_bundle.HERDR_RUNTIMES.SUITE,
@@ -2989,6 +3012,7 @@ def _run_main() -> int:
                 mulgae_adoption_input=getattr(args, "mulgae_adoption_input", None),
                 use_herdr_zcode_source=getattr(args, "use_herdr_zcode_source", None),
                 haeryong_adoption_input=getattr(args, "haeryong_adoption_input", None),
+                source_mode=getattr(args, "source", "committed"),
             )
             record = {
                 "schema": RUN_SCHEMA,
@@ -2997,6 +3021,7 @@ def _run_main() -> int:
                 "resource": args.resource,
                 "suite": args.suite,
                 "mode": args.mode,
+                "source_mode": getattr(args, "source", "committed"),
                 "probe_class": bool(args.probe),
                 **built,
             }
@@ -3084,6 +3109,9 @@ def parse_arguments() -> Any:
     arguments.haeryong_adoption_input = (
         os.environ.get("AQUARIUM_VM_HAERYONG_ADOPTION_INPUT") or None
     )
+    arguments.source = os.environ.get("AQUARIUM_VM_SOURCE") or "committed"
+    if arguments.source not in host_bundle.SOURCE_MODES:
+        raise Refusal("AQUARIUM_VM_SOURCE must be committed or worktree")
     if arguments.probe and arguments.probe not in PROBE_KINDS:
         raise Refusal(f"unknown probe kind: {arguments.probe}")
     if arguments.mode not in {"auto", "manual"}:

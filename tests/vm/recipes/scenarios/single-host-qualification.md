@@ -3,7 +3,9 @@
 Run one authorized manual Haepari Job on the dedicated UTM guest. The developer's
 CLI does not determine which AI runs these checks. Follow the
 [submission and recovery runbook](../../../../docs/ops/haepari-vm-verification.md)
-with a clean committed candidate, a matching released baseline profile and
+with a clean committed candidate (`SOURCE=committed`, default) or, for
+pre-commit Task/development functional verification only, `SOURCE=worktree`, a
+matching released baseline profile and
 `SUITE=single-host-qualification MODE=manual`. This suite is outside `SUITE=all`.
 A pass applies only to the named host and candidate. Release acceptance and
 [four-host qualification](four-host-qualification.md) retain their own gates.

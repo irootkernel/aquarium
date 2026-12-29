@@ -2072,3 +2072,256 @@ def test_mulgae_selected_transfer_limit_is_inclusive(tmp_path):
         host.require_selected_size(
             bundle, [archive.name, "one-more"], "mulgae-adoption"
         )
+
+
+def _create_worktree_bundle_fixture(tmp_path: Path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for argv in (
+        ["init", "-q", "-b", "main"],
+        ["config", "user.name", "T"],
+        ["config", "user.email", "t@example.invalid"],
+    ):
+        subprocess.run(["git", "-C", str(repo), *argv], check=True)
+    files = {
+        ".agents/plugins/marketplace.json": '{"name": "synthetic-market"}\n',
+        ".claude-plugin/marketplace.json": '{"name": "synthetic-market"}\n',
+        "plugins/aquarium/.antigravity-plugin/plugin.json": '{"name": "aquarium", "version": "0.1.21"}\n',
+        "plugins/aquarium/.claude-plugin/plugin.json": '{"name": "aquarium", "version": "0.1.21"}\n',
+        "plugins/aquarium/.codex-plugin/plugin.json": '{"name": "aquarium", "version": "0.1.21"}\n',
+        "plugins/aquarium/.zcode-plugin/plugin.json": '{"name": "aquarium", "version": "0.1.21"}\n',
+        "plugins/aquarium/skills/dev-setup/SKILL.md": "---\nname: dev-setup\ndescription: fixture\n---\nbody\n",
+        "plugins/aquarium/skills/dev-setup/agents/openai.yaml": "interface:\n  display_name: Dev Setup\n",
+        "plugins/aquarium/tools/aquarium-status/install.py": "# synthetic\n",
+        "tests/vm/recipes/guest_main.py": "print('ok')\n",
+        "tests/vm/recipes/guest_entry.sh": "#!/bin/sh\nexit 0\n",
+        "tests/vm/recipes/scenarios/manual-hold.md": "manual\n",
+        "tests/vm/recipes/scenarios/single-host-qualification.md": "single\n",
+        "tests/vm/recipes/scenarios/four-host-qualification.md": "four\n",
+        "tests/vm/recipes/scenarios/release-acceptance.md": "ra\n",
+        "tests/vm/recipes/scenarios/podway-upgrade.md": "pw\n",
+        "tests/vm/recipes/scenarios/mulgae-adoption.md": "mu\n",
+        "tests/vm/recipes/scenarios/sorage-adoption.md": "so\n",
+        "tests/vm/recipes/scenarios/haeryong-adoption.md": "ha\n",
+    }
+    for rel, content in files.items():
+        path = repo / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    (repo / "tests/vm/recipes/guest_entry.sh").chmod(0o755)
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "base"], check=True)
+    base_sha = subprocess.check_output(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"], text=True
+    ).strip()
+    subprocess.run(["git", "-C", str(repo), "tag", "v0.1.21"], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "checkout", "-qb", "feat/pre-commit-vm"], check=True
+    )
+    # Introduce uncommitted working-tree changes.
+    (repo / "plugins/aquarium/skills/dev-setup/SKILL.md").write_text(
+        "---\nname: dev-setup\ndescription: dirty\n---\nworktree-edit\n",
+        encoding="utf-8",
+    )
+    (repo / "plugins/aquarium/skills/dev-setup/notes.md").write_text(
+        "untracked candidate note\n", encoding="utf-8"
+    )
+    context_path = tmp_path / "guest-context.json"
+    context_path.write_text(json.dumps(GUEST_CONTEXT), encoding="utf-8")
+    validator = load_validator()
+    stable = json.loads(
+        (
+            PROFILES_ROOT
+            / "proposed-stable-haepari-0.1.0-aquarium-0.1.21-codex-0.164.0-podway-0.2.14.json"
+        ).read_text()
+    )
+    # Rebind prior skill tree digest to this synthetic fixture's v0.1.21 tag.
+    for comp in stable["components"]:
+        if comp["name"] == "aquarium-plugin":
+            comp["provenance"] = {"release_tag": "v0.1.21", "tag_commit": base_sha}
+            prior_dir = tmp_path / "prior-skills"
+            (prior_dir / "dev-setup/agents").mkdir(parents=True)
+            (prior_dir / "dev-setup/SKILL.md").write_text(
+                "---\nname: dev-setup\ndescription: fixture\n---\nbody\n",
+                encoding="utf-8",
+            )
+            (prior_dir / "dev-setup/agents/openai.yaml").write_text(
+                "interface:\n  display_name: Dev Setup\n",
+                encoding="utf-8",
+            )
+            comp["skill_tree"]["sha256"] = validator.tree_digest_from_directory(
+                prior_dir
+            )
+    baseline_path = tmp_path / "baseline.json"
+    baseline_path.write_text(json.dumps(stable), encoding="utf-8")
+    return repo, base_sha, context_path, baseline_path, validator
+
+
+def test_worktree_source_mode_seals_dev_suites_and_refuses_committed_only_gates(
+    tmp_path,
+):
+    host = load_module("vm_host_bundle_worktree_test", BUNDLE_PATH)
+    repo, base_sha, context_path, baseline_path, validator = (
+        _create_worktree_bundle_fixture(tmp_path)
+    )
+
+    with mock.patch.object(host, "HARNESS_ROOT", repo / "tests/vm/recipes"):
+        run_install = tmp_path / "run-install"
+        run_install.mkdir()
+        record = host.build_bundle(
+            run_install,
+            context_path,
+            "install",
+            "utm-macos-main",
+            "auto",
+            repository=repo,
+            source_mode="worktree",
+        )
+        binding = record["installation_binding"]
+        assert binding["source_mode"] == "worktree"
+        assert binding["candidate_git_sha"] == base_sha
+        assert binding["dirty_harness_snapshot"] is True
+        payload_sha = binding["payload_tree_sha256"]
+        assert len(payload_sha) == 64
+        assert (
+            binding["development_version"] == f"v0.1.21-dev.worktree.{payload_sha[:12]}"
+        )
+        builder = host._load_candidate_artifact()
+        expected_unified = builder.compute_payload_digest(repo, source="worktree")
+        expected_agy = builder.compute_payload_digest(
+            repo, source="worktree", host="agy"
+        )
+        assert (
+            expected_unified["skill_tree_sha256"] != expected_agy["skill_tree_sha256"]
+        )
+        assert binding["payload_tree_sha256"] == expected_unified["payload_tree_sha256"]
+        assert binding["skill_tree_sha256"] == expected_unified["skill_tree_sha256"]
+        assert (
+            binding["host_payload_tree_sha256"]["agy"]
+            == expected_agy["payload_tree_sha256"]
+        )
+        assert (
+            binding["host_skill_tree_sha256"]["agy"]
+            == expected_agy["skill_tree_sha256"]
+        )
+
+        inputs = json.loads(
+            (run_install / "bundle/harness/inputs.json").read_text(encoding="utf-8")
+        )
+        assert inputs["candidate"]["source_mode"] == "worktree"
+        assert inputs["candidate"]["worktree_dirty"] is True
+        assert inputs["candidate"]["payload_tree_sha256"] == payload_sha
+        assert (
+            inputs["candidate"]["skill_tree_sha256"]
+            == expected_unified["skill_tree_sha256"]
+        )
+        assert (
+            inputs["host_payload_tree_sha256"]["agy"]
+            == expected_agy["payload_tree_sha256"]
+        )
+        assert (
+            inputs["host_skill_tree_sha256"]["agy"] == expected_agy["skill_tree_sha256"]
+        )
+        assert (
+            inputs["host_artifacts"]["agy"]["development_version"]
+            == binding["development_version"]
+        )
+        assert (
+            run_install / "bundle/artifact/plugins/aquarium/skills/dev-setup/notes.md"
+        ).is_file()
+
+        candidate_profile = json.loads(
+            (run_install / "bundle/profile/candidate.json").read_text(encoding="utf-8")
+        )
+        assert f"-dev-worktree-{payload_sha[:12]}" in candidate_profile["profile_id"]
+        plugin_component = next(
+            row
+            for row in candidate_profile["components"]
+            if row["name"] == "aquarium-plugin"
+        )
+        assert (
+            plugin_component["skill_tree"]["sha256"]
+            == expected_agy["skill_tree_sha256"]
+        )
+        assert validator.validate_profile(candidate_profile) == []
+
+        spec = json.loads((run_install / "spec-0.json").read_text(encoding="utf-8"))
+        assert set(spec) <= host.SPEC_SCHEMA_KEYS
+        assert spec["provenance"]["evidence_class"] == "development"
+
+        # Single-host-qualification succeeds in worktree mode on a dirty worktree.
+        run_single = tmp_path / "run-single"
+        run_single.mkdir()
+        single_record = host.build_bundle(
+            run_single,
+            context_path,
+            "single-host-qualification",
+            "utm-macos-main",
+            "manual",
+            repository=repo,
+            baseline_profile=baseline_path,
+            source_mode="worktree",
+        )
+        assert single_record["installation_binding"]["source_mode"] == "worktree"
+
+        # Committed-only official release & tool-adoption gates plus SUITE=all fail closed.
+        for blocked_suite in (
+            "all",
+            "release-acceptance",
+            "four-host-qualification",
+            "podway-upgrade",
+            "mulgae-adoption",
+            "sorage-adoption",
+            "haeryong-adoption",
+        ):
+            blocked_run = tmp_path / f"run-blocked-{blocked_suite}"
+            blocked_run.mkdir()
+            with pytest.raises(
+                host.BundleError, match="SOURCE=committed|committed-only"
+            ):
+                host.build_bundle(
+                    blocked_run,
+                    context_path,
+                    blocked_suite,
+                    "utm-macos-main",
+                    "manual",
+                    repository=repo,
+                    source_mode="worktree",
+                )
+
+        # Non-HEAD candidate_sha is refused in worktree mode.
+        bad_sha_run = tmp_path / "run-bad-sha"
+        bad_sha_run.mkdir()
+        with pytest.raises(host.BundleError, match="non-HEAD"):
+            host.build_bundle(
+                bad_sha_run,
+                context_path,
+                "install",
+                "utm-macos-main",
+                "auto",
+                repository=repo,
+                candidate_sha="0" * 40,
+                source_mode="worktree",
+            )
+
+        # Prebuilt manifest source_mode mismatch is refused.
+        bad_prebuilt = tmp_path / "run-bad-prebuilt"
+        bad_prebuilt.mkdir()
+        with pytest.raises(host.BundleError, match="source_mode"):
+            host.build_bundle(
+                bad_prebuilt,
+                context_path,
+                "install",
+                "utm-macos-main",
+                "auto",
+                repository=repo,
+                candidate_sha=base_sha,
+                artifact_dir=run_install / "bundle/artifact",
+                artifact_manifest={
+                    "schema": "aquarium-dev-artifact-manifest/v1",
+                    "git_sha": base_sha,
+                    "source_mode": "committed",
+                    "development_version": f"v0.1.21-dev.{base_sha[:12]}",
+                },
+                source_mode="worktree",
+            )

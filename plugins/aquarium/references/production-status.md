@@ -76,9 +76,11 @@ the canonical record request.
 `aquarium_version` and every other version observation have exactly `value`,
 `source`, and `status`. `status` is `observed`, `unknown`, or `not_checked`.
 An `observed` value is either stable `vMAJOR.MINOR.PATCH` or Aquarium's official
-development form `vMAJOR.MINOR.PATCH-dev.<sha12>`, where `sha12` is exactly 12
-lowercase hexadecimal characters from the producer's Git identity. Other
-prerelease and build metadata forms are rejected. Unobserved values are null.
+development forms `vMAJOR.MINOR.PATCH-dev.<sha12>` (committed Git identity) or
+`vMAJOR.MINOR.PATCH-dev.worktree.<payload_sha12>` (stamp-free
+`aquarium-payload-tree-sha256/v1` working-tree identity), where the trailing
+hex suffix is exactly 12 lowercase hexadecimal characters. Other prerelease and
+build metadata forms are rejected. Unobserved values are null.
 `source` is one of `bundled_plugin_manifest`, `installed_runtime_receipt`,
 `recorded_attempt`, `official_github_release`, `source_root_manifest`,
 `source_root_changelog`, `not_requested`, or `unavailable`. An observed value

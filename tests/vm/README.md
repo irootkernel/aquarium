@@ -707,9 +707,8 @@ python3` otherwise, so passing `PYTHON=<path>` on the `make` command line is
 ignored. Callers in the primary checkout use `.venv/bin/python` automatically;
 callers in a clean disposable clone (where `.venv` is absent) resolve
 `python3` from `PATH`. The host-only builder
-(`tests/vm/candidate_artifact.py`), called in the adapter's interpreter without nested Make, builds the
-marketplace tree from a clean clone of `AQUARIUM_VM_CANDIDATE_SHA` and returns
-`git_sha`, `development_version` `v<version>-dev.<sha12>` and `sha256` in its
+(`tests/vm/candidate_artifact.py`), called in the adapter's interpreter without nested Make, supports `SOURCE=committed` (default, building the
+marketplace tree from a clean clone of `AQUARIUM_VM_CANDIDATE_SHA` with `development_version` `v<version>-dev.<sha12>`) and explicit pre-commit `SOURCE=worktree` (`AQUARIUM_VM_SOURCE=worktree`, sealing git-visible working-tree files with `v<version>-dev.worktree.<payload_sha12>` on development-eligible suites while failing closed on committed-only official release and tool-adoption gates), returning `source_mode`, `git_sha`, `development_version`, `payload_tree_sha256`, `skill_tree_sha256`, and `sha256` in its
 manifest, saved as `bundle/artifact-manifest.json`.
 Prepend the verified repository Python environment
 (`<repo-root>/.venv/bin`) to process-local `PATH` before invoking `make test-vm-host` or
@@ -777,8 +776,11 @@ primary choices are `agy` and `codex`. For
 [single-host qualification](recipes/scenarios/single-host-qualification.md)
 and [Haeryong adoption](recipes/scenarios/haeryong-adoption.md) select any
 of `agy`, `claude`, `codex`, `zcode` and provide only its `guest_<host>` path.
-These two explicit manual Jobs require a clean committed candidate, a matching
-released baseline and evidence from the selected AI. The guest CLI can differ
+Both explicit manual Jobs require a matching released baseline and evidence from
+the selected AI; `haeryong-adoption` strictly requires a clean committed
+candidate (`SOURCE=committed`), while `single-host-qualification` defaults to
+`SOURCE=committed` and also allows `SOURCE=worktree` for pre-commit development
+functional verification. The guest CLI can differ
 from the developer's CLI. A missing login or blocked desktop session cannot be
 replaced by another host's result. `four-host-qualification` still requires all four.
 A tracked example shape is

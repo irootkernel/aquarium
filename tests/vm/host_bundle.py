@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Seal the Aquarium VM host bundle and build its Haepari job specs.
 
-The candidate plugin artifact always comes from a clean committed checkout,
-never from the dirty working tree. The TASK-088 harness rides along as a
-labelled development snapshot whose tree digest is recorded with every suite.
+By default (`source_mode="committed"`), the candidate plugin artifact comes
+from a clean committed checkout, never from the dirty working tree. Explicit
+`source_mode="worktree"` seals git-visible working-tree files for development
+suites while refusing committed-only official release and tool-adoption gates.
+The TASK-088 harness rides along as a labelled development snapshot whose tree
+digest is recorded with every suite.
 """
 
 from __future__ import annotations
@@ -295,6 +298,17 @@ MULGAE = _load_recipe_module("mulgae_payload")
 HERDR_RUNTIMES = _load_recipe_module("herdr_runtimes")
 HAERYONG = _load_recipe_module("haeryong_adoption")
 SELECTED_HOST = _load_recipe_module("selected_host")
+SOURCE_MODES = frozenset({"committed", "worktree"})
+COMMITTED_ONLY_SUITES = frozenset(
+    {
+        "release-acceptance",
+        FOUR_HOST_SUITE,
+        "podway-upgrade",
+        MULGAE.SUITE,
+        "sorage-adoption",
+        HAERYONG_ADOPTION_SUITE,
+    }
+)
 tree_sha256 = _TREE_DIGEST.tree_sha256
 _PROFILE_VALIDATOR = _load_profile_validator()
 skill_tree_digest_from_directory = _PROFILE_VALIDATOR.tree_digest_from_directory
@@ -601,30 +615,66 @@ def build_candidate_artifact(
     *,
     require_all_hosts: bool = False,
     required_hosts: tuple[str, ...] = (),
+    source_mode: str = "committed",
 ) -> dict[str, Any]:
-    subprocess.run(
-        ["git", "clone", "--no-hardlinks", "--quiet", str(repository), str(scratch)],
-        capture_output=True,
-        check=True,
-    )
-    _git(scratch, "checkout", "--quiet", "-B", "main", git_sha)
-    status = _git(scratch, "status", "--porcelain=v1")
-    if status.strip():
-        raise BundleError("scratch clone at the candidate is not clean")
+    if source_mode not in SOURCE_MODES:
+        raise BundleError(
+            f"unsupported source mode {source_mode!r}; expected committed or worktree"
+        )
     builder = _load_candidate_artifact()
-    try:
-        manifest = builder.build(scratch.resolve(), git_sha, output.resolve())
-    except ValueError as error:
-        raise BundleError(f"candidate artifact build failed: {error}") from error
-    if (
-        manifest.get("schema") != "aquarium-dev-artifact-manifest/v1"
-        or manifest.get("git_sha") != git_sha
-    ):
-        raise BundleError("candidate artifact manifest does not bind the candidate")
+    if source_mode == "worktree":
+        try:
+            manifest = builder.build_worktree(
+                repository.resolve(), output.resolve(), base_sha=git_sha
+            )
+        except ValueError as error:
+            raise BundleError(f"candidate artifact build failed: {error}") from error
+        payload_digest = manifest.get("payload_tree_sha256")
+        if (
+            manifest.get("schema") != "aquarium-dev-artifact-manifest/v1"
+            or manifest.get("source_mode") != "worktree"
+            or manifest.get("base_commit") != git_sha
+            or not isinstance(payload_digest, str)
+            or len(payload_digest) != 64
+        ):
+            raise BundleError(
+                "worktree candidate artifact manifest does not bind the candidate"
+            )
+        stamp_sha12 = payload_digest[:12]
+        source_root = repository.resolve()
+    else:
+        subprocess.run(
+            [
+                "git",
+                "clone",
+                "--no-hardlinks",
+                "--quiet",
+                str(repository),
+                str(scratch),
+            ],
+            capture_output=True,
+            check=True,
+        )
+        _git(scratch, "checkout", "--quiet", "-B", "main", git_sha)
+        status = _git(scratch, "status", "--porcelain=v1")
+        if status.strip():
+            raise BundleError("scratch clone at the candidate is not clean")
+        try:
+            manifest = builder.build(scratch.resolve(), git_sha, output.resolve())
+        except ValueError as error:
+            raise BundleError(f"candidate artifact build failed: {error}") from error
+        if (
+            manifest.get("schema") != "aquarium-dev-artifact-manifest/v1"
+            or manifest.get("git_sha") != git_sha
+        ):
+            raise BundleError("candidate artifact manifest does not bind the candidate")
+        stamp_sha12 = None
+        source_root = scratch.resolve()
+
     mandatory_hosts = (
         set(builder.SUPPORTED_HOSTS) if require_all_hosts else set(required_hosts)
     )
-    host_manifests: dict[str, dict[str, str]] = {}
+    host_manifests: dict[str, dict[str, Any]] = {}
     host_root = output.resolve() / "host-artifacts"
     for host in sorted(mandatory_hosts):
         if host not in builder.SUPPORTED_HOSTS:
@@ -632,9 +682,18 @@ def build_candidate_artifact(
         host_out = host_root / host
         host_out.mkdir(parents=True, exist_ok=True)
         try:
-            host_manifests[host] = builder.build_host(
-                scratch.resolve(), git_sha, host_out, host
-            )
+            if source_mode == "worktree":
+                host_manifests[host] = builder.build_host_worktree(
+                    source_root,
+                    host_out,
+                    host,
+                    base_sha=git_sha,
+                    stamp_sha12=stamp_sha12,
+                )
+            else:
+                host_manifests[host] = builder.build_host(
+                    source_root, git_sha, host_out, host
+                )
         except ValueError as error:
             shutil.rmtree(host_out, ignore_errors=True)
             raise BundleError(
@@ -666,9 +725,10 @@ def derive_candidate_profile(
     if not isinstance(stable_id, str) or not stable_id.startswith(stable_prefix):
         raise BundleError("the stable profile id does not follow the stable prefix")
     sha12 = development_version.rsplit(".", 1)[-1]
+    worktree_label = "-worktree" if "-dev.worktree." in development_version else ""
     profile = json.loads(json.dumps(stable))
     profile["profile_id"] = (
-        f"proposed-candidate-{stable_id[len(stable_prefix) :]}-dev-{sha12}"
+        f"proposed-candidate-{stable_id[len(stable_prefix) :]}-dev{worktree_label}-{sha12}"
     )
     stable_plugin_version = None
     for component in stable.get("components", []):
@@ -1167,7 +1227,12 @@ def build_bundle(
     mulgae_adoption_input: str | None = None,
     use_herdr_zcode_source: str | None = None,
     haeryong_adoption_input: str | Path | None = None,
+    source_mode: str = "committed",
 ) -> dict[str, Any]:
+    if source_mode not in SOURCE_MODES:
+        raise BundleError(
+            f"unsupported source mode {source_mode!r}; expected committed or worktree"
+        )
     context = load_guest_context(context_path, suite=suites_selection)
     selectable = suites_selection in SELECTED_HOST.SUITES
     declarations = load_suites()
@@ -1191,6 +1256,25 @@ def build_bundle(
     )
     if not names:
         raise BundleError("select a consumer-declared suite or all")
+    if source_mode == "worktree":
+        if suites_selection == "all":
+            raise BundleError(
+                "SUITE=all includes committed-only release and tool-adoption gates "
+                "and requires SOURCE=committed"
+            )
+        blocked_suites = sorted(COMMITTED_ONLY_SUITES & set(names))
+        if blocked_suites:
+            raise BundleError(
+                "worktree source mode is not permitted for committed-only gate "
+                f"suite(s): {', '.join(blocked_suites)}"
+            )
+        head = _git(repository, "rev-parse", "HEAD").strip()
+        if candidate_sha is not None and candidate_sha != head:
+            raise BundleError(
+                "AQUARIUM_VM_CANDIDATE_SHA cannot select a non-HEAD commit in "
+                "worktree source mode"
+            )
+        candidate_sha = head
     four_host_selected = FOUR_HOST_SUITE in names
     if four_host_selected:
         missing_hosts = [
@@ -1261,10 +1345,11 @@ def build_bundle(
         FOUR_HOST_SUITE,
         *SELECTED_HOST.SUITES,
     } & set(names)
-    exact_harness = bool(exact_suites)
+    exact_harness = bool(exact_suites) and source_mode == "committed"
     status = ("status", "--porcelain=v1")
-    if exact_harness:
+    if exact_harness or source_mode == "worktree":
         status += ("--untracked-files=all",)
+    if exact_harness:
         head = _git(repository, "rev-parse", "HEAD").strip()
         if (candidate_sha or head) != head or _git(repository, *status).strip():
             raise BundleError(
@@ -1402,6 +1487,7 @@ def build_bundle(
             output,
             require_all_hosts=four_host_selected,
             required_hosts=required_hosts,
+            source_mode=source_mode,
         )
         artifact_source = output / manifest["artifact_path"]
         host_artifacts_src = output / "host-artifacts"
@@ -1412,6 +1498,10 @@ def build_bundle(
             raise BundleError("a prebuilt artifact needs its manifest")
         if manifest.get("git_sha") != git_sha:
             raise BundleError("prebuilt artifact manifest does not bind the candidate")
+        if manifest.get("source_mode", "committed") != source_mode:
+            raise BundleError(
+                "prebuilt artifact manifest source_mode does not match requested source mode"
+            )
         host_artifacts_src = artifact_dir.parent / "host-artifacts"
         if required_hosts:
             label = (
@@ -1549,9 +1639,12 @@ def build_bundle(
     (bundle / "profile/stable.json").write_bytes(stable_bytes)
     development_version = manifest["development_version"]
     candidate_digest = tree_sha256(bundle / "artifact", artifact_files)
+    unified_skill_digest = skill_tree_digest_from_directory(
+        bundle / "artifact/plugins/aquarium/skills"
+    )
     candidate_skill_digest = sealed_host_skill_digests.get(
         context["guest_host"],
-        skill_tree_digest_from_directory(bundle / "artifact/plugins/aquarium/skills"),
+        unified_skill_digest,
     )
     candidate_profile = derive_candidate_profile(
         stable_profile, candidate_digest, development_version, candidate_skill_digest
@@ -1666,15 +1759,41 @@ def build_bundle(
     for name in selected:
         if (bundle / name).is_symlink() or not (bundle / name).is_file():
             raise BundleError(f"sealed input is missing or unsafe: {name}")
+    payload_tree_sha256 = (
+        manifest.get("payload_tree_sha256")
+        if isinstance(manifest.get("payload_tree_sha256"), str)
+        else None
+    )
+    host_payload_digests = (
+        {
+            host_name: manifest["host_artifacts"][host_name]["payload_tree_sha256"]
+            for host_name in sorted(sealed_host_digests)
+            if isinstance(manifest.get("host_artifacts"), dict)
+            and isinstance(manifest["host_artifacts"].get(host_name), dict)
+            and isinstance(
+                manifest["host_artifacts"][host_name].get("payload_tree_sha256"), str
+            )
+        }
+        if sealed_host_digests
+        else {}
+    )
+    candidate_entry: dict[str, Any] = {
+        "git_sha": git_sha,
+        "base_commit": git_sha,
+        "source_mode": source_mode,
+        "worktree_dirty": (
+            bool(manifest.get("worktree_dirty")) if source_mode == "worktree" else False
+        ),
+        "dirty_harness_snapshot": dirty,
+        "development_version": development_version,
+        "artifact_tree_sha256": candidate_digest,
+        "skill_tree_sha256": unified_skill_digest,
+    }
+    if payload_tree_sha256 is not None:
+        candidate_entry["payload_tree_sha256"] = payload_tree_sha256
     inputs = {
         "schema": INPUTS_SCHEMA,
-        "candidate": {
-            "git_sha": git_sha,
-            "base_commit": git_sha,
-            "dirty_harness_snapshot": dirty,
-            "development_version": development_version,
-            "artifact_tree_sha256": candidate_digest,
-        },
+        "candidate": candidate_entry,
         "prior": {
             "version": manifest_stable_version(stable_profile),
             "tag": prior_tag,
@@ -1699,6 +1818,13 @@ def build_bundle(
             }
         inputs["host_artifact_tree_sha256"] = sealed_host_digests
         inputs["host_artifact_archive_sha256"] = sealed_host_archive_digests
+        if host_payload_digests:
+            inputs["host_payload_tree_sha256"] = host_payload_digests
+        if sealed_host_skill_digests:
+            inputs["host_skill_tree_sha256"] = {
+                host_name: sealed_host_skill_digests[host_name]
+                for host_name in sorted(sealed_host_skill_digests)
+            }
     if mulgae_delivery is not None:
         inputs["mulgae_adoption"] = mulgae_delivery
         inputs["host_harness_sha256"] = {
@@ -1825,16 +1951,28 @@ def build_bundle(
                 "probe": False,
             }
         )
+    installation_binding: dict[str, Any] = {
+        "candidate_git_sha": git_sha,
+        "source_mode": source_mode,
+        "development_version": development_version,
+        "artifact_tree_sha256": candidate_digest,
+        "skill_tree_sha256": unified_skill_digest,
+        "prior_artifact_tree_sha256": prior_digest,
+        "harness_tree_sha256": harness_tree,
+        "inventory_digest": inventory_digest,
+        "dirty_harness_snapshot": dirty,
+    }
+    if payload_tree_sha256 is not None:
+        installation_binding["payload_tree_sha256"] = payload_tree_sha256
+    if host_payload_digests:
+        installation_binding["host_payload_tree_sha256"] = host_payload_digests
+    if sealed_host_skill_digests:
+        installation_binding["host_skill_tree_sha256"] = {
+            host_name: sealed_host_skill_digests[host_name]
+            for host_name in sorted(sealed_host_skill_digests)
+        }
     return {
-        "installation_binding": {
-            "candidate_git_sha": git_sha,
-            "development_version": development_version,
-            "artifact_tree_sha256": candidate_digest,
-            "prior_artifact_tree_sha256": prior_digest,
-            "harness_tree_sha256": harness_tree,
-            "inventory_digest": inventory_digest,
-            "dirty_harness_snapshot": dirty,
-        },
+        "installation_binding": installation_binding,
         "declared_suites": names,
         "jobs": jobs,
     }
@@ -1866,6 +2004,9 @@ def main() -> int:
     parser.add_argument("--mulgae-adoption-input")
     parser.add_argument("--use-herdr-zcode-source")
     parser.add_argument("--haeryong-adoption-input")
+    parser.add_argument(
+        "--source", choices=("committed", "worktree"), default="committed"
+    )
     arguments = parser.parse_args()
     try:
         record = build_bundle(
@@ -1894,6 +2035,7 @@ def main() -> int:
             mulgae_adoption_input=arguments.mulgae_adoption_input,
             use_herdr_zcode_source=arguments.use_herdr_zcode_source,
             haeryong_adoption_input=arguments.haeryong_adoption_input,
+            source_mode=arguments.source,
         )
     except (BundleError, OSError, subprocess.SubprocessError) as error:
         print(f"aquarium host bundle: {error}", file=sys.stderr)

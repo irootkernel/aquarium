@@ -114,9 +114,117 @@ make test-vm-host HAEPARI="<haepari-bin>" RESOURCE="<resource-id>" \
 The wrapper persists the request key and exact spec before admission, then saves
 the returned Job ID in `run.json` (`aquarium.vm-host-run/v1`). Its bundle includes
 `harness/inputs.json` (`aquarium.vm-host-inputs/v1`), the producer's
-`artifact-manifest.json`, sealed profiles and recipe inputs. The plugin comes
-from a clean clone of the selected committed SHA through the host-only `tests/vm/candidate_artifact.py` builder;
-a dirty policy edit cannot masquerade as that commit's artifact.
+`artifact-manifest.json`, sealed profiles and recipe inputs. By default
+(`SOURCE=committed` / `AQUARIUM_VM_SOURCE=committed`), the plugin comes from a
+clean clone of the selected committed SHA through the host-only
+`tests/vm/candidate_artifact.py` builder (`v<version>-dev.<sha12>`); a dirty
+policy edit cannot masquerade as that commit's artifact.
+
+### Pre-commit worktree mode (`SOURCE=worktree`)
+
+During Task development and iterative debugging before `$aquarium:task-commit`,
+set `SOURCE=worktree` (or export `AQUARIUM_VM_SOURCE=worktree`) to seal the
+current git-visible working tree (`git ls-files -z --cached --others --exclude-standard`)
+without creating a preliminary commit:
+
+```sh
+PATH="<verified-repo-root>/.venv/bin:$PATH" \
+HAEPARI_HOME="<selected-home>" \
+AQUARIUM_VM_BASELINE_PROFILE="<matching-released-baseline.json>" \
+AQUARIUM_VM_FIXTURE_REQUIREMENTS="<accepted-hash-locked-file>" \
+AQUARIUM_VM_QUEUE_SECONDS="<calculated-seconds>" \
+AQUARIUM_VM_WAIT_TIMEOUT=120 AQUARIUM_VM_WAIT_ROUNDS=1 \
+make test-vm-host HAEPARI="<haepari-bin>" RESOURCE="<resource-id>" \
+  MODE=manual SUITE=single-host-qualification SOURCE=worktree \
+  RUN_DIR="$RUN_DIR" GUEST_CONTEXT="<private-guest-context.json>"
+```
+
+- **Stamping and digests:** `tests/vm/candidate_artifact.py` computes the
+  stamp-free `payload_tree_sha256` (`aquarium-payload-tree-sha256/v1`, ignoring
+  only `plugin.json` `"version"`) and `skill_tree_sha256`
+  (`aquarium-skill-tree-sha256/v1`), stamps `v<version>-dev.worktree.<payload_sha12>`
+  across sealed manifests and the derived candidate profile (`...-dev-worktree-<payload_sha12>`),
+  and records `source_mode: "worktree"` plus unified top-level
+  (`payload_tree_sha256`, `skill_tree_sha256`) and per-host
+  (`host_payload_tree_sha256.<host>`, `host_skill_tree_sha256.<host>`) digests
+  in `artifact-manifest.json`, `harness/inputs.json`, and `run.json` while
+  keeping the native `haepari.job/v2` spec schema unchanged. Stage file
+  deletions with `git rm` before sealing (unstaged deletions, symlinks, special
+  files, and `__pycache__` are refused fail-closed).
+- **Allowed vs. committed-only suites:** Worktree mode is permitted on
+  development and probe suites (`baseline`, `install`, `upgrade`,
+  `migration-failure`, `manual-hold`, `single-host-qualification`,
+  `project-setup`, `release-orchestration`, `squad-channel`, `herdr-runtimes`,
+  `guard-failure-probe`, `immutability-probe`, `vm-blocked-probe`). It is
+  refused fail-closed on committed-only official release and tool-adoption gates
+  (`release-acceptance`, `four-host-qualification`, `podway-upgrade`,
+  `mulgae-adoption`, `sorage-adoption`, `haeryong-adoption`, and `SUITE=all`).
+  Runs executed to satisfy a `docs/ops/release-policy.md` release prerequisite
+  (including `squad-channel` and `herdr-runtimes`) also require clean committed
+  `HEAD` (`SOURCE=committed`). `AQUARIUM_VM_CANDIDATE_SHA` cannot select a
+  non-`HEAD` commit in worktree mode, and same-`RUN_DIR` reconnection requires
+  matching `SOURCE`.
+
+### Direct SSH guest verification and post-commit evidence succession
+
+For fast Task-level functional verification or debugging under explicit VM-test
+authority, operators may copy working-tree files over already host-key-pinned
+SSH (`rsync` or `tar` with `StrictHostKeyChecking=yes`) into a dedicated
+mode-`0700` isolated guest directory. Such runs are recognized as `direct`
+development evidence (never as a managed Haepari Job `PASS`) only when every
+shared-VM safety minimum holds:
+
+1. **Check Haepari idle state before touching the guest (read-only):**
+   ```sh
+   HAEPARI_HOME="<selected-home>" "<haepari-bin>" resources list --json
+   HAEPARI_HOME="<selected-home>" "<haepari-bin>" doctor --projection --section queue --limit 10 --json
+   HAEPARI_HOME="<selected-home>" "<haepari-bin>" jobs list --resource "<resource-id>" --state queued --json
+   ```
+   Require `occupancy == 0` on the target resource and zero active or queued
+   Jobs; abort or defer if any Haepari Job is active or queued.
+2. **Verify dedicated guest hardware identity before any write:**
+   Confirm `/usr/sbin/sysctl -n kern.hv_vmm_present` returns `1` and
+   `/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice` `IOPlatformUUID` matches
+   `expected_guest_uuid`. Never power or reset the VM and never copy host
+   credentials into the guest.
+3. **Capture pre-copy working-tree digests:**
+   ```sh
+   .venv/bin/python -B tests/vm/candidate_artifact.py payload-digest \
+     --repository . --source worktree --host agy
+   ```
+   Omit `--host` for the unified `TRACKED_ROOTS` payload or specify `agy`,
+   `claude`, `codex`, or `zcode`. Record `base_commit`, `payload_tree_sha256`,
+   `skill_tree_sha256`, and hashes of any exercised non-plugin files.
+4. **Copy into an isolated guest root and run with bytecode disabled:**
+   Copy into `/private/tmp/aquarium-direct-<run-id>/` (`chmod 0700`), export
+   `PYTHONDONTWRITEBYTECODE=1`, and invoke guest Python with `-B`.
+5. **Restore guest state on every exit path:**
+   Remove `/private/tmp/aquarium-direct-<run-id>/`, restore any modified guest
+   plugin/skill/config surfaces to the pre-run baseline, and record restoration
+   verification (`verified` or `unverified` with any residual drift).
+6. **Verify post-commit evidence succession after `$aquarium:task-commit`:**
+   ```sh
+   .venv/bin/python -B tests/vm/candidate_artifact.py payload-digest \
+     --repository . --source committed --rev HEAD --host agy \
+     --expect-payload-sha256 "<verified-payload-sha256>" \
+     --expect-skill-sha256 "<verified-skill-sha256>"
+   ```
+   Match the digest scope consistently: for host-sealed runs (`--host <host>`),
+   pass `host_payload_tree_sha256.<host>` and `host_skill_tree_sha256.<host>`
+   from `inputs.json`/`run.json`; for unified `TRACKED_ROOTS` runs, omit
+   `--host` and pass top-level `payload_tree_sha256` and `skill_tree_sha256`.
+   Exit `0` proves that the committed plugin payload and skill tree match the
+   verified pre-commit bytes (ignoring only the `plugin.json` `"version"`
+   stamp). When any exercised non-plugin files are also unchanged, target
+   host/dependencies/scope match, and guest restoration was verified, duplicate
+   VM re-execution on the committed SHA may be omitted for Task/Epic development
+   verification. Exit `1` (any byte or mode drift) voids the prior observation
+   and requires fresh VM verification. Official pre-release, tool-adoption, and
+   `docs/ops/release-policy.md` release-prerequisite gates (`release-acceptance`,
+   `four-host-qualification`, `podway-upgrade`, `mulgae-adoption`,
+   `sorage-adoption`, `haeryong-adoption`, and prerequisite `squad-channel` /
+   `herdr-runtimes` runs) always require a clean committed `HEAD` managed
+   Haepari Job `PASS` regardless of digest match.
 
 Select suites explicitly. `baseline`, `install`, `upgrade` and
 `migration-failure` normally pass their assertions; install finishes in its

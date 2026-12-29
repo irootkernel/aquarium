@@ -156,7 +156,7 @@ GIT_COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 RELEASE_TAG_RE = re.compile(r"^v[0-9][0-9A-Za-z.-]*$")
 DEVELOPMENT_VERSION_RE = re.compile(
     r"^v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
-    r"-dev\.[0-9a-f]{12}$"
+    r"-dev\.(?:worktree\.)?[0-9a-f]{12}$"
 )
 SERVICE_INSTANCE_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 

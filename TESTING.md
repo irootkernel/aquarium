@@ -311,7 +311,8 @@ cross-host packaging, hooks, or runtime behavior changes.
 
 TASK-088 adds the separate `make test-vm-host HAEPARI=<absolute CLI>
 RESOURCE=<registered id> MODE=auto|manual RUN_DIR=<private 0700 physical
-path> SUITE=<suite|all> GUEST_CONTEXT=<private json>` wrapper over the
+path> SUITE=<suite|all> GUEST_CONTEXT=<private json>
+[SOURCE=committed|worktree]` wrapper over the
 installed Haepari release controller (`HAEPARI_HOME`). Invoke it only under
 explicit VM-test or release-handler authority; ordinary `make test`, automatic
 Task/Epic checks and the offline release-QA contract never run it, and the
@@ -320,17 +321,41 @@ directly or inside a held Job. `Makefile` defines `override PYTHON :=
 .venv/bin/python` when `.venv/bin/python` exists in the current working tree and
 `override PYTHON := python3` otherwise, so passing `PYTHON=<path>` on the `make`
 command line is ignored. Callers in the primary checkout use `.venv/bin/python`
-automatically; callers in a clean disposable clone (where `.venv` is absent) resolve `python3` from `PATH`. The host-only committed builder runs in the adapter's interpreter without a nested Make invocation. Prepend the verified repository Python environment
+automatically; callers in a clean disposable clone (where `.venv` is absent) resolve `python3` from `PATH`. The host-only builder runs in the adapter's interpreter without a nested Make invocation. Prepend the verified repository Python environment
 (`<repo-root>/.venv/bin`) to process-local `PATH` before invoking `make test-vm-host` or
 `<repo-root>/.venv/bin/python -B tests/vm/host_wrapper.py`.
 
-The wrapper seals the committed candidate artifact, prior-release artifact,
+The wrapper seals the candidate artifact, prior-release artifact,
 candidate Git history, recipe snapshot, profiles and hash-locked
-`AQUARIUM_VM_FIXTURE_REQUIREMENTS`. It builds the candidate from a clean clone of
-`AQUARIUM_VM_CANDIDATE_SHA` through `tests/vm/candidate_artifact.py`. The producer
-manifest carries `git_sha`, `development_version` `v<version>-dev.<sha12>` and
-`sha256`; `bundle/harness/inputs.json` separately records
-`candidate.artifact_tree_sha256` for the sealed copy.
+`AQUARIUM_VM_FIXTURE_REQUIREMENTS`. By default (`SOURCE=committed` /
+`AQUARIUM_VM_SOURCE=committed`), it builds the candidate from a clean clone of
+`AQUARIUM_VM_CANDIDATE_SHA` through `tests/vm/candidate_artifact.py`
+(`v<version>-dev.<sha12>`). With explicit `SOURCE=worktree` (permitted only on
+development and probe suites; refused fail-closed on `release-acceptance`,
+`four-host-qualification`, `podway-upgrade`, `mulgae-adoption`,
+`sorage-adoption`, `haeryong-adoption`, and `SUITE=all`), it seals git-visible
+working-tree files (`git ls-files -z --cached --others --exclude-standard`) and
+stamps `v<version>-dev.worktree.<payload_sha12>` without requiring a prior
+commit. The producer manifest carries `source_mode`, `git_sha`,
+`development_version`, stamp-free `payload_tree_sha256`
+(`aquarium-payload-tree-sha256/v1`), `skill_tree_sha256`
+(`aquarium-skill-tree-sha256/v1`), and `sha256`; `bundle/harness/inputs.json`
+and `run.json` record `source_mode`, `payload_tree_sha256`, `skill_tree_sha256`,
+and `candidate.artifact_tree_sha256` separately, while `haepari.job/v2` specs
+stay frozen.
+
+For Task-level development and debugging, an explicitly authorized `direct guest
+run` (copying working-tree files via host-key-pinned SSH `rsync`/`tar` into a
+mode-`0700` isolated guest directory after verifying `expected_guest_uuid` and
+zero Haepari resource occupancy/queue conflict, followed by verified guest
+restoration) is recognized as `direct` development evidence. When pre-commit
+`managed-worktree` or `direct` verification is followed by `$aquarium:task-commit`
+and `python3 -B tests/vm/candidate_artifact.py payload-digest --repository .
+--source committed --rev HEAD [--host <host>] --expect-payload-sha256 ...
+--expect-skill-sha256 ...` exits `0` (with exercised non-plugin files unchanged
+and restoration verified), the verified evidence succeeds onto the committed SHA
+without duplicate VM re-execution. Official pre-release and tool-adoption gates
+keep their clean committed `HEAD` managed Haepari Job `PASS` contract unchanged.
 
 Before submission, it persists each request key and exact spec, then submits the
 selected consumer-declared suite as a `haepari.job/v2` Job. The suites cover

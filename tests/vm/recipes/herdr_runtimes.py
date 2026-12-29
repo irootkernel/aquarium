@@ -652,7 +652,10 @@ def run(context, phase, case=None):
         lib.guard(context.root)
         lib.verify_sealed_inputs(context.root)
         candidate = context.inputs["candidate"]
-        if candidate.get("dirty_harness_snapshot") is not False:
+        if (
+            candidate.get("source_mode", "committed") != "worktree"
+            and candidate.get("dirty_harness_snapshot") is not False
+        ):
             raise ValueError("Herdr runtime qualification needs the clean candidate")
         results = physical(context.root / "results" / SUITE)
         fixture = physical(context.root / "fixtures" / SUITE)

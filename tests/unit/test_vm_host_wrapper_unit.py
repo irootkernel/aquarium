@@ -5036,6 +5036,177 @@ os.execv({str(self.fake)!r}, [{str(self.fake)!r}, *arguments])
         submits = [e for e in self.log_entries(state) if e["argv"][:1] == ["submit"]]
         self.assertEqual(len(submits), 1)
 
+    def test_worktree_source_mode_parse_resume_export_and_makefile_wiring(self):
+        module = self._load_host_wrapper_module("hw_worktree_mode")
+        with mock.patch.dict(
+            os.environ,
+            {
+                "AQUARIUM_VM_MODE": "manual",
+                "AQUARIUM_VM_SUITE": "single-host-qualification",
+                "AQUARIUM_VM_SOURCE": "worktree",
+            },
+            clear=False,
+        ):
+            self.assertEqual(module.parse_arguments().source, "worktree")
+        with (
+            mock.patch.dict(
+                os.environ,
+                {
+                    "AQUARIUM_VM_MODE": "auto",
+                    "AQUARIUM_VM_SUITE": "install",
+                    "AQUARIUM_VM_SOURCE": "dirty",
+                },
+                clear=False,
+            ),
+            self.assertRaises(module.Refusal),
+        ):
+            module.parse_arguments()
+
+        # validate_record enforces source_mode match on reconnect while keeping
+        # legacy records without source_mode compatible with committed.
+        legacy_record = {
+            "resource": "r",
+            "suite": "install",
+            "mode": "auto",
+            "declared_suites": ["install"],
+            "jobs": [
+                {
+                    "suite": "install",
+                    "spec": "spec-0.json",
+                    "request_key": "key-0",
+                    "submission_started": True,
+                    "spec_sha256": "a" * 64,
+                }
+            ],
+        }
+        module.validate_record(
+            legacy_record,
+            types.SimpleNamespace(
+                resource="r", suite="install", mode="auto", source="committed"
+            ),
+        )
+        with self.assertRaises(module.Refusal):
+            module.validate_record(
+                legacy_record,
+                types.SimpleNamespace(
+                    resource="r", suite="install", mode="auto", source="worktree"
+                ),
+            )
+        worktree_record = {**legacy_record, "source_mode": "worktree"}
+        module.validate_record(
+            worktree_record,
+            types.SimpleNamespace(
+                resource="r", suite="install", mode="auto", source="worktree"
+            ),
+        )
+        with self.assertRaises(module.Refusal):
+            module.validate_record(
+                worktree_record,
+                types.SimpleNamespace(
+                    resource="r", suite="install", mode="auto", source="committed"
+                ),
+            )
+
+        # _verify_export rejects source_mode or payload_tree_sha256 mismatch.
+        export_dir = Path(tempfile.mkdtemp(dir=self.work)).resolve()
+        (export_dir / "artifacts/results/install").mkdir(parents=True)
+        (export_dir / "output.log").write_bytes(b"ok\n")
+        suite_result_bytes = json.dumps(
+            {
+                "suite": "install",
+                "consumer_cleanup": "verified",
+                "candidate": {
+                    "git_sha": "a" * 40,
+                    "source_mode": "worktree",
+                    "development_version": "v0.1.24-dev.worktree.0123456789ab",
+                    "artifact_tree_sha256": "b" * 64,
+                    "payload_tree_sha256": "c" * 64,
+                },
+            }
+        ).encode("utf-8")
+        res_path = export_dir / "artifacts/results/install/result.json"
+        res_path.write_bytes(suite_result_bytes)
+        res_sha = hashlib.sha256(suite_result_bytes).hexdigest()
+        log_sha = hashlib.sha256(b"ok\n").hexdigest()
+        terminal = {
+            "schema": "haepari.result/v2",
+            "job_id": "job-wt",
+            "final_verdict": "PASS",
+            "evidence_completeness": "complete",
+            "artifacts": [
+                {
+                    "path": "results/install/result.json",
+                    "sha256": res_sha,
+                    "size_bytes": len(suite_result_bytes),
+                }
+            ],
+            "logs": [{"path": "output.log", "sha256": log_sha, "size_bytes": 3}],
+            "evidence_gaps": [],
+        }
+        manifest = {
+            "schema": "haepari.artifact-manifest/v1",
+            "job_id": "job-wt",
+            "result": terminal,
+            "files": [
+                {
+                    "path": "artifacts/results/install/result.json",
+                    "sha256": res_sha,
+                    "size_bytes": len(suite_result_bytes),
+                },
+                {"path": "output.log", "sha256": log_sha, "size_bytes": 3},
+            ],
+        }
+        (export_dir / "manifest.json").write_text(json.dumps(manifest))
+        (export_dir / "result.json").write_text(json.dumps(terminal))
+        entry = {"suite": "install", "job_id": "job-wt"}
+        sealed = {
+            "git_sha": "a" * 40,
+            "source_mode": "worktree",
+            "development_version": "v0.1.24-dev.worktree.0123456789ab",
+            "artifact_tree_sha256": "b" * 64,
+            "payload_tree_sha256": "c" * 64,
+        }
+        verified = module._verify_export(
+            export_dir, entry, ["results/install/result.json"], sealed, terminal
+        )
+        self.assertIsNotNone(verified)
+        self.assertIsNone(
+            module._verify_export(
+                export_dir,
+                entry,
+                ["results/install/result.json"],
+                {**sealed, "source_mode": "committed"},
+                terminal,
+            )
+        )
+        self.assertIsNone(
+            module._verify_export(
+                export_dir,
+                entry,
+                ["results/install/result.json"],
+                {**sealed, "payload_tree_sha256": "d" * 64},
+                terminal,
+            )
+        )
+
+        # Makefile forwards explicit SOURCE=worktree without clobbering env AQUARIUM_VM_SOURCE.
+        make_with_param = subprocess.run(
+            ["make", "-n", "test-vm-host", "SOURCE=worktree"],
+            cwd=str(REPOSITORY),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertIn('AQUARIUM_VM_SOURCE="worktree"', make_with_param.stdout)
+        make_without_param = subprocess.run(
+            ["make", "-n", "test-vm-host"],
+            cwd=str(REPOSITORY),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertNotIn("AQUARIUM_VM_SOURCE=", make_without_param.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

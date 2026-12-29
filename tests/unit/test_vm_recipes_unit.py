@@ -6308,3 +6308,54 @@ def test_task252_agy_acceptance_request_records_legacy_codex_baseline(tmp_path):
     assert set(req["tools"]) == {"agy", "podway", "python"}
     assert req["baseline_host"] == "codex"
     assert req["baseline_codex"] == "/tools/codex"
+
+
+def test_manual_cases_and_herdr_runtimes_worktree_dirty_guard(
+    manual_cases_fixture, monkeypatch
+):
+    import herdr_runtimes
+
+    recipe, context, *_ = manual_cases_fixture
+    context.inputs["candidate"]["dirty_harness_snapshot"] = True
+
+    # Committed mode refuses dirty_harness_snapshot for all manual_cases suites.
+    context.inputs["candidate"]["source_mode"] = "committed"
+    with pytest.raises(recipe.lib.RecipeError, match="clean candidate"):
+        recipe.run(
+            context,
+            "prepare",
+            suite="single-host-qualification",
+            case_ids=("installation-discovery",),
+        )
+
+    # Worktree mode still refuses committed-only suites (four-host, haeryong).
+    context.inputs["candidate"]["source_mode"] = "worktree"
+    for blocked in ("four-host-qualification", "haeryong-adoption"):
+        with pytest.raises(recipe.lib.RecipeError, match="clean candidate"):
+            recipe.run(context, "prepare", suite=blocked, case_ids=("c1",))
+
+    # Worktree mode passes the dirty guard for allowed dev suites (reaches load_cases).
+    sentinel = RuntimeError("reached-load-cases")
+    monkeypatch.setattr(
+        recipe, "load_cases", lambda *args, **kwargs: (_ for _ in ()).throw(sentinel)
+    )
+    with pytest.raises(RuntimeError, match="reached-load-cases"):
+        recipe.run(
+            context,
+            "prepare",
+            suite="single-host-qualification",
+            case_ids=("installation-discovery",),
+        )
+
+    # herdr_runtimes enforces dirty_harness_snapshot in committed mode, relaxes in worktree mode.
+    monkeypatch.setattr(
+        herdr_runtimes,
+        "physical",
+        lambda p: (_ for _ in ()).throw(RuntimeError("reached-herdr")),
+    )
+    context.inputs["candidate"]["source_mode"] = "committed"
+    with pytest.raises(recipe.lib.RecipeError, match="clean candidate"):
+        herdr_runtimes.run(context, "prepare")
+    context.inputs["candidate"]["source_mode"] = "worktree"
+    with pytest.raises(RuntimeError, match="reached-herdr"):
+        herdr_runtimes.run(context, "prepare")

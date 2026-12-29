@@ -363,7 +363,11 @@ def run(
     lib.guard(context.root)
     lib.verify_sealed_inputs(context.root)
     candidate = context.inputs["candidate"]
-    if candidate.get("dirty_harness_snapshot") is not False:
+    allow_worktree = candidate.get("source_mode") == "worktree" and suite not in {
+        "four-host-qualification",
+        "haeryong-adoption",
+    }
+    if not allow_worktree and candidate.get("dirty_harness_snapshot") is not False:
         raise lib.RecipeError(f"{label} qualification requires the clean candidate")
     cases, manifest_digest = load_cases(
         context.checkout,

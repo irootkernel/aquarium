@@ -34,7 +34,9 @@ regressions have no provider requests.
 ## Exact inputs and preparation
 
 Supply the clean committed TASK-232 candidate SHA through
-`AQUARIUM_VM_CANDIDATE_SHA`, a matching physical
+`AQUARIUM_VM_CANDIDATE_SHA` (`SOURCE=committed`, default and required for
+`docs/ops/release-policy.md` release-prerequisite runs; `SOURCE=worktree` is
+permitted only for pre-commit development iteration), a matching physical
 `AQUARIUM_VM_BASELINE_PROFILE`, `AQUARIUM_VM_PODWAY_RELEASE` and, for a
 v0.2.17 baseline, `AQUARIUM_VM_PODWAY_PREVIOUS_RELEASE`. Follow the
 [sealed release input procedure](podway-upgrade.md) and the
