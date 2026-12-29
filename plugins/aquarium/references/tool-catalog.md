@@ -261,7 +261,7 @@ Install `use-mulgae` from the complete verified `skills/use-mulgae/` subtree at 
 
 If the target already exists, compare it with the verified source, show the complete diff, follow the shared backup policy, and obtain separate replacement approval. Under the no-backup policy, remove only the exact approved target after the incoming file set is fully verified; disclose that local modifications will not be recoverable from the release ref. Never overwrite, merge, delete, or repair another discovered copy silently. After installation or replacement, tell the user to restart Codex so a new session loads the skill snapshot.
 
-Mulgae configuration has two authorities. `.mulgae/config.yaml` holds Git-shareable project policy, and `.mulgae/local.yaml` holds untracked mode-`0600` machine configuration. Load the installed same-release `$use-mulgae` authoring guidance before proposing configuration. Mulgae v0.1.28 supports ZCode and Grok in Config v5. ZCode requires [herdr-zcode `>=0.2.0`](#herdr-zcode), Herdr Core (`hc`), and ZCode Desktop `>=3.18.2` (verified through `4.0.0`). Grok requires CLI `>=1.0.89` and `hc`. Use the selected Doctor's `cli_compatible` and `application_compatible` results for version decisions. Show resolved machine-local paths only in the private setup proposal.
+Mulgae configuration has two authorities. `.mulgae/config.yaml` holds Git-shareable project policy, and `.mulgae/local.yaml` holds untracked mode-`0600` machine configuration. Load the installed same-release `$use-mulgae` authoring guidance before proposing configuration. Mulgae v0.1.28 supports ZCode and Grok in Config v5 and remains paired with the earlier 20-file `herdr-zcode v0.2.0` companion layout; lockstep `Mulgae v0.1.29` adoption is required to align Mulgae's companion checks with Aquarium's `19`-file [herdr-zcode `v0.2.1` (`0.2.x`)](#herdr-zcode) floor, Herdr Core (`hc`), and ZCode Desktop `>=4.2.1`. Grok requires CLI `>=1.0.89` on Mulgae v0.1.28 (retiring `1.x` for `>=2.0.25` in lockstep `Mulgae v0.1.29`) and `hc`. Use the selected Doctor's `cli_compatible` and `application_compatible` results for version decisions. Show resolved machine-local paths only in the private setup proposal.
 
 Before proposing initialization, resolve the provider portfolio, enabled roles, shared policy, and intended assignments. A new project with no explicit selection uses ZCode and Grok. Native initialization defaults ZCode to `account:zai-individual-coding-plan/GLM-5.4` and `max`, and Grok to `grok-4.7` and `high`.
 
@@ -357,11 +357,16 @@ Verify configuration, provider readiness, skill files, and MCP registration only
 ## herdr-zcode
 
 Official source: `https://github.com/irootkernel/herdr-zcode`. Use an exact
-stable release at or above `v0.2.0` that meets the required CLI contract.
+stable release `v0.2.1` through `v0.2.x` (`+build` metadata preserved;
+rejecting `<0.2.1`, `0.3.0+`, `1.0.0+`, and prereleases) that exposes the
+single `core` runtime (`"core"` present and legacy `"tui"` excluded),
+`osc7501: true`, `minZcodeAppVersion >= 4.2.1`, and all five required
+capabilities (`core`, `osc7501`, `catalogFile`, `prepareIsolated`,
+`checkDesktop`). `--runtime tui` and `--runtime auto` fail closed on `v0.2.1`.
 Select `$aquarium:dev-setup-global --component herdr-zcode` for diagnosis.
 The global inspector reports the CLI, offline Desktop status, Node/npm
 installation prerequisites, and paired skill separately. Its local two-file
-skill check establishes structure and hashes. Use the selected source for
+skill check establishes structure and hashes. Use the selected release tag for
 complete-tree verification.
 
 ### CLI installation
@@ -370,12 +375,19 @@ Peel the exact official release tag to a commit and tree. After approval to
 download assets, fetch `herdr-zcode-<version>.tgz` and `SHA256SUMS` from that
 release. Require one valid checksum entry for the exact archive name. Verify
 the digest before inspecting archive paths, entry types, package name and
-version, bin target, dependencies, and lifecycle declarations. The v0.2.0
-tag identifies commit `d10f50e1843674462dc1fefdb4de184b800af92c`. Its
-`herdr-zcode-0.2.0.tgz` is 62,933 bytes and has SHA-256
-`9bca9ae6132e26b43c31c3329c287f98b375ee9905aca32eddb0521c21e53511`.
-Its package declares `"private": true` and `"license": "UNLICENSED"`.
-The tag has no root `LICENSE` or paired skill subtree.
+version, bin target, dependencies, and lifecycle declarations. Official
+`v0.2.1` metadata (published `2026-12-27T13:13:48Z`; local archive download
+and extraction remain `unverified` in this checkout):
+
+- Annotated tag `v0.2.1`: `7714a202b1f91541420eccfc26b743790c373b20`
+- Peeled commit: `6e53f3b5f5c3035a5ea89eb7febb54732e01db8d` (release basis `62c3069df5511afaeb1278adeb18972440ab060f`)
+- Root Git tree SHA: `9b5ff75f6fd2fb8d70fd04b0407e62e12e18f6a5`
+- `herdr-zcode-0.2.1.tgz`: `60,848` bytes, SHA-256 `9a7143b85988c41aa25435201099680f4a5f536d62bffa57c693e5aff489a552` (`27` packaged entries: `25` `package.json` `files` + `package.json` + `docs/README.md`; `20`-file `runtimeFingerprintSHA256` `4e3dee13373e793740a063e3ce5d910df1c2fb1f30117b506fbd11c617716d1e`; `19`-file `MULGAE_19_FILE_PACKAGE_SHA256` `a4b33f2fe3747919875c42324d859e5932a82ae052308532f5659dda4089e6e6`; `bin/herdr-zcode` SHA-256 `8d37454a1da4359c4ace7b4466e51ba8052b46fc67fe3f9d5be65fe58d7d44b2`)
+- `SHA256SUMS`: `88` bytes, SHA-256 `b9cb446ce530ae16e515c6b6f9781c6dcf07cd3a8ad4197ed2962ec53e3ceb87`
+- Package declarations: `"private": true`, `"license": "UNLICENSED"`, `"engines": {"node": ">=20"}`, dependency-free, no root `LICENSE`
+
+Existing `v0.2.0` / `ZCode Desktop < 4.2.1` hosts must upgrade in lockstep with
+`mulgae v0.1.29+` after `v0.1.25` VM acceptance (Host Upgrade #1).
 
 Require installed Node `>=20.0.0` and working npm. Before installation,
 disclose the resolved npm, effective configuration, and exact changes to
@@ -383,10 +395,10 @@ disclose the resolved npm, effective configuration, and exact changes to
 the scratch npm cache. Apply the shared backup policy for replacement and
 recheck the approved targets before writing. Set `verified_scratch` to the
 absolute approved scratch directory. Run the approved command from the
-verified payload directory for the dependency-free v0.2.0 archive:
+verified payload directory for the dependency-free v0.2.1 archive:
 
 ```sh
-npm install --global --prefix "$HOME/.local" --offline --ignore-scripts --no-audit --no-fund --update-notifier=false --cache "$verified_scratch/npm-cache" ./herdr-zcode-0.2.0.tgz
+npm install --global --prefix "$HOME/.local" --offline --ignore-scripts --no-audit --no-fund --update-notifier=false --cache "$verified_scratch/npm-cache" ./herdr-zcode-0.2.1.tgz
 ```
 
 A later archive with dependencies requires a proposal covering verified
@@ -414,28 +426,25 @@ reads Keychain, or contacts a provider.
 
 ### Paired skill
 
-When the selected tag contains `skills/use-herdr-zcode/`, use
-[Complete Paired-Skill Inventory](#complete-paired-skill-inventory).
-Resolve the exact tagged tree and fetch all regular skill files from that
-commit. Verify the Git blob identities, SHA-256, `name: use-herdr-zcode`
+Official `v0.2.1` bundles `skills/use-herdr-zcode/` inside the release tag
+(retiring the `v0.2.0`-only local fallback). Use
+[Complete Paired-Skill Inventory](#complete-paired-skill-inventory) with
+`inspect_skill_inventory.py --tree-sha <root-tree-sha> --skill-path skills/use-herdr-zcode`
+against the `v0.2.1` root Git tree SHA
+(`9b5ff75f6fd2fb8d70fd04b0407e62e12e18f6a5`), and fetch commit-pinned raw
+files from the peeled release commit
+(`6e53f3b5f5c3035a5ea89eb7febb54732e01db8d`). Verify the Git blob identities, SHA-256, `name: use-herdr-zcode`
 frontmatter, and complete source and destination trees. An absent, incomplete,
-ambiguous, or invalid tag inventory gives `freshness_unverifiable`.
+ambiguous, or invalid tag inventory gives `freshness_unverifiable` without
+falling back to a local snapshot.
 
-For v0.2.0 only, a separately approved local source may supply the skill.
-Use the two-file tree from local upstream commit
-`cb623084638b1e7f51fa08cdbf37f1c46838d217` or a local snapshot approved
-against the same pins:
+Verified `v0.2.1` official release-tag pins (`aquarium-skill-tree-sha256/v1`:
+`dde9998645d9afb943ae911c452213e1c54d58623a638cf7c31bab3efb560308`):
 
-| File | SHA-256 |
-| --- | --- |
-| `SKILL.md` | `f764400b83555eac9b883f5bd24c25ab64303a007da30b72b18ffa55aea3d653` |
-| `references/herdr-core.md` | `82e59c37dea243dab7cf8e3a0c9ca2740335c0aae7fc05d4e896053a20ea085a` |
-
-Verify both regular files, strict frontmatter, exact membership, and hashes.
-Keep snapshot checksum metadata outside the payload. Report a match as
-verified against the approved local source. Release-tag freshness remains
-`freshness_unverifiable`. A future tag with no subtree leaves the skill
-unresolved without automatically reusing this fallback.
+| File | Bytes | Git blob | SHA-256 |
+| --- | --- | --- | --- |
+| `SKILL.md` | `14,048` | `810e17fe535a13be47a35e632ab8bc8fcd6a19c9` | `b6e6be1d9dcf265251309eb69edae615868747a4a6e97d53f30a497e8f77bc7b` |
+| `references/herdr-core.md` | `5,618` | `ac2f9a908a400f8105a5bdb2ef3e61f0078a708f` | `90285d05d13383233c7f52453d731fdce1cb860f32b721bbecf40dfc3510b489` |
 
 Apply the shared duplicate, backup, and replacement approval rules. Recheck
 the targets, place the complete verified tree at

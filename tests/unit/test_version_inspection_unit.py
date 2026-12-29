@@ -201,13 +201,13 @@ def test_herdr_zcode_uses_hardened_native_version_call(
             == "0"
         )
         return subprocess.CompletedProcess(
-            args, 0, b'{"name":"herdr-zcode","version":"0.2.0+build.1"}', None
+            args, 0, b'{"name":"herdr-zcode","version":"0.2.1+build.1"}', None
         )
 
     monkeypatch.setattr(versions.subprocess, "run", run)
     assert versions.local_cli("herdr-zcode") == {
         "status": "observed",
-        "version": "0.2.0+build.1",
+        "version": "0.2.1+build.1",
         "path": "~/.local/bin/herdr-zcode",
     }
 
@@ -256,13 +256,13 @@ def test_herdr_zcode_version_accepts_path_when_canonical_parent_is_unavailable(
     def run(args, **kwargs):
         assert args == [str(path_bin / "herdr-zcode"), "--version", "--json"]
         return subprocess.CompletedProcess(
-            args, 0, b'{"name":"herdr-zcode","version":"0.2.0"}', None
+            args, 0, b'{"name":"herdr-zcode","version":"0.2.1"}', None
         )
 
     monkeypatch.setattr(versions.subprocess, "run", run)
     assert versions.local_cli("herdr-zcode") == {
         "status": "observed",
-        "version": "0.2.0",
+        "version": "0.2.1",
         "path": None,
     }
 
@@ -270,18 +270,18 @@ def test_herdr_zcode_version_accepts_path_when_canonical_parent_is_unavailable(
 @pytest.mark.parametrize(
     "response,status",
     [
-        ((0, b'{"version":"0.2.0"}'), "invalid_response"),
-        ((0, b'{"name":"another-tool","version":"0.2.0"}'), "invalid_response"),
-        ((0, b'{"name":{},"version":"0.2.0"}'), "invalid_response"),
+        ((0, b'{"version":"0.2.1"}'), "invalid_response"),
+        ((0, b'{"name":"another-tool","version":"0.2.1"}'), "invalid_response"),
+        ((0, b'{"name":{},"version":"0.2.1"}'), "invalid_response"),
         ((0, b'{"name":"herdr-zcode","version":[]}'), "invalid_response"),
         ((0, b"[]"), "invalid_response"),
         ((0, b"\xff"), "invalid_response"),
         (
-            (0, b'{"name":"herdr-zcode","version":"0.2.0","version":"9.9.9"}'),
+            (0, b'{"name":"herdr-zcode","version":"0.2.1","version":"9.9.9"}'),
             "invalid_response",
         ),
         (
-            (0, b'{"name":"herdr-zcode","version":"0.2.0","ignored":1e309}'),
+            (0, b'{"name":"herdr-zcode","version":"0.2.1","ignored":1e309}'),
             "invalid_response",
         ),
         ((7, b"SECRET_STDOUT"), "command_failed"),

@@ -16,8 +16,8 @@ original output in the private Job evidence. Exclude credentials from exports.
 Master supplies compatible `hc` and the intended already-running Core
 endpoint (`herdr-app` optional for `"default"` non-focus Space/Tab adoption;
 `headless_noop` otherwise), Sorage Channel readiness, Node/npm, the installed
-`herdr-zcode` wrapper and paired `use-herdr-zcode` skill, ZCode Desktop
-`>=3.18.2` and authentication for the selected provider CLIs. Legacy
+`herdr-zcode` wrapper (`>=v0.2.1` within `0.2.x`, single `core` runtime) and official release-tag paired `use-herdr-zcode` skill, ZCode Desktop
+`>=4.2.1` and authentication for the selected provider CLIs. Legacy
 `herdr-tui` and `dev-herdr` are retired (`ADR-0019`). Record actual tool
 identities and readiness.
 Use the [non-starting Core probes](../../../../plugins/aquarium/references/herdr-supervision.md#core-endpoint-and-readiness)

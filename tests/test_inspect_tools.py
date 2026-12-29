@@ -5073,6 +5073,35 @@ else:
         self.assertEqual(mulgae["probes"]["doctor"]["doctor_capability"], "supported")
         self.assertEqual(mulgae["status"], "configured")
 
+    def test_supported_herdr_zcode_version(self) -> None:
+        huge_component = "9" * 4301
+        for version in (
+            "0.2.1",
+            "v0.2.1",
+            "0.2.1+build.1",
+            "v0.2.99+meta.2",
+            f"v0.2.{huge_component}",
+        ):
+            with self.subTest(version=version):
+                self.assertTrue(inspect_tools.supported_herdr_zcode_version(version))
+        for version in (
+            None,
+            "",
+            "0.2.0",
+            "v0.2.0",
+            "0.1.99",
+            "0.2.1-rc.1",
+            "0.2.1-rc.1+build.1",
+            "0.2.01",
+            "0.2.1+",
+            "0.3.0",
+            "v0.3.0",
+            "1.0.0",
+            f"v{huge_component}.0.0",
+        ):
+            with self.subTest(version=version):
+                self.assertFalse(inspect_tools.supported_herdr_zcode_version(version))
+
     def test_mulgae_v0128_both_providers_are_configured(self) -> None:
         self.install_fake_tools(mulgae_configured_families=("zcode", "grok"))
         self.install_mulgae_config()

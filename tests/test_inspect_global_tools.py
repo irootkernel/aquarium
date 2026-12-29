@@ -29,10 +29,10 @@ import inspect_global_tools
 
 HERDR_ZCODE_VERSION = {
     "name": "herdr-zcode",
-    "version": "0.2.0",
-    "runtimes": ["tui", "core"],
+    "version": "0.2.1",
+    "runtimes": ["core"],
     "osc7501": True,
-    "minZcodeAppVersion": "3.18.2",
+    "minZcodeAppVersion": "4.2.1",
     "capabilities": [
         "core",
         "osc7501",
@@ -43,8 +43,8 @@ HERDR_ZCODE_VERSION = {
 }
 HERDR_ZCODE_DESKTOP = {
     "compatible": True,
-    "appVersion": "4.0.0",
-    "minZcodeAppVersion": "3.18.2",
+    "appVersion": "4.2.1",
+    "minZcodeAppVersion": "4.2.1",
     "nodeVersion": "24.21.0",
     "electronVersion": "44.7.0",
     "build": "SECRET_BUILD",
@@ -56,7 +56,7 @@ HERDR_ZCODE_DESKTOP_REFUSAL = {
     "message": "SECRET_MESSAGE",
     "appBundle": "/private/SECRET_BUNDLE",
     "appVersion": None,
-    "minZcodeAppVersion": "3.18.2",
+    "minZcodeAppVersion": "4.2.1",
 }
 
 
@@ -156,17 +156,17 @@ def test_herdr_zcode_hardened_probe_contract(
         "setup_supported": True,
         "installed": True,
         "status": "installed",
-        "version": "0.2.0",
+        "version": "0.2.1",
         "version_supported": True,
         "native_capabilities_verified": True,
-        "min_zcode_app_version": "3.18.2",
+        "min_zcode_app_version": "4.2.1",
         "version_probe": ok,
     }
     assert result["desktop"] == {
         "status": "compatible",
         "compatible": True,
-        "app_version": "4.0.0",
-        "min_zcode_app_version": "3.18.2",
+        "app_version": "4.2.1",
+        "min_zcode_app_version": "4.2.1",
         "node_version": "24.21.0",
         "electron_version": "44.7.0",
         "probe": ok,
@@ -227,9 +227,16 @@ def test_herdr_zcode_hardened_probe_contract(
 @pytest.mark.parametrize(
     "version,supported",
     [
-        ("9.4.0+build.1", True),
+        ("0.2.1", True),
+        ("v0.2.1", True),
+        ("0.2.1+build.1", True),
+        ("0.2.99+build.1", True),
+        ("0.2.0", False),
         ("0.1.99", False),
-        ("0.2.0-rc.1", False),
+        ("0.2.1-rc.1", False),
+        ("0.3.0", False),
+        ("1.0.0", False),
+        ("9.4.0+build.1", False),
     ],
 )
 def test_herdr_zcode_version_floor(herdr_zcode_inspection, version, supported):
@@ -249,13 +256,16 @@ def test_herdr_zcode_version_floor(herdr_zcode_inspection, version, supported):
     [
         ("name", {}, "invalid_response"),
         ("minZcodeAppVersion", 3.18, "invalid_response"),
-        ("minZcodeAppVersion", "03.18.2", "invalid_response"),
-        ("minZcodeAppVersion", "3.18.1", "invalid_response"),
-        ("runtimes", ["tui", {}], "invalid_response"),
+        ("minZcodeAppVersion", "04.2.1", "invalid_response"),
+        ("minZcodeAppVersion", "4.2.0", "invalid_response"),
+        ("minZcodeAppVersion", "3.18.2", "invalid_response"),
+        ("runtimes", ["core", {}], "invalid_response"),
         ("capabilities", ["core", []], "invalid_response"),
         ("osc7501", 1, "invalid_response"),
         ("osc7501", False, "missing_capabilities"),
         ("runtimes", ["tui"], "missing_capabilities"),
+        ("runtimes", ["tui", "core"], "missing_capabilities"),
+        ("runtimes", [], "missing_capabilities"),
         *[
             (
                 "capabilities",
@@ -363,6 +373,24 @@ def test_herdr_zcode_json_recursion_failure_isolated(
             "unverifiable",
             "invalid_response",
         ),
+        (
+            0,
+            {**HERDR_ZCODE_DESKTOP, "appVersion": "4.2.0"},
+            "unverifiable",
+            "invalid_response",
+        ),
+        (
+            0,
+            {**HERDR_ZCODE_DESKTOP, "minZcodeAppVersion": "4.2.0"},
+            "unverifiable",
+            "invalid_response",
+        ),
+        (
+            1,
+            {**HERDR_ZCODE_DESKTOP_REFUSAL, "minZcodeAppVersion": "3.18.2"},
+            "unverifiable",
+            "invalid_response",
+        ),
     ],
 )
 def test_herdr_zcode_desktop_refusal_is_redacted(
@@ -383,12 +411,12 @@ def test_herdr_zcode_disagreeing_verified_minimums_degrade_only_desktop(
     inspect, responses, calls, *_ = herdr_zcode_inspection
     responses[("herdr-zcode", "--version", "--json")] = (
         0,
-        {**HERDR_ZCODE_VERSION, "minZcodeAppVersion": "4.0.0"},
+        {**HERDR_ZCODE_VERSION, "minZcodeAppVersion": "4.3.0"},
     )
     result = inspect()
     assert [args[1] for args, _ in calls[:2]] == ["--version", "--check-desktop"]
     assert result["cli"]["status"] == "installed"
-    assert result["cli"]["min_zcode_app_version"] == "4.0.0"
+    assert result["cli"]["min_zcode_app_version"] == "4.3.0"
     assert result["desktop"]["status"] == "unverifiable"
     assert result["desktop"]["compatible"] is None
     assert result["desktop"]["min_zcode_app_version"] is None

@@ -84,7 +84,7 @@ HERDR_ZCODE_CAPABILITIES = {
     "prepareIsolated",
     "checkDesktop",
 }
-HERDR_ZCODE_DESKTOP_MINIMUM = (3, 18, 2)
+HERDR_ZCODE_DESKTOP_MINIMUM = (4, 2, 1)
 HERDR_ZCODE_NODE_MINIMUM = (20, 0, 0)
 HERDR_ZCODE_DESKTOP_REFUSALS = {
     "invalid_arguments",
@@ -503,7 +503,7 @@ def herdr_zcode_cli(
     version = (
         inspector.herdr_zcode_version_from_payload(payload) if probe["ok"] else None
     )
-    supported = inspector.herdr_zcode_version_at_least(version, (0, 2, 0))
+    supported = inspector.supported_herdr_zcode_version(version)
     minimum = None
     capabilities_verified = False
     if version is not None:
@@ -528,7 +528,8 @@ def herdr_zcode_cli(
         capabilities_verified = (
             well_typed
             and osc
-            and {"tui", "core"}.issubset(runtimes)
+            and {"core"}.issubset(runtimes)
+            and "tui" not in runtimes
             and HERDR_ZCODE_CAPABILITIES.issubset(capabilities)
         )
         if not capabilities_verified:

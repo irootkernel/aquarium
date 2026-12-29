@@ -117,6 +117,7 @@ MULGAE_PREREQUISITE_CODES = {
 MULGAE_MCP_TOOL_TIMEOUT_SEC = 7501
 MAX_COMMAND_TIMEOUT_SECONDS = 86_400.0
 PODWAY_MINIMUM_VERSION = (0, 2, 20)
+HERDR_ZCODE_MINIMUM_VERSION = (0, 2, 1)
 CONFLICT_STATUSES = {"DD", "AU", "UD", "UA", "DU", "AA", "UU"}
 CANONICAL_NUMERIC_COMPONENT = r"(?:0|[1-9][0-9]*)"
 CANONICAL_SEMVER = re.compile(
@@ -1132,6 +1133,20 @@ def supported_mulgae_version(version: str | None) -> bool:
     if not version:
         return False
     major, minor, patch = MULGAE_MINIMUM_VERSION
+    match = re.fullmatch(
+        rf"v?{major}\.{minor}\.({CANONICAL_NUMERIC_COMPONENT})"
+        r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
+        version,
+    )
+    return bool(
+        match and canonical_numeric_components_at_least((match.group(1),), (patch,))
+    )
+
+
+def supported_herdr_zcode_version(version: str | None) -> bool:
+    if not isinstance(version, str) or not version:
+        return False
+    major, minor, patch = HERDR_ZCODE_MINIMUM_VERSION
     match = re.fullmatch(
         rf"v?{major}\.{minor}\.({CANONICAL_NUMERIC_COMPONENT})"
         r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
