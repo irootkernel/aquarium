@@ -20,7 +20,7 @@ Ruby and Python validation is limited to objective package structure and executa
 - Host-tool-independent dirty-worktree-safe deploy packaging gate (Tier-2): `make test-deploy` (Gaori `deploy`)
 - Fail-closed native host CLI release verification gate (Tier-3): `make test-release` (Gaori `test-release`)
 - Podway v0.2.20 compatibility in a disposable checkout: `PODWAY_BIN=<absolute-path> make test-podway-compat`
-- Gaori v0.1.20+ through v0.2.x compatibility: `GAORI_BIN=<absolute-physical-path> make test-gaori-compat`
+- Gaori v0.2.1+ within v0.2.x compatibility: `GAORI_BIN=<absolute-physical-path> make test-gaori-compat`
 - Sanho v0.2.11+ compatibility: `SANHO_BIN=<absolute-physical-path> make test-sanho-compat`
 - Explicit manual guest acceptance: `AQUARIUM_VM_REQUEST=<absolute-request-path> make test-vm`
 
@@ -597,39 +597,49 @@ success cannot establish installed adaptive functionality.
 Run `GAORI_BIN=<absolute-physical-executable> make test-gaori-compat` when
 changing Gaori support, its adapter or the documented analysis handoffs. This
 explicit target is outside ordinary `make test`. It accepts supported Gaori
-releases (`v0.1.20+` through `v0.2.x`, rejecting `< v0.1.20`, `v0.3+`,
-prereleases, and malformed strings), never downloads, builds or installs a tool,
-and records the copied executable's SHA-256. Record the verified source commit
-alongside that digest; a version string alone does not prove source identity.
+releases (`v0.2.1+` within `v0.2.x`, rejecting `<= v0.1.x`, `v0.2.0`, `v0.3.0+`,
+`1.0.0+`, prereleases, `+build`, leading zeros, and malformed strings), never
+downloads, builds or installs a tool, and records the copied executable's
+SHA-256. Record the verified source commit alongside that digest; a version
+string alone does not prove source identity.
 
-To verify the `v0.1.20` baseline, build from official commit
-`671b08e79d5fd8424e44d2b98864484178d2480e` (or the verified release commit for a
-later supported `v0.1.x` or `v0.2.x` binary) using Go 1.27.1 or newer. Use a Git
-archive of that exact commit in a unique physical `/tmp` directory, with private
-`GOPATH`, `GOMODCACHE`, `GOCACHE`, `GOTMPDIR` and `TMPDIR`, plus `GOENV=off`,
-`GOWORK=off` and `GOTOOLCHAIN=local`. Build `./cmd/gaori` with `go build -trimpath`
-and an explicit output path. Dependency downloads require their own network
-authority. Use `GOFLAGS=-modcacherw` so the owned module cache can be removed
-with the rest of the build directory. Install nothing on PATH.
+To verify the `v0.2.1` baseline, build from official commit
+`d87bbfe98b5cf6ecbaa8d84e0f78a41ad3b6fd16` (tag `0a0cbc62dcf999179a62be63cfa7cb7eb9891233`,
+or the verified release commit for a later supported `v0.2.x` binary) using Go
+1.27.1 or newer. Use a Git archive of that exact commit in a unique physical
+`/tmp` directory, with private `GOPATH`, `GOMODCACHE`, `GOCACHE`, `GOTMPDIR`
+and `TMPDIR`, plus `GOENV=off`, `GOWORK=off` and `GOTOOLCHAIN=local`. Build
+`./cmd/gaori` with `go build -trimpath` and an explicit output path. Dependency
+downloads require their own network authority. Use `GOFLAGS=-modcacherw` so the
+owned module cache can be removed with the rest of the build directory. Install
+nothing on PATH.
 
 The runner uses a private home and disposable repository/config/rules under
 `/tmp`, then removes its own fixtures. An owned enclosing Git repository checks
 that the fixture does not inherit ancestor provenance or change its index;
 `GIT_CEILING_DIRECTORIES` and `GIT_OPTIONAL_LOCKS=0` bound native Git probes.
-It covers Aquarium's actual version/config adapter (including additive
-`version --json` `read_schemas`/`errors` and R1-07 exact-schema-value dual-read
-decoding across released flat shapes, advertised `gaori.<document>/v1`
-envelopes, and `gaori.error/v1` fail-closed handling); configured and ad-hoc
-execution; summarize's inferred result; early,
-middle and late failures in a log larger than 256 KiB; raw digests, absolute spans
-and redacted excerpts; full-log detection and redaction sampling without new
-artifacts; passing large logs and actual record truncation; malformed UTF-8
-failure/warning hashes and native proposal/insights consumption; full-log rule
-overmatch detection; and rejection of an oversized legacy proposal selection
-without writing a proposal. Live `v0.2.0` (`OBSRV-006`) binary verification
-remains separate until that release cuts over. It uses synthetic logs rather than
-repository tests, credentials, provider requests or previous runtime evidence.
-It measures no memory ceiling and makes no constant-memory claim.
+It covers Aquarium's actual version/config adapter (requiring `v0.2.1+`,
+`"capabilities": ["context_refs"]`, all nine `read_schemas[]`, all 14 static
+`errors[]`, `gaori.<document>/v1` envelopes across all nine read-only CLI
+commands, and `gaori.error/v1` fail-closed handling); configured and ad-hoc
+execution; summarize's inferred result; `gaori-status.v1`, `attempt_id`
+matching across `status.json`/`summary.json`, and per-failure `excerpt_sha256`
+verification; correlation `context_refs` (`--context-ref` + CLI-only ambient
+`AQUARIUM_CONTEXT`, omitted from `summary.json`), `runs list --context-ref`,
+and bounded `run_ref`; `--attempt-id` binding and `attempt_mismatch` exit `3`;
+`runs list` pagination (`--limit 0` exit `2` `invalid_arguments`, `--limit 1` +
+`--cursor`); scoped `--run-id` excerpt namespacing
+(`excerpts/<command-id>-<failure-id>.log`), `runs list --scope scoped`, and
+`clean --scope scoped` (`--all --dry-run` 6-field `CleanupResult` JSON with `dry_run: true` and `removed_runs: 0`, `--older-than` exit
+`2`); early, middle and late failures in a log larger than 256 KiB; raw
+digests, absolute spans and redacted excerpts; full-log detection and redaction
+sampling without new artifacts; passing large logs and actual record
+truncation; malformed UTF-8 failure/warning hashes and native
+proposal/insights consumption; full-log rule overmatch detection; and rejection
+of an oversized legacy proposal selection without writing a proposal. It uses
+synthetic logs rather than repository tests, credentials, provider requests or
+previous runtime evidence. It measures no memory ceiling and makes no
+constant-memory claim.
 
 Installed manual verification remains separate: in the dedicated UTM VM,
 verify fresh discovery of both matching skills, command and transport selection,

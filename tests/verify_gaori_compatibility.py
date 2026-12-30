@@ -1,4 +1,4 @@
-"""Exercise supported Gaori releases (v0.1.20+ through v0.2.x) with disposable Aquarium fixtures."""
+"""Exercise supported Gaori releases (v0.2.1+ within v0.2.x) with disposable Aquarium fixtures."""
 
 from __future__ import annotations
 
@@ -22,6 +22,24 @@ import inspect_tools
 GAORI_READ_SCHEMAS = inspect_tools.GAORI_READ_SCHEMAS
 GAORI_FLAT_SCHEMAS = inspect_tools.GAORI_FLAT_SCHEMAS
 GAORI_ERROR_SCHEMA = inspect_tools.GAORI_ERROR_SCHEMA
+GAORI_V021_ERROR_CODES = frozenset(
+    {
+        "artifact_integrity_error",
+        "attempt_mismatch",
+        "config_invalid",
+        "config_not_found",
+        "config_path_not_found",
+        "cursor_invalid",
+        "excerpt_unverified_legacy",
+        "failure_not_found",
+        "input_unreadable",
+        "internal_error",
+        "invalid_arguments",
+        "publish_in_progress",
+        "run_not_finished",
+        "run_not_found",
+    }
+)
 
 
 def require(condition: bool, message: str) -> None:
@@ -65,46 +83,63 @@ def parse_version_handshake(
         isinstance(version, str) and inspect_tools.supported_gaori_version(version),
         f"unsupported Gaori version: {version!r}",
     )
+    capabilities = payload.get("capabilities")
+    require(
+        isinstance(capabilities, list)
+        and all(isinstance(entry, str) for entry in capabilities)
+        and "context_refs" in capabilities,
+        "version --json capabilities must include 'context_refs'",
+    )
+    read_schemas = payload.get("read_schemas")
+    require(isinstance(read_schemas, list), "read_schemas must be a list")
     advertised_read_schemas: dict[str, str] = {}
-    if "read_schemas" in payload:
-        read_schemas = payload["read_schemas"]
-        require(isinstance(read_schemas, list), "read_schemas must be a list")
-        for entry in read_schemas:
-            require(isinstance(entry, dict), "read_schemas entry must be an object")
-            command = entry.get("command")
-            schema = entry.get("schema")
-            require(
-                isinstance(command, str)
-                and command in GAORI_READ_SCHEMAS
-                and schema == GAORI_READ_SCHEMAS[command],
-                f"unexpected read_schemas entry: {entry!r}",
-            )
-            advertised_read_schemas[command] = schema
-    errors_table: list[dict[str, Any]] = []
-    if "errors" in payload:
-        errors = payload["errors"]
+    for entry in read_schemas:
+        require(isinstance(entry, dict), "read_schemas entry must be an object")
+        command = entry.get("command")
+        schema = entry.get("schema")
         require(
-            isinstance(errors, list) and bool(errors), "errors must be a non-empty list"
+            isinstance(command, str)
+            and command in GAORI_READ_SCHEMAS
+            and command not in advertised_read_schemas
+            and schema == GAORI_READ_SCHEMAS[command],
+            f"unexpected read_schemas entry: {entry!r}",
         )
-        for entry in errors:
+        advertised_read_schemas[command] = schema
+    require(
+        set(advertised_read_schemas) == set(GAORI_READ_SCHEMAS),
+        f"read_schemas must advertise all 9 observation commands, got {sorted(advertised_read_schemas)}",
+    )
+    errors = payload.get("errors")
+    require(
+        isinstance(errors, list) and bool(errors), "errors must be a non-empty list"
+    )
+    errors_table: list[dict[str, Any]] = []
+    error_codes: set[str] = set()
+    for entry in errors:
+        require(
+            isinstance(entry, dict)
+            and isinstance(entry.get("code"), str)
+            and bool(inspect_tools.GAORI_ERROR_CODE_RE.fullmatch(entry["code"]))
+            and type(entry.get("retryable")) is bool,
+            f"invalid errors table entry: {entry!r}",
+        )
+        if entry["code"] == "publish_in_progress":
             require(
-                isinstance(entry, dict)
-                and isinstance(entry.get("code"), str)
-                and bool(inspect_tools.GAORI_ERROR_CODE_RE.fullmatch(entry["code"]))
-                and type(entry.get("retryable")) is bool,
-                f"invalid errors table entry: {entry!r}",
+                entry["retryable"] is True,
+                "publish_in_progress must be retryable",
             )
-            if entry["code"] == "publish_in_progress":
-                require(
-                    entry["retryable"] is True,
-                    "publish_in_progress must be retryable",
-                )
-            else:
-                require(
-                    entry["retryable"] is False,
-                    f"{entry['code']} must not be retryable",
-                )
-            errors_table.append(entry)
+        else:
+            require(
+                entry["retryable"] is False,
+                f"{entry['code']} must not be retryable",
+            )
+        error_codes.add(entry["code"])
+        errors_table.append(entry)
+    missing_errors = sorted(GAORI_V021_ERROR_CODES - error_codes)
+    require(
+        not missing_errors,
+        f"errors table missing v0.2.1 codes: {missing_errors}",
+    )
     assert isinstance(version, str)
     return version, advertised_read_schemas, errors_table
 
@@ -176,11 +211,16 @@ def verify(binary: Path) -> None:
         index_before = parent_index.read_bytes()
         passed = []
 
-        def run(*args: str, code: int = 0) -> dict:
+        def run(
+            *args: str,
+            code: int = 0,
+            extra_env: dict[str, str] | None = None,
+        ) -> dict:
+            call_env = env if extra_env is None else {**env, **extra_env}
             result = subprocess.run(
                 [str(executable), "--json", "--repo", str(repo), *args],
                 cwd=repo,
-                env=env,
+                env=call_env,
                 capture_output=True,
                 text=True,
                 timeout=30,
@@ -286,6 +326,26 @@ def verify(binary: Path) -> None:
                 status["summary_sha256"] == digest(summary_bytes),
                 "summary digest mismatch",
             )
+            require(
+                status.get("schema") == "gaori-status.v1",
+                f"status schema mismatch: {status.get('schema')!r}",
+            )
+            require(
+                isinstance(status.get("attempt_id"), str)
+                and bool(status["attempt_id"])
+                and summary.get("attempt_id") == status["attempt_id"],
+                "status/summary attempt_id missing or mismatched",
+            )
+            require(
+                "context_refs" not in summary,
+                "summary must omit context_refs",
+            )
+            for failure in summary["failures"] or []:
+                excerpt_bytes = (summary_path.parent / failure["excerpt"]).read_bytes()
+                require(
+                    failure.get("excerpt_sha256") == digest(excerpt_bytes),
+                    f"excerpt_sha256 mismatch for {failure.get('id')}",
+                )
             for kind in ("failure", "warning"):
                 hashes = signature_hashes(summary[kind + "s"] or [])
                 require(
@@ -338,7 +398,7 @@ def verify(binary: Path) -> None:
             "parsers list",
             "parsers",
             "list",
-            require_envelope="parsers list" in advertised_read_schemas,
+            require_envelope=True,
         )
         require(
             isinstance(parsers_list.get("parsers"), list)
@@ -349,7 +409,7 @@ def verify(binary: Path) -> None:
             "parsers catalog",
             "parsers",
             "catalog",
-            require_envelope="parsers catalog" in advertised_read_schemas,
+            require_envelope=True,
         )
         require(
             parsers_catalog.get("schema_version") == "gaori-parser-catalog.v1"
@@ -365,7 +425,7 @@ def verify(binary: Path) -> None:
             "parsers",
             "detect",
             "input.log",
-            require_envelope="parsers detect" in advertised_read_schemas,
+            require_envelope=True,
         )
         require(
             detected["scanned_bytes"] == len(raw) == detected["total_bytes"]
@@ -378,7 +438,7 @@ def verify(binary: Path) -> None:
             "check",
             "--sample",
             "input.log",
-            require_envelope="config check" in advertised_read_schemas,
+            require_envelope=True,
         )
         require(
             type(config_checked.get("schema_version")) is int,
@@ -434,7 +494,7 @@ def verify(binary: Path) -> None:
             "runs",
             "stats",
             "unit",
-            require_envelope="runs stats" in advertised_read_schemas,
+            require_envelope=True,
         )
         require(
             stats.get("schema") == "gaori-command-stats.v1"
@@ -449,7 +509,7 @@ def verify(binary: Path) -> None:
             "unit",
             "--elapsed-ms",
             "500",
-            require_envelope="runs estimate" in advertised_read_schemas,
+            require_envelope=True,
         )
         require(
             estimate.get("schema") == "gaori-command-estimate.v1"
@@ -460,7 +520,7 @@ def verify(binary: Path) -> None:
             "runs list",
             "runs",
             "list",
-            require_envelope="runs list" in advertised_read_schemas,
+            require_envelope=True,
         )
         require(
             runs_listed.get("skipped_runs") == 0
@@ -474,7 +534,7 @@ def verify(binary: Path) -> None:
             "--summary",
             configured_summary_rel,
             "F003",
-            require_envelope=detected_version.startswith("v0.2."),
+            require_envelope=True,
         )
         require(
             summary_excerpt.get("failure_id") == "F003",
@@ -558,6 +618,182 @@ def verify(binary: Path) -> None:
                 )
                 require_excerpt(enveloped_excerpt["content"].encode(), blocks[2])
             record("i4-observation-envelope-and-error-contract")
+
+        # v0.2.1 correlation context_refs, bounded run_ref, --attempt-id, pagination,
+        # scoped --run-id excerpt namespacing, and clean --scope contracts.
+        source.write_bytes(raw)
+        explicit_ref = "aq:aquarium:task:TASK-355"
+        ambient_ref = "aq:podway:session:compat-1"
+        ctx_result = run(
+            "run",
+            "unit",
+            "--context-ref",
+            explicit_ref,
+            code=7,
+            extra_env={"AQUARIUM_CONTEXT": json.dumps({"v": 1, "refs": [ambient_ref]})},
+        )
+        ctx_summary, ctx_status, _ = artifacts(ctx_result, raw)
+        expected_refs = [explicit_ref, ambient_ref]
+        require(
+            ctx_status.get("context_refs") == expected_refs,
+            f"status context_refs mismatch: {ctx_status.get('context_refs')!r}",
+        )
+        ctx_attempt_id = ctx_status["attempt_id"]
+        ctx_listed, _ = run_read(
+            "runs list",
+            "runs",
+            "list",
+            "--context-ref",
+            explicit_ref,
+            require_envelope=True,
+        )
+        ctx_rows = ctx_listed.get("runs") or []
+        require(
+            len(ctx_rows) == 1
+            and ctx_rows[0].get("context_refs") == expected_refs
+            and ctx_rows[0].get("run_ref")
+            == f"aq:gaori:run:{ctx_rows[0]['native_id']}",
+            f"runs list --context-ref mismatch: {ctx_rows!r}",
+        )
+        ctx_native_id = ctx_rows[0]["native_id"]
+        ctx_shown, _ = run_read(
+            "runs show",
+            "runs",
+            "show",
+            "--attempt-id",
+            ctx_attempt_id,
+            ctx_native_id,
+            require_envelope=True,
+        )
+        require(
+            ctx_shown.get("context_refs") == expected_refs
+            and ctx_shown.get("run_ref") == f"aq:gaori:run:{ctx_native_id}"
+            and ctx_shown.get("attempt_id") == ctx_attempt_id,
+            "runs show --attempt-id or context_refs/run_ref mismatch",
+        )
+        bound_excerpt, _ = run_read(
+            "excerpt",
+            "excerpt",
+            "--attempt-id",
+            ctx_attempt_id,
+            ctx_native_id,
+            "F003",
+            require_envelope=True,
+        )
+        f003 = next(row for row in ctx_summary["failures"] if row["id"] == "F003")
+        require(
+            bound_excerpt.get("digest_status") == "verified"
+            and bound_excerpt.get("excerpt_sha256") == f003["excerpt_sha256"],
+            "excerpt --attempt-id digest mismatch",
+        )
+        mismatch_error = decode_error_payload(
+            run(
+                "excerpt",
+                "--attempt-id",
+                "00000000-0000-0000-0000-000000000000",
+                ctx_native_id,
+                "F003",
+                code=3,
+            )
+        )
+        require(
+            mismatch_error["code"] == "attempt_mismatch"
+            and mismatch_error["retryable"] is False,
+            f"unexpected attempt_mismatch error: {mismatch_error!r}",
+        )
+        limit_zero_error = decode_error_payload(
+            run("runs", "list", "--limit", "0", code=2)
+        )
+        require(
+            limit_zero_error["code"] == "invalid_arguments"
+            and limit_zero_error["retryable"] is False,
+            f"unexpected --limit 0 error: {limit_zero_error!r}",
+        )
+        page1, page1_env = run_read(
+            "runs list", "runs", "list", "--limit", "1", require_envelope=True
+        )
+        cursor = ((page1_env or {}).get("page") or {}).get("next_cursor")
+        require(
+            len(page1.get("runs") or []) == 1
+            and isinstance(cursor, str)
+            and bool(cursor),
+            "runs list --limit 1 did not return next_cursor",
+        )
+        page2, _ = run_read(
+            "runs list",
+            "runs",
+            "list",
+            "--limit",
+            "1",
+            "--cursor",
+            cursor,
+            require_envelope=True,
+        )
+        require(
+            len(page2.get("runs") or []) == 1
+            and page2["runs"][0]["native_id"] != page1["runs"][0]["native_id"],
+            "runs list --cursor did not advance",
+        )
+        scoped_result = run("--run-id", "compat-scope-1", "run", "unit", code=7)
+        scoped_summary, _, scoped_summary_path = artifacts(scoped_result, raw)
+        scoped_f001 = next(
+            row for row in scoped_summary["failures"] if row["id"] == "F001"
+        )
+        require(
+            scoped_f001.get("excerpt") == "excerpts/unit-F001.log"
+            and (scoped_summary_path.parent / scoped_f001["excerpt"]).is_file(),
+            f"scoped excerpt not namespaced: {scoped_f001.get('excerpt')!r}",
+        )
+        scoped_listed, _ = run_read(
+            "runs list",
+            "runs",
+            "list",
+            "--scope",
+            "scoped",
+            "--run-id",
+            "compat-scope-1",
+            require_envelope=True,
+        )
+        require(
+            len(scoped_listed.get("runs") or []) == 1
+            and scoped_listed["runs"][0].get("run_id") == "compat-scope-1",
+            "runs list --scope scoped did not return compat-scope-1",
+        )
+        clean_dry = run(
+            "clean",
+            "--scope",
+            "scoped",
+            "--run-id",
+            "compat-scope-1",
+            "--all",
+            "--dry-run",
+        )
+        expected_clean_keys = {
+            "dry_run",
+            "selected_runs",
+            "selected_bytes",
+            "removed_runs",
+            "removed_bytes",
+            "skipped_runs",
+        }
+        require(
+            isinstance(clean_dry, dict)
+            and set(clean_dry) == expected_clean_keys
+            and clean_dry.get("dry_run") is True
+            and type(clean_dry.get("selected_runs")) is int
+            and clean_dry["selected_runs"] >= 1
+            and type(clean_dry.get("selected_bytes")) is int
+            and clean_dry["selected_bytes"] >= 0
+            and type(clean_dry.get("removed_runs")) is int
+            and clean_dry["removed_runs"] == 0
+            and type(clean_dry.get("removed_bytes")) is int
+            and clean_dry["removed_bytes"] == 0
+            and type(clean_dry.get("skipped_runs")) is int
+            and clean_dry["skipped_runs"] >= 0,
+            f"clean --scope --dry-run CleanupResult mismatch: {clean_dry!r}",
+        )
+        run("clean", "--scope", "scoped", "--older-than", "1d", "--dry-run", code=2)
+        record("v021-context-refs-attempt-paging-scoped-and-clean")
 
         source.write_bytes(raw)
         proposal = run(

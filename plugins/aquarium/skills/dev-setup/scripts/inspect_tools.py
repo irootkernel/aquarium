@@ -92,6 +92,7 @@ ZCODE_MCP_STRIPPED_OR_INVALID_KEYS = frozenset(
 )
 DOLGORAE_MINIMUM_VERSION = (0, 2, 1)
 DOLGORAE_API_VERSION = "v2"
+GAORI_MINIMUM_VERSION = (0, 2, 1)
 HAERYONG_MINIMUM_VERSION = (0, 1, 1)
 MULGAE_MINIMUM_VERSION = (0, 1, 29)
 SANHO_MINIMUM_VERSION = (0, 2, 11)
@@ -174,6 +175,7 @@ GAORI_SKILL_FILES = (
     "references/existing-logs.md",
     "references/fallbacks.md",
     "references/lifecycle.md",
+    "references/read-json.md",
     "references/recovery.md",
     "references/retention.md",
 )
@@ -935,12 +937,13 @@ def supported_dolgorae_version(version: str | None) -> bool:
 def supported_gaori_version(version: str | None) -> bool:
     if not isinstance(version, str) or not version:
         return False
-    match = re.fullmatch(rf"v?0\.(1|2)\.({CANONICAL_NUMERIC_COMPONENT})", version)
-    if not match:
-        return False
-    if match.group(1) == "2":
-        return True
-    return canonical_numeric_components_at_least((match.group(2),), (20,))
+    major, minor, patch = GAORI_MINIMUM_VERSION
+    match = re.fullmatch(
+        rf"v?{major}\.{minor}\.({CANONICAL_NUMERIC_COMPONENT})", version
+    )
+    return bool(
+        match and canonical_numeric_components_at_least((match.group(1),), (patch,))
+    )
 
 
 def parse_gaori_error_envelope(payload: Any) -> dict[str, Any] | None:

@@ -1124,8 +1124,21 @@ def test_haeryong_version_from_envelope_direct(payload, expected_binary):
         ),
         (
             {
+                "name": "gaori",
+                "version": "v0.2.1",
+                "capabilities": ["context_refs"],
+                "read_schemas": [
+                    {"command": "config check", "schema": "gaori.config-check/v1"},
+                ],
+                "errors": [{"code": "publish_in_progress", "retryable": True}],
+            },
+            "observed",
+            "v0.2.1",
+        ),
+        (
+            {
                 "schema": "gaori.error/v1",
-                "tool_version": "v0.2.0",
+                "tool_version": "v0.2.1",
                 "error": {"code": "internal_error", "retryable": False},
             },
             "invalid_response",
@@ -1156,6 +1169,20 @@ def test_gaori_v02_version_comparison():
             {"status": "observed", "version": "v0.2.0"},
         )
         == "update_available"
+    )
+    assert (
+        versions.comparison(
+            {"status": "observed", "version": "v0.2.0"},
+            {"status": "observed", "version": "v0.2.1"},
+        )
+        == "update_available"
+    )
+    assert (
+        versions.comparison(
+            {"status": "observed", "version": "v0.2.1"},
+            {"status": "observed", "version": "v0.2.1"},
+        )
+        == "current"
     )
     assert (
         versions.comparison(

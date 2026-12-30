@@ -513,11 +513,11 @@ stay under their existing owners.
 
 Official source: `https://github.com/irootkernel/gaori`
 
-Supported release line: stable `v0.1.20` (`v0.1.x`) through `v0.2.x` across all four supported hosts (`agy`, `claude`, `codex`, and `zcode`), superseding deprecated `aquarium-for-claude`. Resolve the newest non-draft, non-prerelease tag in that range. Reject versions below `v0.1.20`, `v0.3+`, prereleases, and malformed version strings. Use the same exact tag for the CLI and its optional `use-gaori` and `use-gaori-status` skills. Widening admission to `v0.2.x` keeps the `.v13` global and `.v29` repository inspector schemas unchanged.
+Supported release line: stable `v0.2.1` through `v0.2.x` across all four supported hosts (`agy`, `claude`, `codex`, and `zcode`), superseding deprecated `aquarium-for-claude`. Resolve the newest non-draft, non-prerelease tag in that range. Reject `<= v0.1.x` (including `v0.1.20` and `v0.1.21`), `v0.2.0`, `v0.3.0+`, `1.0.0+`, prereleases, `+build`, leading zeros, and malformed version strings. Use the same exact tag for the CLI and its optional `use-gaori` (`8` files, adding `references/read-json.md`) and `use-gaori-status` (`1` file) skills. Raising the floor to `v0.2.1` keeps the `.v13` global and `.v29` repository inspector schemas unchanged. Official `v0.2.1` metadata (published `2026-12-27T16:25:12Z`, source-only Go release with `assets: []`): annotated tag `0a0cbc62dcf999179a62be63cfa7cb7eb9891233`, peeled commit `d87bbfe98b5cf6ecbaa8d84e0f78a41ad3b6fd16`, root Git tree `188a6f739f78cf174b07c398afaf37989bff06d1`, `skills/use-gaori/` tree `058f02441bd8049d9fc262ad35a0b6b5f8c77d47` (`aquarium-skill-tree-sha256/v1`: `1965ac6c4ff8779dfa3caee75600fc7485adff3640cb0fb1350aa385e5c21dea`), and `skills/use-gaori-status/` tree `ed86edbebfb354bfe96619794390ea1f59ffa559` (`aquarium-skill-tree-sha256/v1`: `914fad9bd29d3f51e988afcda1c899dbf2b4e8e8c91496a75c10010e5b6d26a6`).
 
-`gaori version --json` retains `name` and a single-`v`-prefixed `version` (with no source commit identity) while additively exposing `read_schemas[]` and the 14-code static `errors[]` table (`publish_in_progress` is the sole `retryable: true` entry). MCP `serverInfo.version` uses the internal version representation. Retained manifests from the historical development producer carry their original source commit and executable checksum identities; they do not describe a producer supplied by the supported release. Verify each transport independently: a CLI on PATH does not prove the attached server version, and a missing CLI does not disable connected MCP execution. If host initialization metadata is unavailable, report the MCP version as unverified and follow the requesting repository's pinned-tool policy.
+`gaori version --json` retains `name` and a single-`v`-prefixed `version` (with no source commit identity) while exposing `"capabilities": ["context_refs"]`, all nine `read_schemas[]`, and the 14-code static `errors[]` table (`publish_in_progress` is the sole `retryable: true` entry). MCP `serverInfo.version` uses the internal version representation. Retained manifests from the historical development producer carry their original source commit and executable checksum identities; they do not describe a producer supplied by the supported release. Verify each transport independently: a CLI on PATH does not prove the attached server version, and a missing CLI does not disable connected MCP execution. If host initialization metadata is unavailable, report the MCP version as unverified and follow the requesting repository's pinned-tool policy.
 
-Building Gaori (`v0.1.20+` through `v0.2.x`) from source requires Go 1.27.1 or newer. Check the available toolchain before proposing `go install`.
+Building Gaori (`v0.2.1` through `v0.2.x`) from source requires Go 1.27.1 or newer. Check the available toolchain before proposing `go install`.
 
 Install an approved tag:
 
@@ -535,23 +535,25 @@ If the target already exists, compare it with the verified source, show the comp
 
 Discover required checks from repository instructions, task runners, manifests, and CI before proposing `.gaori/tester.yaml` schema version 2. Map each configured command ID to an existing argv array, non-empty tags, explicit parser, and timeout. Use `gaori --json parsers list` as the authoritative live registry before selecting a parser. Use `gaori --json parsers catalog` (`gaori-parser-catalog.v1`, or `data.schema_version: "gaori-parser-catalog.v1"` inside a `gaori.parsers-catalog/v1` envelope) for each label's code-owned support tier and output family. `dart-test`, `patrol`, `dotnet-test` and `gradle-test` are Experimental; their bounded summaries may require manual confirmation. Use `gaori --json parsers detect <raw-log>` only to diagnose an explicitly selected existing log: it reports candidates without selecting a parser, loading configuration, creating evidence, or changing the command result. Do not add secrets, absolute paths, or machine-specific arguments to portable configuration.
 
-### Read-only CLI JSON dual-read (I4 observation envelope)
+### Read-only CLI JSON cutover and dual-read (I4 observation envelope)
 
-Across `v0.1.20+` (`v0.1.x`) and `v0.2.x`, read-only Gaori `--json` commands transition from released flat JSON documents to I4 observation envelopes (`{schema, tool_version, source: {revision}, data}`, plus `page: {next_cursor}` for `runs list`). Consumers apply R1-07 exact-schema-value decoding across the nine locked `gaori.<document>/v1` schemas:
+In `v0.2.1+` (`v0.2.x`), all nine read-only CLI `--json` commands emit I4 observation envelopes (`{schema, tool_version, source: {revision}, data}`, plus `page: {next_cursor}` for `runs list`). Consumers apply R1-07 exact-schema-value decoding across the nine locked `gaori.<document>/v1` schemas (retaining R1-07 exact-schema-value flat fallback in shared helper decoding for pre-cutover payloads and fixtures):
 
 | Command | Envelope `schema` | Notes |
 | --- | --- | --- |
 | `config check` | `gaori.config-check/v1` | Preserves integer `data.schema_version` |
-| `excerpt` | `gaori.excerpt/v1` | Enveloped for run-addressed calls in Stage 1 (`v0.1.21`) and legacy paths at `v0.2.0` |
+| `excerpt` | `gaori.excerpt/v1` | Enveloped for both run-addressed (with optional `--attempt-id`) and local `--summary` calls (64 KiB regular-file limit) |
 | `parsers catalog` | `gaori.parsers-catalog/v1` | Preserves `data.schema_version: "gaori-parser-catalog.v1"` |
 | `parsers detect` | `gaori.parsers-detect/v1` | Local repository diagnosis only |
 | `parsers list` | `gaori.parsers-list/v1` | Authoritative live parser registry |
-| `runs estimate` | `gaori.runs-estimate/v1` | Flat shape uses top-level `"schema": "gaori-command-estimate.v1"` (moves to `data.schema` when enveloped) |
-| `runs list` | `gaori.runs-list/v1` | At `v0.2.0` cutover: default limit 20, cap 50, rejects `--limit 0` (exit 2), adds keyset `--cursor` and `page.next_cursor` |
-| `runs show` | `gaori.runs-show/v1` | Enveloped starting in Stage 1 (`v0.1.21`) |
-| `runs stats` | `gaori.runs-stats/v1` | Flat shape uses top-level `"schema": "gaori-command-stats.v1"` (moves to `data.schema` when enveloped) |
+| `runs estimate` | `gaori.runs-estimate/v1` | Legacy flat identifier moves to `data.schema: "gaori-command-estimate.v1"` |
+| `runs list` | `gaori.runs-list/v1` | Default limit 20, cap 50, rejects `--limit 0` (exit 2), keyset `--cursor` / `page.next_cursor`, `--scope standalone\|scoped\|all`, `--run-id <id>`, `--include-running`, single-flag `--context-ref <ref>`, nullable `liveness`/`run_id`, `context_refs`, and bounded `run_ref` |
+| `runs show` | `gaori.runs-show/v1` | Exact native-ID observation with optional `--attempt-id`, `context_refs`, and bounded `run_ref` |
+| `runs stats` | `gaori.runs-stats/v1` | Legacy flat identifier moves to `data.schema: "gaori-command-stats.v1"` |
 
-Select the envelope decoder only when top-level `"schema"` equals the exact registered `gaori.<document>/v1` value for that command. Never branch on top-level `"schema"` presence alone, because released flat `runs stats` (`"gaori-command-stats.v1"`) and `runs estimate` (`"gaori-command-estimate.v1"`) already carry a top-level `"schema"` key. Fall back to the flat decoder when top-level `"schema"` is absent or equals the command's known released flat schema identifier. Fail closed on any unrecognized, wrong-command, or unknown-major schema (such as `gaori.config-check/v2`) and on nonzero stdout `gaori.error/v1` payloads (`{schema: "gaori.error/v1", tool_version, error: {code, retryable}}`).
+Select the envelope decoder only when top-level `"schema"` equals the exact registered `gaori.<document>/v1` value for that command. Never branch on top-level `"schema"` presence alone, because released flat `runs stats` (`"gaori-command-stats.v1"`) and `runs estimate` (`"gaori-command-estimate.v1"`) already carry a top-level `"schema"` key. Fall back to the flat decoder only when top-level `"schema"` is absent or equals the command's known released flat schema identifier. Fail closed on any unrecognized, wrong-command, or unknown-major schema (such as `gaori.config-check/v2`) and on nonzero stdout `gaori.error/v1` payloads (`{schema: "gaori.error/v1", tool_version, error: {code, retryable}}`).
+
+`v0.2.1` also adds correlation `context_refs` (`--context-ref <ref>` on CLI `run`/`summarize`, CLI-only ambient `AQUARIUM_CONTEXT` `{"v":1,"refs":[...]}` up to 4,096 B, and MCP per-start `context_refs` while `gaori mcp` ignores and strips `AQUARIUM_CONTEXT` from child processes; up to 16 opaque refs stored only in `status.json` outside `status_hash` and `<command-id>.running.json`), bounded self `run_ref` (`aq:gaori:run:<native-id>` when `len(native_id) <= 187`, omitted when longer), `gaori-status.v1` terminal status artifacts with `attempt_id` and per-failure `excerpt_sha256` on `summary.json`, ordered atomic publication (`excerpts/*.log` -> `summary.md` -> `summary.json` -> `status.json`), non-authoritative `<command-id>.running.json` markers (retained unlocked as `abandoned` on post-publish error paths; never polled by coding agents), Unix fixed-path `--run-id` single-writer locking (exit `3` on live contention), scoped `excerpts/<command-id>-<failure-id>.log` namespacing, and extended `gaori clean` (`--scope standalone|scoped|all`, `--run-id <id>`, `--include-incomplete`, requiring `--all` outside `standalone`).
 
 Non-I4 surfaces stay outside this envelope contract: `gaori run --json`, `summarize --json`, `rules ...`, `clean`, `mcp`, and all MCP tool outputs keep their existing shapes.
 
@@ -569,14 +571,17 @@ Gaori is mandatory on `aquarium-test-contract/v2` repositories (fail-closed exce
 
 This keeps `.gaori/toolchain.yaml`, `.gaori/rule-proposals/`, `.gaori/runs/`, and every other Gaori path local. Active rule YAML is executable extraction policy: do not create, update, stage, or commit it without the user's specific intent and review. Validate approved config or rule changes with `gaori --json config check`. When approved redaction patterns change and the user has explicitly selected an existing raw log, use `gaori --json config check --sample <raw-log>` to report ordered match and replaced-byte counts without emitting matched text or pattern definitions. Do not run configured tests during setup.
 
-Gaori `v0.1.20+` analyzes complete logs in runs, `summarize`, parser detection,
+Gaori `v0.2.1+` analyzes complete logs in runs, `summarize`, parser detection,
 rule tests and redaction samples. Analysis memory grows with input size; surfaced
 summaries and excerpts retain their native limits. Config and rule YAML remain
 limited to 256 KiB. Legacy `rules propose --raw-log` accepts a source of any size
 but requires a selected span of 1 to 256 KiB of original bytes. Keep rule
 proposals local until explicitly reviewed and activated through `$use-gaori`.
-Existing users must update the CLI and verify both complete paired-skill trees
-against the same release. Removed aquarium-dev producer targets are not an
+Existing users must upgrade the CLI (`Go >= 1.27.1`), replace both complete
+paired-skill trees (`use-gaori` 8 files including `references/read-json.md` and
+`use-gaori-status` 1 file, plus Claude symlinks) against the same release, and
+restart long-lived `gaori mcp` servers (no legacy `.gaori/runs/` migration or
+backfill is required). Removed aquarium-dev producer targets are not an
 installation route; shared host retirement remains separately authorized.
 
 Leave completed evidence and proposal reconciliation to the matching `use-gaori` skill. Its `gaori --json runs list`, `gaori --json rules proposals`, and `gaori rules show --proposal <name>` paths are read-only discovery, not repair, activation, command reruns, or durable job recovery. Never inspect prior run contents or raw logs automatically during setup.

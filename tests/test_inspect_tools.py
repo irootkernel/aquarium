@@ -307,7 +307,7 @@ raise SystemExit(2)
         mulgae_mcp_mode: str | None = None,
         mulgae_mcp_global: bool = False,
         go_version: str = "go1.27.1",
-        gaori_version: str = "v0.1.20",
+        gaori_version: str = "v0.2.1",
         gaori_version_ok: bool = True,
         gaori_version_payload: dict[str, object] | None = None,
         gaori_config_ok: bool = True,
@@ -1126,6 +1126,7 @@ raise SystemExit(2)
                 "existing-logs.md",
                 "fallbacks.md",
                 "lifecycle.md",
+                "read-json.md",
                 "recovery.md",
                 "retention.md",
             )
@@ -3340,7 +3341,7 @@ raise SystemExit(2)
         zcode = tools["mulgae"]["provider_inventory"][0]
         self.assertEqual(zcode["binary_available"]["status"], "verified")
         self.assertEqual(zcode["cli_compatible"]["eligibility"], "eligible")
-        self.assertEqual(tools["gaori"]["version"], "v0.1.20")
+        self.assertEqual(tools["gaori"]["version"], "v0.2.1")
         self.assertTrue(tools["gaori"]["version_supported"])
         self.assertEqual(tools["gaori"]["status"], "configured")
         self.assertFalse(tools["gaori"]["agent_skill"]["present"])
@@ -6423,9 +6424,9 @@ raise SystemExit(2)
             ("0.1.18", False, "degraded"),
             ("v0.1.18", False, "degraded"),
             ("v0.1.19", False, "degraded"),
-            ("0.1.20", True, "configured"),
-            ("v0.1.20", True, "configured"),
-            ("v0.1.21", True, "configured"),
+            ("0.1.20", False, "degraded"),
+            ("v0.1.20", False, "degraded"),
+            ("v0.1.21", False, "degraded"),
             ("v0.1.20-rc.1", False, "degraded"),
             ("v0.1.020", False, "degraded"),
             ("v0.1.17-rc.1", False, "degraded"),
@@ -6433,13 +6434,16 @@ raise SystemExit(2)
             ("v0.1.018", False, "degraded"),
             ("vv0.1.18", False, "degraded"),
             ("v0.1.14-rc.1", False, "degraded"),
-            ("v0.1.99", True, "configured"),
-            ("0.2.0", True, "configured"),
-            ("v0.2.0", True, "configured"),
+            ("v0.1.99", False, "degraded"),
+            ("0.2.0", False, "degraded"),
+            ("v0.2.0", False, "degraded"),
+            ("0.2.1", True, "configured"),
+            ("v0.2.1", True, "configured"),
             ("v0.2.9", True, "configured"),
-            ("v0.2.0-rc.1", False, "degraded"),
-            ("v0.2.0+build.1", False, "degraded"),
+            ("v0.2.1-rc.1", False, "degraded"),
+            ("v0.2.1+build.1", False, "degraded"),
             ("v0.2.01", False, "degraded"),
+            ("v0.2.021", False, "degraded"),
             ("0.3.0", False, "degraded"),
             ("v0.3.0", False, "degraded"),
             ("v1.0.0", False, "degraded"),
@@ -6488,7 +6492,8 @@ raise SystemExit(2)
         )
         v02_version_payload = {
             "name": "gaori",
-            "version": "v0.2.0",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
             "read_schemas": [
                 {"command": "config check", "schema": "gaori.config-check/v1"},
                 {"command": "runs show", "schema": "gaori.runs-show/v1"},
@@ -6500,7 +6505,7 @@ raise SystemExit(2)
         }
         v02_config_payload = {
             "schema": "gaori.config-check/v1",
-            "tool_version": "v0.2.0",
+            "tool_version": "v0.2.1",
             "source": {"revision": "sha256:abc123"},
             "data": {"schema_version": 2, "commands": ["unit"], "rules": {"active": 0}},
         }
@@ -6509,7 +6514,7 @@ raise SystemExit(2)
                 for executable in self.bin_directory.iterdir():
                     executable.unlink()
                 self.install_fake_tools(
-                    gaori_version="v0.2.0",
+                    gaori_version="v0.2.1",
                     gaori_version_payload=v02_version_payload,
                     gaori_config_payload=v02_config_payload,
                 )
@@ -6527,7 +6532,7 @@ raise SystemExit(2)
                     payload["schema_version"], "aquarium-dev-setup-inspection.v29"
                 )
                 gaori = payload["tools"]["gaori"]
-                self.assertEqual(gaori["version"], "v0.2.0")
+                self.assertEqual(gaori["version"], "v0.2.1")
                 self.assertTrue(gaori["version_supported"])
                 self.assertTrue(gaori["probes"]["config_check"]["ok"])
                 self.assertEqual(gaori["status"], "configured")
@@ -6683,7 +6688,7 @@ raise SystemExit(2)
                 )
                 self.assertEqual(gaori["status"], "degraded")
 
-        self.assertTrue(inspect_tools.supported_gaori_version("v0.1." + "1" * 4500))
+        self.assertFalse(inspect_tools.supported_gaori_version("v0.1." + "1" * 4500))
         self.assertTrue(inspect_tools.supported_gaori_version("v0.2." + "1" * 4500))
 
     def test_symlinked_gaori_configuration_is_not_probed(self) -> None:
@@ -6778,18 +6783,24 @@ raise SystemExit(2)
                 "references/existing-logs.md",
                 "references/fallbacks.md",
                 "references/lifecycle.md",
+                "references/read-json.md",
                 "references/recovery.md",
                 "references/retention.md",
             ],
         )
 
     def test_partial_invalid_or_duplicate_gaori_skills_are_degraded(self) -> None:
-        for case in ("partial", "legacy", "invalid", "duplicate"):
+        for case in ("partial", "missing-read-json", "legacy", "invalid", "duplicate"):
             with self.subTest(case=case):
                 for root in (self.codex_home / "skills", self.home / ".agents/skills"):
                     shutil.rmtree(root / "use-gaori", ignore_errors=True)
                 if case == "partial":
                     self.install_gaori_skill(complete=False)
+                elif case == "missing-read-json":
+                    self.install_gaori_skill(root=self.home / ".agents/skills")
+                    (
+                        self.home / ".agents/skills/use-gaori/references/read-json.md"
+                    ).unlink()
                 elif case == "legacy":
                     self.install_agent_skill(
                         "use-gaori", root=self.home / ".agents/skills"
@@ -6903,6 +6914,7 @@ raise SystemExit(2)
             "existing-logs.md",
             "fallbacks.md",
             "lifecycle.md",
+            "read-json.md",
             "recovery.md",
             "retention.md",
         ):
@@ -7484,7 +7496,7 @@ raise SystemExit(2)
         self.assertNotIn("prerequisite_gaps", tools["mulgae"]["health"])
         self.assertNotIn("prerequisite_continuations", tools["mulgae"]["health"])
         self.assertEqual(tools["sanho"]["version"], "v0.2.11")
-        self.assertEqual(tools["gaori"]["version"], "v0.1.20")
+        self.assertEqual(tools["gaori"]["version"], "v0.2.1")
 
     def test_mulgae_doctor_readiness_pairs_and_process_exit_must_agree(self) -> None:
         probe = self.mulgae_doctor_probe()

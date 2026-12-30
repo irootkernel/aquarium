@@ -96,7 +96,7 @@ Preservation invariants:
   `aquarium-test-contract/v2`-enrolled repositories (exceptions remain strictly
   `irootkernel/gaori` self-bootstrap and explicit per-run Master authorization).
 - Never embed `gaori` inside `Makefile` recipes.
-- Never eagerly load `$use-gaori`'s six reference files on non-testing turns;
+- Never eagerly load `$use-gaori`'s seven reference files on non-testing turns;
   load only the applicable references on demand as directed by `$use-gaori`.
 - Never route single-agent checks through `herdr-zcode` +
   `sorage channel messages --wait` (reserved strictly for
@@ -143,7 +143,7 @@ and opt-in host-global templates):
 - On `aquarium-test-contract/v2` repos, outer-layer `$use-gaori` stays mandatory fail-closed (never embed `gaori` in `Makefile`; exceptions strictly `irootkernel/gaori` self-bootstrap or explicit per-run Master authorization).
 - For non-trivial test/check runs: (1) verified bound `gaori` MCP (`start_configured_run` if `.gaori/tester.yaml` defines `<command-id>`, else `start_ad_hoc_run`) + one `await_run` (zero OS-process/status polling); (2) `gaori` CLI (`gaori --json --repo <repo-root> run <command-id>` or `run --parser <parser> --tag <tag> -- <argv...>`, never auto-creating `.gaori/tester.yaml`/rules, `.gaori/runs/` untracked/gitignored); (3) disclosed native fallback only on non-`v2`/optional repos (run trivial non-test one-liners like `git --no-pager diff --check` or single-file syntax check directly).
 - Treat `status` + `exit_code` as authoritative: on `status == "passed"`, read zero `.raw.log`/`.summary.md`/excerpts (preserve `summary_json` redacted `command_argv` verification on ad-hoc runs); on non-`"passed"` (`failed`/`timed_out`/`killed`/`internal_error`), read `.summary.md`/`.summary.json` + bounded `get_excerpt` / `gaori --json --repo <repo-root> excerpt --summary <summary_json> <failure-id>` first, opening bounded `.raw.log` only when `extractor_status == "degraded"` or excerpts are insufficient.
-- Never eagerly load `$use-gaori`'s six reference files on non-testing turns, and never route single-agent checks through `herdr-zcode` + `sorage channel messages --wait` (reserved strictly for `$aquarium:epic-squad` `Support Operator` triage).
+- Never eagerly load `$use-gaori`'s seven reference files on non-testing turns, and never route single-agent checks through `herdr-zcode` + `sorage channel messages --wait` (reserved strictly for `$aquarium:epic-squad` `Support Operator` triage).
 ```
 
 ## Interpret the Result
@@ -169,7 +169,7 @@ ad-hoc runs, retain the selected argv and compare it with the summary's redacted
 establish its argv. If the argv differs, or redaction prevents verifying a
 relevant argument and no other evidence binds it, leave the check unverified.
 
-Gaori `v0.1.20+` analyzes the complete raw log in runs and `summarize`, including
+Gaori `v0.2.1+` analyzes the complete raw log in runs and `summarize`, including
 failures before the final 256 KiB. Log size alone does not degrade extraction.
 `degraded` reports a non-pass result without an accepted failure span, an
 extraction internal error, or truncated summary records. Zero retained failures
@@ -220,17 +220,15 @@ Runtime paths remain local evidence and are not copied into tracked documents.
   ad-hoc runs above—stop and return immediately. Never re-run passing suites
   `"just to be sure"` when zero relevant bytes changed.
 
-## Read-Only Observation Dual-Read (I4)
+## Read-Only Observation Envelope and Dual-Read (I4)
 
-Across supported Gaori releases (`v0.1.20+` through `v0.2.x`), the nine read-only CLI `--json` commands (`config check`, `excerpt`, `parsers catalog`, `parsers detect`, `parsers list`, `runs estimate`, `runs list`, `runs show`, and `runs stats`) can emit either released flat JSON or an I4 observation envelope (`{schema, tool_version, source: {revision}, data}`, plus `page: {next_cursor}` for `runs list`).
-
-Apply R1-07 exact-schema-value selection whenever reading those commands:
+In `v0.2.1+` (`v0.2.x`), the nine read-only CLI `--json` commands (`config check`, `excerpt`, `parsers catalog`, `parsers detect`, `parsers list`, `runs estimate`, `runs list`, `runs show`, and `runs stats`) emit I4 observation envelopes (`{schema, tool_version, source: {revision}, data}`, plus `page: {next_cursor}` for `runs list`) and advertise `"capabilities": ["context_refs"]`, all nine `read_schemas[]`, and 14 `errors[]` via `version --json`. Shared helper decoding retains R1-07 exact-schema-value flat fallback for pre-cutover payloads and fixtures:
 
 - Select the envelope decoder only when top-level `"schema"` equals the exact registered `gaori.<document>/v1` identifier for that command (`gaori.config-check/v1`, `gaori.excerpt/v1`, `gaori.parsers-catalog/v1`, `gaori.parsers-detect/v1`, `gaori.parsers-list/v1`, `gaori.runs-estimate/v1`, `gaori.runs-list/v1`, `gaori.runs-show/v1`, or `gaori.runs-stats/v1`).
 - Never branch on top-level `"schema"` presence alone. Released flat `runs stats` (`"gaori-command-stats.v1"`) and `runs estimate` (`"gaori-command-estimate.v1"`) already include a top-level `"schema"` key and preserve it under `data.schema` once enveloped. Enveloped `parsers catalog` preserves `data.schema_version: "gaori-parser-catalog.v1"`, and enveloped `config check` preserves integer `data.schema_version`.
 - Fall back to flat decoding when top-level `"schema"` is absent or equals the command's known released flat identifier.
 - Fail closed on any unrecognized, wrong-command, or unknown-major schema (for example `gaori.config-check/v2`) and on nonzero stdout `gaori.error/v1` documents (`{schema: "gaori.error/v1", tool_version, error: {code, retryable}}`, where `publish_in_progress` is the sole retryable code). Never treat a decoded error envelope or unknown schema as verified evidence.
-- Respect `v0.2.0` `runs list` pagination bounds: default limit 20, maximum 50, `--limit 0` rejected with exit 2, and keyset continuation through `--cursor` and `page.next_cursor`.
+- Use `v0.2.1` contracts where applicable: `runs list` pagination (default limit 20, maximum 50, `--limit 0` rejected with exit 2, `--cursor` / `page.next_cursor`, `--scope standalone|scoped|all`, `--run-id`, `--include-running`, single-flag `--context-ref <ref>`), bounded self `run_ref` (`aq:gaori:run:<native-id>` when `len(native_id) <= 187`), `gaori-status.v1` terminal status with `attempt_id` and per-failure `excerpt_sha256`, ordered atomic publication, non-authoritative `<command-id>.running.json` markers (never polled by coding agents), scoped `excerpts/<command-id>-<failure-id>.log` namespacing, `excerpt --summary` 64 KiB regular-file cap, run-addressed `excerpt` / `runs show --attempt-id`, correlation `context_refs` (`--context-ref` and CLI-only ambient `AQUARIUM_CONTEXT` up to 4,096 B; `gaori mcp` ignores and strips `AQUARIUM_CONTEXT` from child processes and accepts per-start `context_refs`), and extended `gaori clean` (`--scope`, `--run-id`, `--include-incomplete`).
 
 This dual-read boundary applies only to the nine read-only CLI observation commands. Non-I4 surfaces (`gaori run --json`, `summarize --json`, `rules ...`, `clean`, `mcp`, and all MCP tool outputs) retain their existing contracts and authority under `$use-gaori` and `$use-gaori-status`.
 

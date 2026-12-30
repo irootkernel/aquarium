@@ -1395,20 +1395,31 @@ def test_plugin_scripts_do_not_write_bytecode_into_installed_tree(
         (
             "v0.1.20",
             {"schema_version": 2, "commands": [{"id": "unit"}]},
-            True,
-            "configured",
+            False,
+            "degraded",
         ),
         (
             "v0.1.21",
             {"schema_version": 2, "commands": [{"id": "unit"}]},
-            True,
-            "configured",
+            False,
+            "degraded",
         ),
         (
             "v0.2.0",
             {
                 "schema": "gaori.config-check/v1",
                 "tool_version": "v0.2.0",
+                "source": {"revision": "sha256:abc"},
+                "data": {"schema_version": 2, "commands": [{"id": "unit"}]},
+            },
+            False,
+            "degraded",
+        ),
+        (
+            "v0.2.1",
+            {
+                "schema": "gaori.config-check/v1",
+                "tool_version": "v0.2.1",
                 "source": {"revision": "sha256:abc"},
                 "data": {"schema_version": 2, "commands": [{"id": "unit"}]},
             },
@@ -1433,10 +1444,10 @@ def test_plugin_scripts_do_not_write_bytecode_into_installed_tree(
             "degraded",
         ),
         (
-            "v0.2.0-rc.1",
+            "v0.2.1-rc.1",
             {
                 "schema": "gaori.config-check/v1",
-                "tool_version": "v0.2.0-rc.1",
+                "tool_version": "v0.2.1-rc.1",
                 "data": {"schema_version": 2},
             },
             False,
@@ -1473,6 +1484,7 @@ def test_gaori_version_admission_and_dual_read_config_check_across_four_hosts(
     version_payload: dict[str, object] = {
         "name": "gaori",
         "version": version,
+        "capabilities": ["context_refs"],
         "read_schemas": [
             {"command": "config check", "schema": "gaori.config-check/v1"},
             {"command": "runs show", "schema": "gaori.runs-show/v1"},

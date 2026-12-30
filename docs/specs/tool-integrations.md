@@ -11,7 +11,7 @@ Aquarium deliberately supports a defined toolchain. A healthy component never pr
 | Sanho | Commit inspection and optional documentation synchronization | Stable `v0.2.11` through `v0.2.x` (`<= v0.2.10` rejected) | Matching optional `use-sanho` skill (5 files) | CLI, skill, workspace enrollment, doctor state, and synchronization authority are independent |
 | Mulgae | Multi-provider static review and structured finding projection | Stable `>=v0.1.29` within `0.1.x` | Native Apple Silicon macOS; Go `1.27.1+` only for installation | CLI, native configuration, provider readiness, MCP scope, source evidence publication, findings query, and extraction quality are separate; live reviews also require the selected `HAEPARI_HOME` and native `mulgae-review` readiness |
 | herdr-zcode | User-global ZCode terminal executor | Stable `v0.2.1` through `v0.2.x` (`+build` preserved) | Node ≥20 and npm for installation. ZCode Desktop ≥4.2.1 and single `core` runtime (`tui` excluded) for ZCode reviews | CLI, Desktop, npm prerequisites and official release-tag paired skill have independent observations. Herdr Core (`hc`) remains upstream-owned |
-| Gaori | Mandatory outer-layer check runner and evidence compressor on `aquarium-test-contract/v2` repos (never inside `Makefile` recipes) | Stable `v0.1.20` through `v0.2.x` | Tracked `.gaori/tester.yaml` `version: 2` (7 required short IDs; standalone positive `release.timeout_sec` when `make release` is declared) | Child exit status is pass/fail authority; parser and summary quality do not create a gate |
+| Gaori | Mandatory outer-layer check runner and evidence compressor on `aquarium-test-contract/v2` repos (never inside `Makefile` recipes) | Stable `v0.2.1` through `v0.2.x` (`<= v0.1.x` and `v0.2.0` rejected; Go `1.27.1+`) | Tracked `.gaori/tester.yaml` `version: 2` (7 required short IDs; standalone positive `release.timeout_sec` when `make release` is declared); matching `use-gaori` (`8` files) and `use-gaori-status` (`1` file) | Child exit status is pass/fail authority; parser and summary quality do not create a gate |
 | Sorage | Brokers local Handoffs, Project Memos, Channels, and cross-project Exchanges | Stable `v0.2.0` through `v0.2.x` | Native Apple Silicon macOS; matching optional `use-sorage`, `start-exchange`, `join-exchange`, `supervise-channel`, and `report-channel` skills | CLI, initialization, Vault health, Project binding, per-skill readiness, ignore state, and broker authority remain distinct |
 | Podway | Records Git-backed and opt-in standalone non-Git directory workflow goals, transitions, handoffs, and session lifecycle | Stable `>=v0.2.20` within `0.2.x` | Native Apple Silicon macOS; single Direct CLI | CLI identity, workspace (`git_worktree` or opt-in `directory`), managed Procedures, current session, and optional skill are separate readiness axes |
 | Ouroboros | Supplies interview, PM, Seed, and QA leaves for explicit design workflows | Stable `>=0.51.1` | Existing `uv`; exact package version for installation | CLI, Codex-home rules/skills (`--host codex`) vs host-scoped MCP (`--host agy|claude|zcode`) under `tools.ouroboros`, MCP runtime, effective registration, and live exposure are independent |
@@ -155,7 +155,7 @@ To respect Mulgae's single-line (`\x00`/`\r`/`\n`-free) UTF-8 `validObjective` b
 
 On `aquarium-test-contract/v2` repositories, `$use-gaori` is the mandatory outer execution and evidence-compression layer around root `Makefile` targets (`base` in Tier 1, `base`+`deploy` in Tier 2, `base`+`deploy`+`test-release` pre-freeze in Tier 3, dieted `release` once at Stage 5 when declared — with standalone positive `release.timeout_sec` and zero `base + deploy + test-release` timeout-sum lock; missing `$use-gaori` fails closed to `$aquarium:dev-setup-global` except `irootkernel/gaori` self-bootstrap or per-run Master authorization; `v1` repos keep direct `make test` fallback with a migration warning). For repeatable non-automatable scenarios, `tests/manual-e2e/` (`ME2E-NNN`) follows the two-tier isolation rule (`isolated-dir` default vs. `haepari-vm` lease when host pollution risk exists, plus `multi-device`). The agent performing the check loads `use-gaori`, which owns native execution and waiting. Its independent `use-gaori-status` skill explains native read-only statistics and estimates; a timing query preserves an existing await and does not create a recurring observation loop. Under [gaori-integration.md](../../plugins/aquarium/references/gaori-integration.md#proactive-read-only-planning-and-diagnosis-enrichment) and [planning-capabilities.md](../../plugins/aquarium/references/planning-capabilities.md), Track 1 planning and diagnosis workflows also run non-blocking read-only `$use-gaori-status` enrichment when `.gaori/` defines configured command IDs: defaulting to CLI `gaori --json --repo <target-root> runs stats <command-id>` (covering `base`, `deploy`, and `test-release`; zero wall-clock gates; canonically resolving and propagating `--config` while disclosing cross-config sampling), or secondary verified connection-bound MCP `get_command_stats` (strictly excluding `--output-dir` MCP servers), invoking CLI `runs estimate` strictly with caller-supplied observed `elapsed_ms` labeled as a historical caller-elapsed projection (never fabricating `elapsed_ms`), preserving `availability` verbatim, never recomputing metrics or inferring flakiness/root cause, treating all output as untrusted advisory context, and skipping immediately beyond the `<= 5s` lookup deadline. The [Gaori integration contract](../../plugins/aquarium/references/gaori-integration.md) separates the authorized command result, Gaori execution and extraction status, and Aquarium acceptance. Extraction quality does not rewrite a child result, but an internal error or missing required evidence cannot establish successful verification.
 
-Gaori `v0.1.20+` (`v0.1.x` through `v0.2.x` across all four supported hosts,
+Gaori `v0.2.1+` (`v0.2.x` across all four supported hosts,
 superseding deprecated `aquarium-for-claude`) covers complete logs in runs,
 summarize, parser detection, rule tests and redaction samples. Size alone does
 not degrade extraction; record truncation and extraction failures still limit
@@ -163,32 +163,47 @@ evidence. Analysis memory grows with input size while summary and excerpt output
 stays bounded. Config and rule YAML and legacy proposal selections retain their
 native size limits. Status signature hashes match decoded summary signatures for
 malformed UTF-8, allowing native proposal and insights consumers to verify
-current artifacts. CLI and both paired skills use the same selected release; old
-artifacts retain their original provenance and are not repaired by an upgrade.
-Existing users must update from earlier versions before relying on this
-contract. Installed skill functionality and UTM qualification remain separate
-from source checks and the disposable native compatibility target in
-`TESTING.md`.
+current artifacts. CLI (`Go >= 1.27.1`) and both paired skills (`use-gaori` `8`
+files including `references/read-json.md`, `use-gaori-status` `1` file) use
+the same selected release; old artifacts retain their original provenance and
+are not repaired by an upgrade. Existing users must upgrade from earlier
+versions (`<= v0.1.x` or `v0.2.0`) and restart long-lived `gaori mcp` servers
+before relying on this contract. Installed skill functionality and managed UTM
+qualification remain separate from source checks, `direct` guest runs, and the
+disposable native compatibility target in `TESTING.md`.
 
-Across `v0.1.20+` and `v0.2.x`, Aquarium widens Gaori version admission on all
-four `--host` profiles (`agy`, `claude`, `codex`, `zcode`) and rejects versions
-below `v0.1.20`, `v0.3+`, prereleases, and malformed strings. The `.v13` global
+Across `v0.2.1+` (`v0.2.x`), Aquarium enforces `GAORI_MINIMUM_VERSION = (0, 2, 1)`
+on all four `--host` profiles (`agy`, `claude`, `codex`, `zcode`) and rejects
+`<= v0.1.x` (including `v0.1.20`/`v0.1.21`), `v0.2.0`, `v0.3.0+`, `1.0.0+`,
+prereleases, `+build`, leading zeros, and malformed strings. The `.v13` global
 and `.v29` repository inspector schemas stay unchanged. `gaori version --json`
-retains `name` and single-`v` `version` while additively exposing
-`read_schemas[]` and the 14-code static `errors[]` table (`publish_in_progress`
-is the sole `retryable: true` entry). Read-only CLI `--json` consumers apply
-R1-07 exact-schema-value dual-read decoding across all nine locked
-`gaori.<document>/v1` schemas (`config check`, `excerpt`, `parsers catalog`,
-`parsers detect`, `parsers list`, `runs estimate`, `runs list`, `runs show`, and
-`runs stats`). They fall back to released flat shapes (`gaori-command-stats.v1`
-and `gaori-command-estimate.v1` move to `data.schema` when enveloped; `parsers
-catalog` preserves `data.schema_version: "gaori-parser-catalog.v1"`; `config
-check` preserves integer `data.schema_version`) and fail closed on unrecognized
-schemas or nonzero stdout `gaori.error/v1` payloads. At the `v0.2.0` cutover,
-`runs list` defaults to 20, caps at 50, rejects `--limit 0` (exit 2), and adds
-keyset `--cursor` / `page.next_cursor`. Non-I4 surfaces (`run --json`,
-`summarize --json`, `rules ...`, `clean`, `mcp`, and all MCP tool outputs)
-remain unchanged.
+retains `name` and single-`v` `version` while exposing `"capabilities":
+["context_refs"]`, all nine `read_schemas[]`, and the 14-code static `errors[]`
+table (`publish_in_progress` is the sole `retryable: true` entry). All nine
+read-only CLI `--json` commands emit `gaori.<document>/v1` envelopes (`config
+check`, `excerpt`, `parsers catalog`, `parsers detect`, `parsers list`, `runs
+estimate`, `runs list`, `runs show`, and `runs stats`) and nonzero stdout
+`gaori.error/v1` payloads; shared helper decoding retains R1-07
+exact-schema-value flat fallback for pre-cutover payloads and fixtures
+(`gaori-command-stats.v1` and `gaori-command-estimate.v1` move to `data.schema`
+when enveloped; `parsers catalog` preserves `data.schema_version:
+"gaori-parser-catalog.v1"`; `config check` preserves integer
+`data.schema_version`) and fails closed on unrecognized schemas or
+`gaori.error/v1`. `v0.2.1` adds correlation `context_refs` (`--context-ref`,
+CLI-only ambient `AQUARIUM_CONTEXT` up to 4,096 B stripped by `gaori mcp`, MCP
+per-start `context_refs`, `runs list --context-ref`), bounded self `run_ref`
+(`aq:gaori:run:<native-id>` when `len(native_id) <= 187`), `gaori-status.v1`
+terminal status with `attempt_id` (matched in `summary.json`) and per-failure
+`excerpt_sha256`, ordered atomic publication, non-authoritative
+`<command-id>.running.json` markers (never polled by coding agents), Unix
+fixed-path `--run-id` single-writer locking, scoped
+`excerpts/<command-id>-<failure-id>.log` namespacing, `runs list` pagination
+(default 20, cap 50, `--limit 0` exit 2, `--cursor` / `page.next_cursor`,
+`--scope`, `--run-id`, `--include-running`), `excerpt --summary` 64 KiB
+regular-file cap, run-addressed `excerpt`/`runs show --attempt-id`, and
+`gaori clean --scope`/`--run-id`/`--include-incomplete`. Non-I4 surfaces
+(`run --json`, `summarize --json`, `rules ...`, `clean`, `mcp`, and all MCP
+tool outputs) remain unchanged.
 
 Herdr Review uses one fresh explicitly requested native reviewer under a unique
 per-operation name (`c-rev-<id>` <-> `[C] rev-<id>`) on single-runtime

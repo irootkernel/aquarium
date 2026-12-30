@@ -860,14 +860,17 @@ class TestInspectGlobalTools:
         [
             ("v0.1.18", False),
             ("v0.1.19", False),
-            ("v0.1.20", True),
-            ("v0.1.21", True),
+            ("v0.1.20", False),
+            ("v0.1.21", False),
             ("v0.1.20-rc.1", False),
-            ("v0.2.0", True),
-            ("0.2.0", True),
+            ("v0.2.0", False),
+            ("0.2.0", False),
+            ("v0.2.1", True),
+            ("0.2.1", True),
             ("v0.2.9", True),
-            ("v0.2.0-rc.1", False),
-            ("v0.2.0+build.1", False),
+            ("v0.2.1-rc.1", False),
+            ("v0.2.1+build.1", False),
+            ("v0.2.01", False),
             ("v0.3.0", False),
             ("v1.0.0", False),
         ],
@@ -885,18 +888,19 @@ class TestInspectGlobalTools:
                 str(self.repository), 1.0, components=("gaori",)
             )["tools"]["gaori"]
 
-        assert tool["cli"]["version"] == version
+        assert tool["cli"]["version"] == (None if version == "v0.2.01" else version)
         assert tool["cli"]["version_supported"] is supported
         assert tool["cli"]["status"] == ("installed" if supported else "degraded")
 
     @pytest.mark.parametrize("host", ["agy", "claude", "codex", "zcode"])
-    @pytest.mark.parametrize("version", ["v0.1.21", "v0.2.0"])
+    @pytest.mark.parametrize("version", ["v0.2.1", "v0.2.9"])
     def test_gaori_global_accepts_additive_version_metadata_across_four_hosts(
         self, host: str, version: str
     ) -> None:
         payload = {
             "name": "gaori",
             "version": version,
+            "capabilities": ["context_refs"],
             "read_schemas": [
                 {"command": "runs show", "schema": "gaori.runs-show/v1"},
                 {"command": "excerpt", "schema": "gaori.excerpt/v1"},
@@ -993,6 +997,29 @@ class TestInspectGlobalTools:
         assert cli["version_probe"]["ok"] is False
         assert cli["version_probe"]["error_code"] == expected_error_code
         assert cli["status"] == "degraded"
+
+    def test_gaori_global_missing_read_json_reference_degrades_paired_skill(
+        self,
+    ) -> None:
+        assert inspect_global_tools.load_inspector().supported_gaori_version(
+            "v0.2." + "1" * 4500
+        )
+        assert not inspect_global_tools.load_inspector().supported_gaori_version(
+            "v0.1." + "1" * 4500
+        )
+        inspector = inspect_global_tools.load_inspector()
+        execution = self.home / ".agents/skills/use-gaori"
+        for name in inspector.GAORI_SKILL_FILES:
+            if name == "references/read-json.md":
+                continue
+            path = execution / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("---\nname: use-gaori\n---\n", encoding="utf-8")
+        with mock.patch.dict(os.environ, self.environment, clear=True):
+            skill = inspect_global_tools.inspect_global(
+                str(self.repository), 1.0, components=("gaori",)
+            )["tools"]["gaori"]["paired_skill"]
+        assert skill["status"] == "degraded"
 
     def test_global_inventory_has_only_user_global_scope(self) -> None:
         payload = self.run_inspector(GLOBAL_SCRIPT)

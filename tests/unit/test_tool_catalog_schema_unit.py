@@ -217,8 +217,8 @@ def _catalog_fixture() -> dict:
         ),
         "gaori": _tool(
             "gaori",
-            minimum="0.1.0",
-            upper_bound_exclusive="0.2.0",
+            minimum="0.2.1",
+            upper_bound_exclusive="0.3.0",
             home_env="GAORI_HOME",
             home_subpath="gaori",
             paired_skills=[

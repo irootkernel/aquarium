@@ -76,7 +76,7 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 
 ### `gaori` (`irootkernel/gaori`)
 
-- **Role & paired skills:** Required production baseline, optional global/local MCP (`timeoutSeconds: 1800` or `-1`); paired skills `use-gaori`, `use-gaori-status` (AST symbols: `GAORI_READ_SCHEMAS`, `GAORI_FLAT_SCHEMAS`, `GAORI_ERROR_SCHEMA`, `GAORI_SKILL_FILES`).
+- **Role & paired skills:** Required production baseline, optional global/local MCP (`timeoutSeconds: 1800` or `-1`); paired skills `use-gaori` (`8` files including `references/read-json.md`), `use-gaori-status` (`1` file) (`audit_tool_adoption.py` AST symbols: `GAORI_READ_SCHEMAS`, `GAORI_FLAT_SCHEMAS`, `GAORI_ERROR_SCHEMA`, `GAORI_SKILL_FILES`; floor constant `GAORI_MINIMUM_VERSION` lives in `inspect_tools.py`).
 - **Compat & VM gates:** Disposable `/tmp` `GAORI_BIN=<extracted> make test-gaori-compat`. No dedicated VM suite (`—`): **any breaking `gaori` adoption Dossier MUST define a concrete installed UTM macOS VM verification plan** under `docs/ops/release-policy.md` before delivery approval.
 - **Tool-specific touchpoints:**
   - `inspectors`: `plugins/aquarium/skills/test-setup/scripts/inspect_testing.py`, `plugins/aquarium/tools/aquarium-status/status_contract.py`.

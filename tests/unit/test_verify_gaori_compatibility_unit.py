@@ -510,40 +510,44 @@ def test_dual_read_fails_closed_on_unknown_wrong_or_malformed_schema(
         compatibility.decode_read_payload(command, payload)
 
 
+FULL_V021_ERRORS = [
+    {"code": code, "retryable": code == "publish_in_progress"}
+    for code in sorted(compatibility.GAORI_V021_ERROR_CODES)
+]
+FULL_V021_READ_SCHEMAS = [
+    {"command": command, "schema": schema}
+    for command, schema in compatibility.GAORI_READ_SCHEMAS.items()
+]
+
+
 @pytest.mark.parametrize(
     "payload,expected_version,expected_commands",
     [
-        ({"name": "gaori", "version": "v0.1.20"}, "v0.1.20", set()),
         (
             {
                 "name": "gaori",
-                "version": "v0.1.21",
-                "read_schemas": [
-                    {"command": "runs show", "schema": "gaori.runs-show/v1"},
-                    {"command": "excerpt", "schema": "gaori.excerpt/v1"},
-                ],
-                "errors": [
-                    {"code": "run_not_found", "retryable": False},
-                    {"code": "publish_in_progress", "retryable": True},
-                ],
+                "version": "v0.2.1",
+                "capabilities": ["context_refs"],
+                "read_schemas": FULL_V021_READ_SCHEMAS,
+                "errors": FULL_V021_ERRORS,
             },
-            "v0.1.21",
-            {"runs show", "excerpt"},
-        ),
-        (
-            {
-                "name": "gaori",
-                "version": "v0.2.0",
-                "read_schemas": [
-                    {"command": command, "schema": schema}
-                    for command, schema in compatibility.GAORI_READ_SCHEMAS.items()
-                ],
-                "errors": [{"code": "publish_in_progress", "retryable": True}],
-            },
-            "v0.2.0",
+            "v0.2.1",
             set(compatibility.GAORI_READ_SCHEMAS),
         ),
-        ({"name": "gaori", "version": "v0.2.9"}, "v0.2.9", set()),
+        (
+            {
+                "name": "gaori",
+                "version": "v0.2.9",
+                "capabilities": ["context_refs", "future_cap"],
+                "read_schemas": FULL_V021_READ_SCHEMAS,
+                "errors": [
+                    *FULL_V021_ERRORS,
+                    {"code": "future_error", "retryable": False},
+                ],
+            },
+            "v0.2.9",
+            set(compatibility.GAORI_READ_SCHEMAS),
+        ),
     ],
 )
 def test_parse_version_handshake_accepts_supported_versions_and_additive_fields(
@@ -552,64 +556,182 @@ def test_parse_version_handshake_accepts_supported_versions_and_additive_fields(
     version, advertised, errors_table = compatibility.parse_version_handshake(payload)
     assert version == expected_version
     assert set(advertised) == expected_commands
-    assert len(errors_table) == len(payload.get("errors", []))
+    assert len(errors_table) == len(payload["errors"])
 
 
 @pytest.mark.parametrize(
     "payload",
     [
         {"name": "gaori", "version": "v0.1.19"},
-        {"name": "gaori", "version": "v0.2.0-rc.1"},
-        {"name": "gaori", "version": "v0.3.0"},
-        {"name": "gaori", "version": "v1.0.0"},
-        {"name": "other", "version": "v0.2.0"},
         {
             "name": "gaori",
-            "version": "v0.2.0",
-            "read_schemas": "not-a-list",
+            "version": "v0.1.20",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.1.21",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
         },
         {
             "name": "gaori",
             "version": "v0.2.0",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.2.1-rc.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.2.1+build.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.3.0",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v1.0.0",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "other",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.2.1",
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.2.1",
+            "capabilities": [],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.2.1",
+            "capabilities": ["other"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs", 123],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": [*FULL_V021_READ_SCHEMAS, FULL_V021_READ_SCHEMAS[0]],
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": "not-a-list",
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS[:-1],
+            "errors": FULL_V021_ERRORS,
+        },
+        {
+            "name": "gaori",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
             "read_schemas": [
                 {"command": "unknown cmd", "schema": "gaori.config-check/v1"}
             ],
+            "errors": FULL_V021_ERRORS,
         },
         {
             "name": "gaori",
-            "version": "v0.2.0",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
             "read_schemas": [
                 {"command": "config check", "schema": "gaori.config-check/v2"}
             ],
+            "errors": FULL_V021_ERRORS,
         },
         {
             "name": "gaori",
-            "version": "v0.2.0",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
             "errors": [],
         },
         {
             "name": "gaori",
-            "version": "v0.2.0",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
+            "errors": FULL_V021_ERRORS[:-1],
+        },
+        {
+            "name": "gaori",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
             "errors": [{"code": "", "retryable": False}],
         },
         {
             "name": "gaori",
-            "version": "v0.2.0",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
             "errors": [{"code": "INVALID CODE", "retryable": False}],
         },
         {
             "name": "gaori",
-            "version": "v0.2.0",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
             "errors": [{"code": "run_not_found", "retryable": 0}],
         },
         {
             "name": "gaori",
-            "version": "v0.2.0",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
             "errors": [{"code": "publish_in_progress", "retryable": False}],
         },
         {
             "name": "gaori",
-            "version": "v0.2.0",
+            "version": "v0.2.1",
+            "capabilities": ["context_refs"],
+            "read_schemas": FULL_V021_READ_SCHEMAS,
             "errors": [{"code": "run_not_found", "retryable": True}],
         },
     ],
@@ -619,14 +741,15 @@ def test_parse_version_handshake_rejects_unsupported_versions_or_contracts(paylo
         compatibility.parse_version_handshake(payload)
 
 
-def test_verify_exercises_synthetic_v020_full_envelope_cutover(tmp_path, capsys):
-    fake_gaori = tmp_path / "gaori-v0.2.0"
+def test_verify_exercises_synthetic_v021_full_envelope_cutover(tmp_path, capsys):
+    fake_gaori = tmp_path / "gaori-v0.2.1"
     fake_gaori.write_text(
         f"""#!{sys.executable}
-import hashlib, json, pathlib, re, sys
+import hashlib, json, os, pathlib, sys
 
 args = sys.argv[1:]
 repo = pathlib.Path.cwd()
+run_id = None
 filtered = []
 i = 0
 while i < len(args):
@@ -634,6 +757,9 @@ while i < len(args):
         i += 1
     elif args[i] == "--repo":
         repo = pathlib.Path(args[i + 1])
+        i += 2
+    elif args[i] == "--run-id":
+        run_id = args[i + 1]
         i += 2
     else:
         filtered.append(args[i])
@@ -645,18 +771,32 @@ def sha(data: bytes) -> str:
 def env(schema: str, data: dict, page: dict | None = None) -> dict:
     out = {{
         "schema": schema,
-        "tool_version": "v0.2.0",
-        "source": {{"revision": "rev-synth-020"}},
+        "tool_version": "v0.2.1",
+        "source": {{"revision": "rev-synth-021"}},
         "data": data,
     }}
     if page is not None:
         out["page"] = page
     return out
 
-def write_run(run_name: str, command_id: str, raw: bytes, exit_code: int, is_summarize: bool = False) -> dict:
-    run_dir = repo / ".gaori" / "runs" / run_name
-    run_dir.mkdir(parents=True, exist_ok=True)
-    raw_rel = f".gaori/runs/{{run_name}}/raw.log"
+def write_run(
+    run_name: str,
+    command_id: str,
+    raw: bytes,
+    exit_code: int,
+    is_summarize: bool = False,
+    scoped_id: str | None = None,
+    context_refs: list[str] | None = None,
+) -> dict:
+    if scoped_id:
+        run_dir = repo / ".gaori" / "runs" / "scoped" / scoped_id / "artifacts" / "test"
+        run_rel = f".gaori/runs/scoped/{{scoped_id}}/artifacts/test"
+    else:
+        run_dir = repo / ".gaori" / "runs" / "standalone" / run_name
+        run_rel = f".gaori/runs/standalone/{{run_name}}"
+    ex_dir = run_dir / "excerpts"
+    ex_dir.mkdir(parents=True, exist_ok=True)
+    raw_rel = f"{{run_rel}}/raw.log"
     (repo / raw_rel).write_bytes(raw)
     failures = []
     warnings = []
@@ -671,13 +811,14 @@ def write_run(run_name: str, command_id: str, raw: bytes, exit_code: int, is_sum
                 block_end = end + nl + 1
             block = raw[pos:block_end].replace(b"token=secret", b"token=<redacted>")
             fid = f"F{{len(failures) + 1:03d}}"
-            ex_name = f"excerpt-{{fid}}.txt"
-            (run_dir / ex_name).write_bytes(block)
+            ex_name = f"{{command_id}}-{{fid}}.log" if scoped_id else f"{{fid}}.log"
+            (ex_dir / ex_name).write_bytes(block)
             failures.append({{
                 "id": fid,
                 "signature": block.decode("utf-8", errors="replace"),
                 "raw_span": {{"start_byte": pos, "end_byte": block_end, "start_line": idx}},
-                "excerpt": ex_name,
+                "excerpt": f"excerpts/{{ex_name}}",
+                "excerpt_sha256": sha(block),
             }})
         elif line.startswith(b"warning:"):
             warnings.append({{"signature": line.decode("utf-8", errors="replace")}})
@@ -693,8 +834,10 @@ def write_run(run_name: str, command_id: str, raw: bytes, exit_code: int, is_sum
         status_val = "failed"
         ext_status = "degraded" if truncated else "ok"
         eff_exit = 1 if is_summarize else exit_code
+    attempt_id = f"attempt-{{scoped_id or run_name}}"
     summary = {{
         "command_id": command_id,
+        "attempt_id": attempt_id,
         "status": status_val,
         "exit_code": eff_exit,
         "extractor_status": ext_status,
@@ -706,31 +849,47 @@ def write_run(run_name: str, command_id: str, raw: bytes, exit_code: int, is_sum
         "raw_log": raw_rel,
         "raw_log_sha256": sha(raw),
     }}
-    summary_rel = f".gaori/runs/{{run_name}}/summary.json"
+    summary_rel = f"{{run_rel}}/summary.json"
     summary_bytes = json.dumps(summary).encode()
     (repo / summary_rel).write_bytes(summary_bytes)
     status = {{
+        "schema": "gaori-status.v1",
+        "attempt_id": attempt_id,
         "summary_sha256": sha(summary_bytes),
         "failure_signatures": sorted(sha(f["signature"].encode()) for f in failures),
         "warning_signatures": sorted(sha(w["signature"].encode()) for w in warnings),
     }}
-    status_rel = f".gaori/runs/{{run_name}}/status.json"
+    if context_refs:
+        status["context_refs"] = context_refs
+    status_rel = f"{{run_rel}}/status.json"
     (repo / status_rel).write_bytes(json.dumps(status).encode())
-    return {{"summary_json": summary_rel, "status_json": status_rel, "run_dir": f".gaori/runs/{{run_name}}"}}
+    return {{"summary_json": summary_rel, "status_json": status_rel, "run_dir": run_rel}}
+
+def collect_runs():
+    rows = []
+    standalone = repo / ".gaori" / "runs" / "standalone"
+    if standalone.exists():
+        for d in sorted(standalone.iterdir()):
+            s = json.loads((d / "summary.json").read_text())
+            st = json.loads((d / "status.json").read_text())
+            rows.append((d.name, None, f".gaori/runs/standalone/{{d.name}}", s, st))
+    scoped = repo / ".gaori" / "runs" / "scoped"
+    if scoped.exists():
+        for d in sorted(scoped.iterdir()):
+            art = d / "artifacts" / "test"
+            s = json.loads((art / "summary.json").read_text())
+            st = json.loads((art / "status.json").read_text())
+            rows.append((f"scoped.{{d.name}}.{{s['command_id']}}", d.name, f".gaori/runs/scoped/{{d.name}}/artifacts/test", s, st))
+    return rows
 
 cmd = filtered[0] if filtered else ""
 if cmd == "version":
     print(json.dumps({{
         "name": "gaori",
-        "version": "v0.2.0",
-        "read_schemas": [
-            {{"command": c, "schema": s}}
-            for c, s in {compatibility.GAORI_READ_SCHEMAS!r}.items()
-        ],
-        "errors": [
-            {{"code": "run_not_found", "retryable": False}},
-            {{"code": "publish_in_progress", "retryable": True}},
-        ],
+        "version": "v0.2.1",
+        "capabilities": ["context_refs"],
+        "read_schemas": {FULL_V021_READ_SCHEMAS!r},
+        "errors": {FULL_V021_ERRORS!r},
     }}))
     raise SystemExit(0)
 if filtered[:2] == ["config", "check"]:
@@ -763,16 +922,29 @@ if filtered[:2] == ["parsers", "detect"]:
     }})))
     raise SystemExit(0)
 if cmd in ("run", "summarize"):
-    runs_dir = repo / ".gaori" / "runs"
-    existing = sorted(runs_dir.iterdir()) if runs_dir.exists() else []
+    standalone_dir = repo / ".gaori" / "runs" / "standalone"
+    existing = sorted(standalone_dir.iterdir()) if standalone_dir.exists() else []
     run_name = f"20261207T0000{{len(existing) + 1:02d}}"
     raw = (repo / "input.log").read_bytes()
+    refs = []
+    idx = 1
+    while idx < len(filtered):
+        if filtered[idx] == "--context-ref" and idx + 1 < len(filtered):
+            refs.append(filtered[idx + 1])
+            idx += 2
+        elif filtered[idx] == "--":
+            break
+        else:
+            idx += 1
+    ambient = os.environ.get("AQUARIUM_CONTEXT")
+    if ambient:
+        refs.extend(json.loads(ambient).get("refs", []))
     if cmd == "summarize":
-        out = write_run(run_name, "summarize", raw, 0, is_summarize=True)
+        out = write_run(run_name, "summarize", raw, 0, is_summarize=True, context_refs=refs or None)
         print(json.dumps(out))
         raise SystemExit(0)
     cmd_id = filtered[1] if len(filtered) > 1 and not filtered[1].startswith("-") else "ad-hoc"
-    out = write_run(run_name, cmd_id, raw, 7)
+    out = write_run(run_name, cmd_id, raw, 7, scoped_id=run_id, context_refs=refs or None)
     print(json.dumps(out))
     raise SystemExit(7)
 if filtered[:2] == ["runs", "stats"]:
@@ -789,51 +961,140 @@ if filtered[:2] == ["runs", "estimate"]:
     }})))
     raise SystemExit(0)
 if filtered[:2] == ["runs", "list"]:
-    runs = []
-    for d in sorted((repo / ".gaori" / "runs").iterdir()):
-        summary = json.loads((d / "summary.json").read_text())
-        if summary["command_id"] == "unit":
-            runs.append({{
-                "native_id": d.name,
-                "run_dir": f".gaori/runs/{{d.name}}",
-                "summary_json": f".gaori/runs/{{d.name}}/summary.json",
-            }})
-    print(json.dumps(env("gaori.runs-list/v1", {{"skipped_runs": 0, "runs": runs}}, page={{"next_cursor": None}})))
-    raise SystemExit(0)
-if filtered[:2] == ["runs", "show"]:
-    nid = filtered[2]
-    summary_path = repo / ".gaori" / "runs" / nid / "summary.json"
-    if not summary_path.exists():
+    opts = filtered[2:]
+    scope = "standalone"
+    ctx_filter = None
+    limit = 20
+    offset = 0
+    k = 0
+    while k < len(opts):
+        if opts[k] == "--scope":
+            scope = opts[k + 1]
+            k += 2
+        elif opts[k] == "--run-id":
+            run_id = opts[k + 1]
+            k += 2
+        elif opts[k] == "--context-ref":
+            ctx_filter = opts[k + 1]
+            k += 2
+        elif opts[k] == "--limit":
+            limit = int(opts[k + 1])
+            k += 2
+        elif opts[k] == "--cursor":
+            offset = int(opts[k + 1])
+            k += 2
+        else:
+            k += 1
+    if limit == 0:
         print(json.dumps({{
             "schema": "gaori.error/v1",
-            "tool_version": "v0.2.0",
+            "tool_version": "v0.2.1",
+            "error": {{"code": "invalid_arguments", "retryable": False}},
+        }}))
+        raise SystemExit(2)
+    rows = []
+    for nid, sid, rdir, s, st in collect_runs():
+        if scope == "standalone" and sid is not None:
+            continue
+        if scope == "scoped" and sid is None:
+            continue
+        if run_id and sid != run_id:
+            continue
+        if ctx_filter and ctx_filter not in (st.get("context_refs") or []):
+            continue
+        if not ctx_filter and not run_id and s["command_id"] != "unit":
+            continue
+        row = {{
+            "native_id": nid,
+            "run_id": sid,
+            "run_dir": rdir,
+            "summary_json": f"{{rdir}}/summary.json",
+            "run_ref": f"aq:gaori:run:{{nid}}",
+            "attempt_id": st["attempt_id"],
+        }}
+        if st.get("context_refs"):
+            row["context_refs"] = st["context_refs"]
+        rows.append(row)
+    page_rows = rows[offset : offset + limit]
+    next_cursor = str(offset + limit) if offset + limit < len(rows) else None
+    print(json.dumps(env("gaori.runs-list/v1", {{"skipped_runs": 0, "runs": page_rows}}, page={{"next_cursor": next_cursor}})))
+    raise SystemExit(0)
+if filtered[:2] == ["runs", "show"]:
+    rest = filtered[2:]
+    want_attempt = None
+    if "--attempt-id" in rest:
+        ai = rest.index("--attempt-id")
+        want_attempt = rest[ai + 1]
+        rest = rest[:ai] + rest[ai + 2 :]
+    nid = rest[0]
+    match = next((r for r in collect_runs() if r[0] == nid), None)
+    if match is None:
+        print(json.dumps({{
+            "schema": "gaori.error/v1",
+            "tool_version": "v0.2.1",
             "error": {{"code": "run_not_found", "retryable": False}},
         }}))
         raise SystemExit(3)
-    s = json.loads(summary_path.read_text())
-    print(json.dumps(env("gaori.runs-show/v1", {{
+    _, _, _, s, st = match
+    if want_attempt and st["attempt_id"] != want_attempt:
+        print(json.dumps({{
+            "schema": "gaori.error/v1",
+            "tool_version": "v0.2.1",
+            "error": {{"code": "attempt_mismatch", "retryable": False}},
+        }}))
+        raise SystemExit(3)
+    out_data = {{
         "native_id": nid,
+        "run_ref": f"aq:gaori:run:{{nid}}",
         "command_id": s["command_id"],
+        "attempt_id": st["attempt_id"],
         "status": s["status"],
         "failure_count": s["failure_count"],
-    }})))
+    }}
+    if st.get("context_refs"):
+        out_data["context_refs"] = st["context_refs"]
+    print(json.dumps(env("gaori.runs-show/v1", out_data)))
     raise SystemExit(0)
 if cmd == "excerpt":
     if "--summary" in filtered:
         srel = filtered[filtered.index("--summary") + 1]
         fid = filtered[-1]
         run_dir = (repo / srel).parent
-        content = (run_dir / f"excerpt-{{fid}}.txt").read_text()
+        content = (run_dir / "excerpts" / f"{{fid}}.log").read_text()
         print(json.dumps(env("gaori.excerpt/v1", {{"failure_id": fid, "content": content}})))
         raise SystemExit(0)
-    nid, fid = filtered[1], filtered[2]
-    content = (repo / ".gaori" / "runs" / nid / f"excerpt-{{fid}}.txt").read_text()
+    rest = filtered[1:]
+    want_attempt = None
+    if "--attempt-id" in rest:
+        ai = rest.index("--attempt-id")
+        want_attempt = rest[ai + 1]
+        rest = rest[:ai] + rest[ai + 2 :]
+    nid, fid = rest[0], rest[1]
+    match = next((r for r in collect_runs() if r[0] == nid), None)
+    assert match is not None
+    _, _, rdir, s, st = match
+    if want_attempt and st["attempt_id"] != want_attempt:
+        print(json.dumps({{
+            "schema": "gaori.error/v1",
+            "tool_version": "v0.2.1",
+            "error": {{"code": "attempt_mismatch", "retryable": False}},
+        }}))
+        raise SystemExit(3)
+    failure = next(f for f in s["failures"] if f["id"] == fid)
+    content = (repo / rdir / failure["excerpt"]).read_text()
     print(json.dumps(env("gaori.excerpt/v1", {{
         "native_id": nid,
+        "attempt_id": st["attempt_id"],
         "failure_id": fid,
         "digest_status": "verified",
+        "excerpt_sha256": failure["excerpt_sha256"],
         "content": content,
     }})))
+    raise SystemExit(0)
+if cmd == "clean":
+    if "--scope" in filtered and filtered[filtered.index("--scope") + 1] == "scoped" and "--older-than" in filtered:
+        raise SystemExit(2)
+    print(json.dumps({{"dry_run": True, "selected_runs": 1, "selected_bytes": 128, "removed_runs": 0, "removed_bytes": 0, "skipped_runs": 0}}))
     raise SystemExit(0)
 if filtered[:2] == ["rules", "propose"]:
     if "--raw-log" in filtered:
@@ -860,6 +1121,7 @@ raise SystemExit(2)
     compatibility.verify(fake_gaori.resolve())
     lines = [line for line in capsys.readouterr().out.splitlines() if line.strip()]
     summary = json.loads(lines[-1])
-    assert summary["version"] == "v0.2.0"
+    assert summary["version"] == "v0.2.1"
     assert "i4-observation-envelope-and-error-contract" in summary["passed"]
-    assert len(summary["passed"]) == 10
+    assert "v021-context-refs-attempt-paging-scoped-and-clean" in summary["passed"]
+    assert len(summary["passed"]) == 11
