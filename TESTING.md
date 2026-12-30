@@ -21,7 +21,7 @@ Ruby and Python validation is limited to objective package structure and executa
 - Fail-closed native host CLI release verification gate (Tier-3): `make test-release` (Gaori `test-release`)
 - Podway v0.2.20 compatibility in a disposable checkout: `PODWAY_BIN=<absolute-path> make test-podway-compat`
 - Gaori v0.1.20+ through v0.2.x compatibility: `GAORI_BIN=<absolute-physical-path> make test-gaori-compat`
-- Sanho v0.2.10+ compatibility: `SANHO_BIN=<absolute-physical-path> make test-sanho-compat`
+- Sanho v0.2.11+ compatibility: `SANHO_BIN=<absolute-physical-path> make test-sanho-compat`
 - Explicit manual guest acceptance: `AQUARIUM_VM_REQUEST=<absolute-request-path> make test-vm`
 
 The root `Makefile` declares `.NOTPARALLEL:` and zero-prerequisite aggregate gates (`test`, `test-deploy`, `test-release`) invoking sub-stages serially via recursive Make recipe calls, stopping on the first failure under parallel Make. Every handler is non-interactive: Make exports zero-auto-install toolchain guards (`MISE_AUTO_INSTALL=0`, `MISE_EXEC_AUTO_INSTALL=0`, `GOTOOLCHAIN=local`, `RUSTUP_AUTO_INSTALL=0`), enforces `NO_NETWORK_ENV` (`PIP_NO_INDEX=1 GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL=file`) across `test-unit`, `test-int`, and `test-e2e`, disables inherited pagers, clears inherited `PYTEST_ADDOPTS`, disables implicit pytest plugin autoloading (`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1`, loading `pytest-xdist` explicitly via `-p xdist -n auto --dist worksteal`), and invokes Git with `--no-pager` for whitespace validation. Each common and compatibility stage runs through `tests/run_prepared.py --repository .` using deferred `override RUN_STAGE = $(BOOTSTRAP_PYTHON) -I -B tests/run_prepared.py --repository . --stage $@` (with `test` invoking `--substages $(MAKE) -- test-prepare test-unit test-int test-e2e` and `test-prepare` delegating once to internal `.PHONY: _test-prepare`, keeping `override RUN_PREPARED :=` for individual recipe lines; `make.stage_timing_enrolled == true`), emitting one aligned post-order `[YYYY-MM-DD HH:MM:SS -> YYYY-MM-DD HH:MM:SS ±HH:MM | %10s] exit: %3d, <stage>` timeline line (`time.monotonic()` `0.0s`..`999h59m59s`, start offset emitted only on mid-run DST change, TTY-inherited / non-TTY column-0 newlines, `128 + signum` on signals, zero Gaori parser collision) while leaving legacy flag-less `os.execvpe` calls unchanged; `test-requirements` verifies `.venv/bin/python` matches the `mise.toml` Python pin and installed minimums. The repository selects `.venv/bin/python` when present, otherwise `python3`. It selects `.venv/bin/ruff` independently when present, otherwise `ruff`; command-line overrides cannot replace those identities.
@@ -648,7 +648,7 @@ checkpoints, and remaining manual and live-MCP boundaries.
 ## Sanho native compatibility
 
 Run `SANHO_BIN=<absolute-physical-executable> make test-sanho-compat` explicitly
-with a supported Sanho 0.2.10+ release built from a verified official tag. Sanho publishes through
+with a supported Sanho 0.2.11+ release built from a verified official tag. Sanho publishes through
 Go installation rather than release binary assets. Record the source commit
 and the runner's executable digest together; the version string alone does not
 prove source identity. This target never downloads, builds or installs Sanho
@@ -656,7 +656,7 @@ and is outside ordinary `make test`. Run it when changing Sanho support,
 its adapter, the compatibility runner or the documented operation handoffs.
 
 To prepare an isolated executable from a verified checkout (example pinned to the
-`v0.2.10` baseline), use Go 1.27+ and
+`v0.2.11` baseline), use Go 1.27+ and
 the following subshell from the Aquarium root. Replace the checkout placeholder;
 the command verifies the exact release commit before executing its source.
 The build may fetch public Go dependencies into the owned module cache, so
@@ -668,8 +668,8 @@ on PATH and removes only its own temporary directory when finished.
 (
   set -eu
   sanho_source=/absolute/path/to/verified/sanho
-  sanho_commit=510ac3fd3c200c6bc3402f80ed1914ec931eabd1
-  test "$(git -C "$sanho_source" rev-parse 'v0.2.10^{}')" = "$sanho_commit"
+  sanho_commit=c47693f737e9a0b6787519d662120676f6c84752
+  test "$(git -C "$sanho_source" rev-parse 'v0.2.11^{}')" = "$sanho_commit"
   printf 'Sanho source: %s\n' "$sanho_commit"
   sanho_tmp="$(mktemp -d /tmp/aquarium-sanho-build.XXXXXX)"
   sanho_tmp="$(cd "$sanho_tmp" && pwd -P)"
@@ -698,11 +698,7 @@ isolation even when adapter probes strip inherited Git variables; a conflicting
 fixture-home configuration and wrapper activity check exercise that boundary.
 The wrapper records parent process IDs so native child calls are distinguished
 from Aquarium's direct configuration probes.
-The result records the selected Git version. It covers actual status/doctor
-normalization, informational checks, warnings, foreign hook preservation and
-execution, local commits, blocked preview/push, conflict inspection, typed refusal,
-inspection availability, continue, publication to both remotes, log/show provenance
-and content, and `check --require-published`. Its informational-doctor case uses
+The result records the selected Git version. It covers the `version --contract --json` handshake (`observation_reads_hardened: true`, 7 reads, 18 errors, `--verbose` refusal), `-C`/`--directory` worktree targeting and fail-closed refusals, `siblings_status`, actual status/doctor normalization, informational checks, warnings, foreign hook preservation and execution, local commits, blocked preview/push, conflict inspection, typed refusal, mutually exclusive `sync` mode flag refusals, docs-scoped external filter neutralization outside `docs/` and refusal inside `docs/`, continue, publication to both remotes, log/show provenance and content, and `check --require-published`. Its informational-doctor case uses
 synthetic base-state drift from Sanho's released regression fixture; this setup
 is never recovery advice for a real workspace. Temporary data is removed on
 success or failure. The target reports failures rather than successful skips.

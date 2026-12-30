@@ -98,7 +98,7 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 
 ### `sanho` (`irootkernel/sanho`)
 
-- **Role & paired skill:** Optional global/repo tool, no MCP; paired skill `use-sanho` (AST symbol: `SANHO_SKILL_FILES`).
+- **Role & paired skill:** Optional global/repo tool, no MCP; paired skill `use-sanho` (`audit_tool_adoption.py` AST symbol: `SANHO_SKILL_FILES`; floor constant `SANHO_MINIMUM_VERSION` lives in `inspect_tools.py`).
 - **Compat & VM gates:** Disposable `/tmp` `SANHO_BIN=<extracted> make test-sanho-compat`. No dedicated VM suite (`—`): **any breaking `sanho` adoption Dossier MUST define a concrete installed UTM macOS VM verification plan** under `docs/ops/release-policy.md`.
 - **Tool-specific touchpoints:**
   - `inspectors`: `plugins/aquarium/tools/aquarium-status/status_contract.py`.

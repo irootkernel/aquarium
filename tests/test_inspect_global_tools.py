@@ -4733,3 +4733,94 @@ def test_global_codegraph_probe_absent_and_configured(tmp_path: Path) -> None:
     assert cg["global_mcp"]["do_not_track_env"] is True
     assert cg["install_markers"] == {"status": "clean", "files": []}
     assert cg["status"] == "degraded"
+
+
+@pytest.mark.parametrize(
+    ("version", "supported"),
+    [
+        ("v0.2.9", False),
+        ("v0.2.10", False),
+        ("0.2.10", False),
+        ("v0.2.11", True),
+        ("0.2.11", True),
+        ("v0.2.12", True),
+        ("v0.2.99", True),
+        ("v0.2.11-rc.1", False),
+        ("v0.2.11+build.1", False),
+        ("v0.2.011", False),
+        ("v0.3.0", False),
+        ("v1.0.0", False),
+        ("v0.2." + "9" * 5000, True),
+    ],
+)
+def test_sanho_global_version_floor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, version: str, supported: bool
+) -> None:
+    home = tmp_path / "home"
+    bin_dir = tmp_path / "bin"
+    home.mkdir()
+    bin_dir.mkdir()
+    executable = bin_dir / "sanho"
+    executable.write_text(
+        f"#!{sys.executable}\nimport json, sys\n"
+        f"assert sys.argv[1:] == ['version', '--json']\n"
+        f"print(json.dumps({{'name': 'sanho', 'version': {version!r}}}))\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o700)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    payload = inspect_global_tools.inspect_global(
+        str(tmp_path), 1.0, components=("sanho",)
+    )
+    assert payload["schema_version"] == "aquarium-dev-setup-global-inspection.v13"
+    tool = payload["tools"]["sanho"]["cli"]
+    assert tool["version"] == (None if version == "v0.2.011" else version)
+    assert tool["version_supported"] is supported
+    assert tool["status"] == ("installed" if supported else "degraded")
+
+
+@pytest.mark.parametrize("host", ["agy", "claude", "codex", "zcode"])
+def test_sanho_global_four_host_readiness_and_claude_symlink(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host: str
+) -> None:
+    home = tmp_path / "home"
+    bin_dir = tmp_path / "bin"
+    claude_dir = home / ".claude"
+    skill_dir = home / ".agents/skills/use-sanho"
+    (skill_dir / "references").mkdir(parents=True)
+    bin_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text("---\nname: use-sanho\n---\n", encoding="utf-8")
+    for rel in (
+        "references/authoring.md",
+        "references/inspection.md",
+        "references/lifecycle.md",
+        "references/recovery.md",
+    ):
+        (skill_dir / rel).write_text("# Ref\n", encoding="utf-8")
+    if host == "claude":
+        (claude_dir / "skills").mkdir(parents=True)
+        (claude_dir / "skills/use-sanho").symlink_to(skill_dir)
+    executable = bin_dir / "sanho"
+    executable.write_text(
+        f"#!{sys.executable}\nimport json, sys\n"
+        "assert sys.argv[1:] == ['version', '--json']\n"
+        "print(json.dumps({'name': 'sanho', 'version': 'v0.2.11'}))\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o700)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("CODEX_HOME", str(home / ".codex"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(claude_dir))
+    monkeypatch.setenv("PATH", f"{bin_dir}:/usr/bin:/bin")
+    payload = inspect_global_tools.inspect_global(
+        str(tmp_path), 1.0, components=("sanho",), host=host
+    )
+    sanho = payload["tools"]["sanho"]
+    assert sanho["cli"]["version_supported"] is True
+    assert sanho["cli"]["status"] == "installed"
+    assert sanho["paired_skill"]["status"] == "configured"
+    if host == "claude":
+        assert payload["host_skill_links"]["skills"]["use-sanho"]["state"] == "linked"
+    else:
+        assert payload["host_skill_links"] is None

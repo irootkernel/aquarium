@@ -94,6 +94,7 @@ DOLGORAE_MINIMUM_VERSION = (0, 2, 1)
 DOLGORAE_API_VERSION = "v2"
 HAERYONG_MINIMUM_VERSION = (0, 1, 1)
 MULGAE_MINIMUM_VERSION = (0, 1, 29)
+SANHO_MINIMUM_VERSION = (0, 2, 11)
 MULGAE_NATIVE_CONTRACT: dict[str, Any] = {
     "minimum_command_schema": 27,
     "minimum_doctor_schema": 9,
@@ -908,10 +909,15 @@ def podway_pair_interface(base, group):
 
 
 def supported_sanho_version(version: str | None) -> bool:
-    if not version:
+    if not isinstance(version, str) or not version:
         return False
-    match = re.fullmatch(rf"v?0\.2\.({CANONICAL_NUMERIC_COMPONENT})", version)
-    return bool(match and int(match.group(1)) >= 10)
+    major, minor, patch = SANHO_MINIMUM_VERSION
+    match = re.fullmatch(
+        rf"v?{major}\.{minor}\.({CANONICAL_NUMERIC_COMPONENT})", version
+    )
+    return bool(
+        match and canonical_numeric_components_at_least((match.group(1),), (patch,))
+    )
 
 
 def supported_dolgorae_version(version: str | None) -> bool:

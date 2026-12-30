@@ -8,7 +8,7 @@ Aquarium deliberately supports a defined toolchain. A healthy component never pr
 | Four hosts (`agy`, `claude`, `codex`, `zcode`) | Coordinator agent runtime, plugin hosts, goals, MCP registrations, and hooks | Host-provided supported CLI (`agy 1.5.23`, `claude 2.1.332`, `codex 0.172.0`, `zcode 0.18.0`) | Host-scoped plugin manifests and user configuration | Plugin availability, host hook trust/admission (ZCode installed plugin `hosts/zcode/hooks.json` vs workspace `zcode hooks trust`, Codex `Hooks need review`, AGY Invoke-First + selective `swarm` delegation), goals, and MCP exposure remain distinct |
 | Dolgorae | Explicit setup and delegated v2 multi-provider actor operations; Subagent Review does not use Dolgorae | Stable `v0.2.1` through `v0.2.x` (`api_version: "v2"`) | Optional native Apple Silicon macOS CLI; same-release single-file `use-dolgorae` skill (optional `dolgorae serve` and `dolgorae mcp` are not auto-registered by Aquarium setup) | CLI, single-file paired skill, platform, file safety, version, `api_version`, and identity stability remain distinct |
 | Herdr Core (`hc`) | Single terminal-supervision runtime (`ADR-0019`): review, handler checkpoints, standalone Repeat, Squad seats, and Level-1 child Coordinators on a pinned local Core endpoint (`c-<role>-<id>` <-> `[C] <role>-<id>`); legacy `herdr-tui` and `dev-herdr` are retired | Native capabilities, observed with `hc 0.1.20 through 0.1.23`. Aquarium sets no version floor. | Upstream installation (`herdrdev/herdr-core`) and an already-running selected endpoint (`herdr-app` optional for `"default"` non-focus Space/Tab adoption; `headless_noop` otherwise) | Verify CLI capability, endpoint identity and protocol (non-starting `probe_herdr_core.py` on macOS/Unix), dual-name planning (`herdr_core_pane.py`), and agent readiness separately. Bind recovery and admission to the original terminal and occupant. |
-| Sanho | Commit inspection and optional documentation synchronization | Stable `v0.2.10` through `v0.2.x` | Matching optional `use-sanho` skill | CLI, skill, workspace enrollment, doctor state, and synchronization authority are independent |
+| Sanho | Commit inspection and optional documentation synchronization | Stable `v0.2.11` through `v0.2.x` (`<= v0.2.10` rejected) | Matching optional `use-sanho` skill (5 files) | CLI, skill, workspace enrollment, doctor state, and synchronization authority are independent |
 | Mulgae | Multi-provider static review and structured finding projection | Stable `>=v0.1.29` within `0.1.x` | Native Apple Silicon macOS; Go `1.27.1+` only for installation | CLI, native configuration, provider readiness, MCP scope, source evidence publication, findings query, and extraction quality are separate; live reviews also require the selected `HAEPARI_HOME` and native `mulgae-review` readiness |
 | herdr-zcode | User-global ZCode terminal executor | Stable `v0.2.1` through `v0.2.x` (`+build` preserved) | Node ≥20 and npm for installation. ZCode Desktop ≥4.2.1 and single `core` runtime (`tui` excluded) for ZCode reviews | CLI, Desktop, npm prerequisites and official release-tag paired skill have independent observations. Herdr Core (`hc`) remains upstream-owned |
 | Gaori | Mandatory outer-layer check runner and evidence compressor on `aquarium-test-contract/v2` repos (never inside `Makefile` recipes) | Stable `v0.1.20` through `v0.2.x` | Tracked `.gaori/tester.yaml` `version: 2` (7 required short IDs; standalone positive `release.timeout_sec` when `make release` is declared) | Child exit status is pass/fail authority; parser and summary quality do not create a gate |
@@ -69,9 +69,14 @@ Sorage supports optional global or repository-local STDIO MCP registration using
 
 The [Sanho catalog](../../plugins/aquarium/references/tool-catalog.md#sanho)
 owns setup and response handling. The complete release-matched `use-sanho`
-skill owns operation and recovery details. v0.2.10 removes the development
-producer targets without adding product commands; existing host selections
-still need separate Aquarium-owned retirement.
+skill owns operation and recovery details. `v0.2.11+` adds `-C`/`--directory`
+worktree targeting, `version --contract --json` (`observation_reads_hardened: true`),
+poll-safe observation reads with `siblings_status`, docs-scoped external filter
+admission in `sync --inspect`, fail-closed mutually exclusive `sync` flags, and
+hardened offline `log`/`show` reads (`--no-show-signature`, `--no-lazy-fetch`)
+with zero `AQUARIUM_CONTEXT` consumption. `v0.2.10` already removed the
+development producer targets; existing host selections still need separate
+Aquarium-owned retirement.
 
 | Situation | Aquarium handoff |
 | --- | --- |

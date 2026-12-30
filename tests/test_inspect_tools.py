@@ -291,7 +291,7 @@ raise SystemExit(2)
     def install_fake_tools(
         self,
         malformed_sanho: bool = False,
-        sanho_version: str = "v0.2.10",
+        sanho_version: str = "v0.2.11",
         sanho_doctor_warnings: int = 0,
         mulgae_version: str = "v0.1.29",
         mulgae_output_schema: str = "mulgae-command-result.v27",
@@ -398,6 +398,7 @@ raise SystemExit(2)
                             "pull": {{"ready": False, "blocked_by": ["local_docs_changed"]}},
                         }},
                         "sync_in_progress": False,
+                        "siblings_status": {{"known": True, "reason": None}},
                     }}))
                     raise SystemExit(0)
                 if arguments == ["preflight", "--json"]:
@@ -3295,7 +3296,7 @@ raise SystemExit(2)
         self.assertNotIn("secret-value", completed.stdout)
         self.assertNotIn("credential: hidden", completed.stdout)
         tools = json.loads(completed.stdout)["tools"]
-        self.assertEqual(tools["sanho"]["version"], "v0.2.10")
+        self.assertEqual(tools["sanho"]["version"], "v0.2.11")
         self.assertTrue(tools["sanho"]["version_supported"])
         self.assertEqual(tools["sanho"]["status"], "configured")
         self.assertFalse(tools["sanho"]["agent_skill"]["present"])
@@ -4645,16 +4646,21 @@ raise SystemExit(2)
             ("v0.2.9", False, "degraded"),
             ("0.2.9", False, "degraded"),
             ("v0.2.9-rc.1", False, "degraded"),
-            ("v0.2.10", True, "configured"),
-            ("0.2.10", True, "configured"),
+            ("v0.2.10", False, "degraded"),
+            ("0.2.10", False, "degraded"),
             ("v0.2.10-rc.1", False, "degraded"),
             ("v0.2.10+build.1", False, "degraded"),
             ("v0.2.11", True, "configured"),
+            ("0.2.11", True, "configured"),
+            ("v0.2.11-rc.1", False, "degraded"),
+            ("v0.2.11+build.1", False, "degraded"),
             ("v0.2.99", True, "configured"),
             ("v0.2.110", True, "configured"),
             ("v0.2.010", False, "degraded"),
+            ("v0.2.011", False, "degraded"),
             ("not-a-version", False, "degraded"),
             ("v0.3.0", False, "degraded"),
+            ("v1.0.0", False, "degraded"),
         )
         self.repository.joinpath(".sanho.json").write_text("{}\n", encoding="utf-8")
         for version, supported, status in cases:
@@ -4680,6 +4686,10 @@ raise SystemExit(2)
         sanho = json.loads(self.inspect().stdout)["tools"]["sanho"]
         self.assertEqual(sanho["probes"]["doctor"]["result"]["warnings"], 1)
         self.assertEqual(sanho["status"], "degraded")
+        self.assertTrue(inspect_tools.supported_sanho_version("v0.2." + "9" * 5000))
+        invalid_value: object = 123
+        for rejected in (None, "", invalid_value):
+            self.assertFalse(inspect_tools.supported_sanho_version(rejected))  # type: ignore[arg-type]
 
     def test_sanho_skill_is_reported_independently_from_cli_health(self) -> None:
         self.install_fake_tools()
@@ -7473,7 +7483,7 @@ raise SystemExit(2)
         self.assertEqual(tools["mulgae"]["health"]["doctor_contract"], "invalid")
         self.assertNotIn("prerequisite_gaps", tools["mulgae"]["health"])
         self.assertNotIn("prerequisite_continuations", tools["mulgae"]["health"])
-        self.assertEqual(tools["sanho"]["version"], "v0.2.10")
+        self.assertEqual(tools["sanho"]["version"], "v0.2.11")
         self.assertEqual(tools["gaori"]["version"], "v0.1.20")
 
     def test_mulgae_doctor_readiness_pairs_and_process_exit_must_agree(self) -> None:

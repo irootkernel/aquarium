@@ -1,4 +1,4 @@
-"""Exercise Sanho v0.2.10+ and Aquarium's adapter using disposable local Git repos."""
+"""Exercise Sanho v0.2.11+ and Aquarium's adapter using disposable local Git repos."""
 
 from __future__ import annotations
 
@@ -88,8 +88,11 @@ def verify(binary: Path) -> None:
         def git(cwd: Path, *args: str, code: int = 0) -> str:
             return run(cwd, "git", *args, code=code).stdout.strip()
 
+        def sanho_in(cwd: Path, *args: str, code: int = 0) -> dict:
+            return json.loads(run(cwd, str(executable), *args, code=code).stdout)
+
         def sanho(*args: str, code: int = 0) -> dict:
-            return json.loads(run(app, str(executable), *args, code=code).stdout)
+            return sanho_in(app, *args, code=code)
 
         def head(repo: Path) -> str:
             return git(repo, "rev-parse", "refs/heads/main")
@@ -124,8 +127,49 @@ def verify(binary: Path) -> None:
             version_payload.get("name") == "sanho"
             and isinstance(detected_version, str)
             and inspect_tools.supported_sanho_version(detected_version),
-            f"the selected executable must report Sanho 0.2.10+ (got {version_payload!r})",
+            f"the selected executable must report Sanho 0.2.11+ (got {version_payload!r})",
         )
+        contract = sanho_in(root, "version", "--contract", "--json")
+        read_schemas = contract.get("read_schemas")
+        errors = contract.get("errors")
+        expected_reads = [
+            ("status", "sanho.status/v1", "worktree"),
+            ("log", "sanho.log/v1", "worktree"),
+            ("preview", "sanho.preview/v1", "worktree"),
+            ("sync --inspect", "sanho.sync-inspect/v1", "worktree"),
+            ("version", "sanho.version/v1", "none"),
+            ("state --all", "sanho.state/v1", "none"),
+            ("show", "sanho.show/v1", "worktree"),
+        ]
+        require(
+            contract.get("name") == "sanho"
+            and contract.get("version") == detected_version
+            and contract.get("observation_reads_hardened") is True
+            and isinstance(read_schemas, list)
+            and [
+                (item.get("command"), item.get("schema"), item.get("target"))
+                for item in read_schemas
+                if isinstance(item, dict)
+            ]
+            == expected_reads
+            and isinstance(errors, list)
+            and len(errors) == 18
+            and [
+                entry.get("code")
+                for entry in errors
+                if isinstance(entry, dict) and entry.get("retryable") is True
+            ]
+            == ["registry_lock_timeout"],
+            f"contract handshake mismatch: {contract!r}",
+        )
+        require(
+            sanho_in(root, "version", "--contract", "--verbose", "--json", code=1)[
+                "error"
+            ]["code"]
+            == "invalid_arguments",
+            "version --contract --verbose was not refused as invalid_arguments",
+        )
+        record("contract-handshake")
         git(app, "init", "-q", "-b", "main")
         git(app, "config", "user.name", "Compatibility Fixture")
         git(app, "config", "user.email", "fixture@example.test")
@@ -179,6 +223,43 @@ def verify(binary: Path) -> None:
             "idle inspection reported an active sync",
         )
         record("initialization-foreign-hooks-and-idle-inspection")
+
+        status_direct = sanho("status", "--json")
+        require(
+            status_direct.get("siblings_status") == {"known": True, "reason": None},
+            f"unexpected siblings_status: {status_direct.get('siblings_status')!r}",
+        )
+
+        def without_data_age(payload: dict) -> dict:
+            copied = json.loads(json.dumps(payload))
+            if isinstance(copied.get("canonical"), dict):
+                copied["canonical"].pop("data_age_seconds", None)
+            return copied
+
+        for target_flag in ("-C", "--directory"):
+            targeted = sanho_in(root, target_flag, str(app), "status", "--json")
+            require(
+                without_data_age(targeted) == without_data_age(status_direct),
+                f"{target_flag} status output diverged from workspace cwd",
+            )
+        require(
+            sanho_in(root, "-C", str(app / "docs"), "status", "--json", code=1)[
+                "error"
+            ]["code"]
+            == "not_in_workspace",
+            "subdirectory -C target was not refused as not_in_workspace",
+        )
+        for bad_args in (
+            ("-C", str(app), "version", "--json"),
+            ("-C", str(app), "state", "--all", "--json"),
+            ("-C", "", "status", "--json"),
+        ):
+            require(
+                sanho_in(root, *bad_args, code=1)["error"]["code"]
+                == "invalid_arguments",
+                f"{bad_args!r} was not refused as invalid_arguments",
+            )
+        record("worktree-target-and-siblings-status")
 
         observed = inspect_workspace()
         require(
@@ -321,8 +402,60 @@ def verify(binary: Path) -> None:
         )
         record("conflict-inspection-and-typed-refusal")
 
-        # An unused external filter must prevent the reader from making a verdict.
+        sync_state = (
+            head(app),
+            git(app, "status", "--porcelain"),
+            head(canonical),
+            head(remote),
+        )
+        for exclusive_args in (
+            ("sync", "--inspect", "--continue", "--json"),
+            ("sync", "--inspect", "--abort", "--json"),
+            ("sync", "--inspect", "--rebase-onto", "", "--json"),
+        ):
+            require(
+                sanho(*exclusive_args, code=1)["error"]["code"] == "invalid_arguments",
+                f"{exclusive_args!r} was not refused as invalid_arguments",
+            )
+        require(
+            sync_state
+            == (
+                head(app),
+                git(app, "status", "--porcelain"),
+                head(canonical),
+                head(remote),
+            ),
+            "mutually exclusive sync flags changed Git state",
+        )
+        record("sync-exclusive-flags")
+
+        # v0.2.11 scopes external filter admission to paths under docs/:
+        # unrelated filters outside docs/ are neutralized while docs/ filters fail closed.
         git(app, "config", "filter.fixture.clean", "cat")
+        gitattributes = app / ".gitattributes"
+        gitattributes.write_text("app.txt filter=fixture\n")
+        inspection_state = (
+            head(app),
+            git(app, "status", "--porcelain"),
+            head(canonical),
+            head(remote),
+        )
+        neutralized = sanho("sync", "--inspect", "--json")
+        require(
+            neutralized["continuation"]["ready"] is True,
+            f"external filter outside docs/ blocked inspection: {neutralized!r}",
+        )
+        require(
+            inspection_state
+            == (
+                head(app),
+                git(app, "status", "--porcelain"),
+                head(canonical),
+                head(remote),
+            ),
+            "neutralized external filter inspection changed Git state",
+        )
+        gitattributes.write_text("docs/api.md filter=fixture\n")
         inspection_state = (
             head(app),
             git(app, "status", "--porcelain"),
@@ -331,8 +464,11 @@ def verify(binary: Path) -> None:
         )
         unavailable = sanho("sync", "--inspect", "--json", code=1)["error"]
         require(
-            unavailable["code"] == "inspection_unavailable",
-            "external filter did not produce the native availability refusal",
+            unavailable["code"] == "inspection_unavailable"
+            and unavailable["reason"] == "external_filter_configured"
+            and unavailable["paths"] == []
+            and unavailable["recovery_id"] is None,
+            f"docs-scoped external filter refusal mismatch: {unavailable!r}",
         )
         require(
             inspection_state
@@ -345,8 +481,9 @@ def verify(binary: Path) -> None:
             "unavailable inspection changed Git state",
         )
         # End this test-only policy fixture; this is not recovery advice.
+        gitattributes.unlink()
         git(app, "config", "--unset", "filter.fixture.clean")
-        record("inspection-unavailable-without-mutation-fallback")
+        record("docs-scoped-external-filter")
 
         require(
             sanho("sync", "--continue", "--json")["status"] == "completed",

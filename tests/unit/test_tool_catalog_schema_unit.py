@@ -290,7 +290,7 @@ def _catalog_fixture() -> dict:
         ),
         "sanho": _tool(
             "sanho",
-            minimum="0.2.9",
+            minimum="0.2.11",
             upper_bound_exclusive="0.3.0",
             home_env="SANHO_HOME",
             home_subpath="sanho",
