@@ -33,32 +33,42 @@ Before an epic becomes `Completed`, its final closeout classifies and promotes t
 
 ### Dolgorae and Gul adoption
 
-Master deferred `EPIC-032`'s `TASK-096` and `TASK-097` until Dolgorae and Gul are ready
-for adoption together with Aquarium. A separate future Epic will select exact
-released artifacts, compatible Gul/Dolgorae interfaces, and complete applicable
-skills, then verify native lifecycle/configuration preservation, recovery, and
-Gul's actual application/backend behavior. Preserve the original deferred Task
-scope and prior cleanup evidence; neither Task is completed by this decision.
+Historical `EPIC-032` tasks `TASK-096` (Dolgorae) and `TASK-097` (Gul) remain
+archived as `Deferred` in [`docs/roadmap/archive/README.md`](../roadmap/archive/README.md#epic-032-adopt-haepari-across-integrated-tools).
+Both products are now adopted in Aquarium source (`v0.1.25` Unreleased):
+**Dolgorae `v0.2.1`** via [`TASK-351`](../roadmap/README.md#epic-000-independent-tasks)
+and **Gul `v0.1.1`** via [`TASK-356`](../roadmap/README.md#epic-000-independent-tasks)
+(downstream Cockpit consumer/catalog entry, zero paired skills `not_applicable`,
+zero MCP, excluded from pre-`v0.1.25` CLI inspectors and the closed 9-tool
+auditor).
 
-Retained adoption scope:
+Retained adoption scope and remaining verification boundaries:
 
-- **Dolgorae:** Use the actual released controller/broker/CLI and complete
-  `use-dolgorae`; verify durable run/session/configuration preservation and native
-  recovery. Preserve stable host/provider accounts and reuse source-removal
-  evidence. Retain independent Haepari Job observation, collection, and cleanup
-  when Dolgorae cannot supervise work.
-- **Gul:** Select the exact compatible Dolgorae backend and existing application/web
-  checks; verify test endpoints, applicable configuration migration, and actual GUI
-  behavior. Inventory shipped skills with evidenced `not_applicable` where absent,
-  preserve legacy absence/removal facts, and keep host production backends outside
-  fixtures.
+- **Dolgorae:** Adopted in source (`DOLGORAE_MINIMUM_VERSION = (0, 2, 1)`,
+  single-file `use-dolgorae`, `api_version: "v2"`); `direct` UTM macOS VM guest
+  verification passed (`5/5`), while managed `release-acceptance`, Host Upgrade
+  #1, and manual four-host checks remain `unverified`.
+- **Gul:** Adopted in source (`v0.1.1`–`v0.1.x` breaking floor, verified
+  official `gul-v0.1.1-aarch64-apple-darwin.tar.gz` archive,
+  `package-manifest.json`, `Info.plist`, `arm64` Mach-O, isolated
+  `gul diagnose --json` `gul.diagnose/v1`, negative `gul version --json`, and
+  Wave 4B `tool-catalog-v1` schema fixture minimum `"0.1.1"`). `direct` UTM
+  macOS VM guest verification passed (`2026-12-30`, `5/5` cases + verified
+  zero-drift cleanup, unified `payload_tree_sha256: b1fdb0a43e62...`, including
+  live headless `gul serve` + `gul diagnose --json` `ok: true`, isolated
+  `launchd-plist`, real `v0.1.0 -> v0.1.1` SQLite `user_version: 23 -> 24`
+  upgrade with `0600` `.gul-migration-v23-*.sqlite` backup, and 4-host
+  `.v13`/`.v29`/`inspect_versions.py --offline` checks). Live Host Upgrade #1,
+  pre-`v0.1.25` managed `release-acceptance` (no dedicated managed VM suite;
+  `direct` evidence does not substitute for a managed Job), real macOS desktop
+  GUI / WKWebView / Tailscale Serve execution, manual four-host skill behavior
+  checks, and Wave 4C `Gul` `DF-057` / `tool_registry.go` `TIDE-1` cutover
+  remain `unverified` or pending later waves.
 
-Re-entry requires Master's adoption decision and release-ready compatible
-products. This candidate allocates no Epic or Task IDs and starts no producer
-work, installation, or verification campaign. Dolgorae remains optional in common
-Aquarium readiness, its Independent Review route remains disabled, and Gul adds
-no dependency to current execution. Existing explicit setup/operation contracts
-remain available.
+This index section allocates no new Epic or Task IDs and authorizes no host
+installation or service changes. Dolgorae remains optional in common Aquarium
+readiness, its Independent Review route remains disabled, and Gul adds no
+dependency to current execution.
 
 A work-definition workflow promotes an approved candidate by allocating the next
 roadmap-local Epic and Task IDs, applying the shared dossier threshold, and moving

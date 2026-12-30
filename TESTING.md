@@ -747,8 +747,13 @@ not establish dynamic/manual functionality or published-release qualification.
 The [archived EPIC-032 summary](docs/roadmap/archive/README.md#epic-032-adopt-haepari-across-integrated-tools),
 [`docs/specs/tool-integrations.md`](docs/specs/tool-integrations.md), and the
 original participating inventory in Git (`5601ebd2:docs/ops/integrated-tool-rollout.md#participating-verification-inventory`)
-retain the seven participating tools' boundaries and manual limits, while Dolgorae and Gul
-remain deferred under [`docs/todo/README.md`](docs/todo/README.md#dolgorae-and-gul-adoption).
+retain the seven participating tools' boundaries and manual limits. Historical
+`EPIC-032` `TASK-096` (Dolgorae) and `TASK-097` (Gul) remain archived as
+`Deferred`, while Dolgorae `v0.2.1` (`TASK-351`) and Gul `v0.1.1` (`TASK-356`,
+downstream Cockpit consumer/catalog entry) are now adopted in Aquarium source
+with live macOS GUI / WKWebView / Tailscale Serve, Host Upgrade #1, and managed
+VM verification tracked separately under
+[`docs/todo/README.md`](docs/todo/README.md#dolgorae-and-gul-adoption).
 
 ## EPIC-033 combined installed verification
 
