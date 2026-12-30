@@ -1,4 +1,4 @@
-"""Verify Haeryong v0.1.0 + stack-diagram v0.8.0 adoption inside one held Job."""
+"""Verify Haeryong v0.1.1 + stack-diagram v0.8.0 adoption inside one held Job."""
 
 from __future__ import annotations
 
@@ -14,7 +14,6 @@ import stat
 import subprocess
 import tarfile
 import time
-import uuid
 from pathlib import Path
 from typing import Any
 
@@ -23,18 +22,18 @@ AUTHORIZATION_REFERENCE = "epic-054-task263-explicit-vm-test-authority"
 INPUT_ENV_VAR = "AQUARIUM_VM_HAERYONG_ADOPTION_INPUT"
 PAYLOAD_ROOT = "dependencies/haeryong-adoption"
 
-HAERYONG_VERSION = "v0.1.0"
-HAERYONG_ARCHIVE_NAME = "haeryong-0.1.0-darwin-arm64.tar.gz"
+HAERYONG_VERSION = "v0.1.1"
+HAERYONG_ARCHIVE_NAME = "haeryong-0.1.1-darwin-arm64.tar.gz"
 HAERYONG_ARCHIVE_SHA256 = (
-    "133bdb782e93041b5b9a1a994674806e3794b7156a43f1c3d622cd1f03b761c2"
+    "5398b5c90b6ba54975ff969b0881195c8b1bf5a237c901e284c5b6ccc20207dd"
 )
 HAERYONG_OUTER_SHA256SUMS_SHA256 = (
-    "e84b85482c0a55208b0ff4dccd25f560f4c10b4c3745cc26def638a639081108"
+    "cdde0e1298c81c35e7a1f6cb25c739eb4fa49ae91b20b0f7a24ea92451f5b5bf"
 )
 HAERYONG_COMPAT_SCHEMA = "haeryong-macos-distribution/v1"
-HAERYONG_SKILL_VERSION = "1.2.0"
+HAERYONG_SKILL_VERSION = "1.4.1"
 HAERYONG_SKILL_SHA256 = (
-    "d978260a241dbaa7eea5b4d84ac5d4f9911e5a5db0205fbfac46b72ca859aec6"
+    "9b5bcbe796ea27fa4f7cfa47b5cf7d99a6b0b5a77b35de2745e6db2f19140da8"
 )
 
 STACK_DIAGRAM_VERSION = "v0.8.0"
@@ -124,7 +123,7 @@ def parse_sha256sums(raw: bytes) -> dict[str, str]:
 
 
 def parse_compatibility_document(raw: bytes) -> dict[str, Any]:
-    """Validate Haeryong compatibility.json, tolerating additive v0.1.1+ fields."""
+    """Validate Haeryong compatibility.json, including v0.1.1 companion_skills declarations."""
     try:
         doc = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError) as error:
@@ -327,42 +326,6 @@ def parse_haeryong_json_envelope(raw_stdout: str) -> Any:
     return payload["data"]
 
 
-def build_pairing_approval_intent(
-    pairing: dict[str, Any],
-    *,
-    code: str | None = None,
-    operation_id: str | None = None,
-) -> dict[str, str]:
-    """Construct the exact 4-field stdin JSON intent for `haeryong auth approve`."""
-    resolved_op = operation_id or str(uuid.uuid4())
-    resolved_code = code if code is not None else pairing.get("code")
-    if not isinstance(resolved_code, str) or not resolved_code.strip():
-        raise ValueError("pairing approval requires non-empty code")
-    intent: dict[str, str] = {"code": resolved_code}
-    for field in ("origin", "etag"):
-        value = pairing.get(field)
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError(f"pairing row lacks non-empty {field}")
-        intent[field] = value
-    if not isinstance(resolved_op, str) or not resolved_op.strip():
-        raise ValueError("operation_id must be a non-empty string")
-    intent["operation_id"] = resolved_op
-    return intent
-
-
-def encode_pairing_approval_intent(
-    pairing: dict[str, Any],
-    *,
-    code: str | None = None,
-    operation_id: str | None = None,
-) -> str:
-    """Encode the exact 4-field stdin JSON intent accepted by `auth approve`."""
-    intent = build_pairing_approval_intent(
-        pairing, code=code, operation_id=operation_id
-    )
-    return json.dumps(intent, separators=(",", ":"), ensure_ascii=False)
-
-
 def allocate_ephemeral_port() -> int:
     """Allocate an available localhost TCP port for foreground `daemon run`."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
@@ -402,7 +365,7 @@ def run_isolated_daemon_smoke(
     timeout: float = 30.0,
     env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Run an isolated SSH-safe foreground daemon + headless pairing + draft smoke."""
+    """Run an isolated SSH-safe foreground daemon + local-control auth connect + draft smoke."""
     if not haeryong_bin.is_file() or haeryong_bin.is_symlink():
         raise ValueError(
             f"regular non-symlink haeryong binary required: {haeryong_bin}"
@@ -497,69 +460,51 @@ def run_isolated_daemon_smoke(
         if not ready:
             raise RuntimeError("foreground haeryong daemon did not report ready")
 
+        def _redact_connect_summary(payload: object) -> object:
+            if not isinstance(payload, dict):
+                return type(payload).__name__
+            connected = payload.get("connected")
+            return {
+                "keys": sorted(str(k) for k in payload),
+                "connected": (
+                    connected
+                    if isinstance(connected, bool)
+                    else type(connected).__name__
+                ),
+                "has_token": "token" in payload,
+            }
+
         connect1 = invoke(["auth", "connect", *client_args, "--json"], cwd=work_dir)
         if (
             not isinstance(connect1, dict)
-            or connect1.get("connected") is not False
-            or connect1.get("state") != "pending"
-            or not isinstance(connect1.get("pairing_id"), str)
-            or not connect1["pairing_id"].strip()
-            or not isinstance(connect1.get("code"), str)
-            or not connect1["code"].strip()
+            or connect1.get("connected") is not True
+            or "token" in connect1
+            or not isinstance(connect1.get("session_id"), str)
+            or not connect1["session_id"].strip()
+            or not isinstance(connect1.get("library_id"), str)
+            or not connect1["library_id"].strip()
+            or not isinstance(connect1.get("principal_id"), str)
+            or not connect1["principal_id"].strip()
+            or not isinstance(connect1.get("endpoint"), str)
+            or not connect1["endpoint"].strip()
         ):
             raise RuntimeError(
-                f"initial haeryong auth connect did not return pending pairing: {connect1!r}"
+                "haeryong auth connect did not establish local owner session: "
+                f"{_redact_connect_summary(connect1)}"
             )
-        pairing_id = connect1["pairing_id"].strip()
-        pairing_code = connect1["code"].strip()
+        session_id = connect1["session_id"].strip()
 
-        pairings_data = invoke(
-            ["auth", "pairings", *profile_data_args, "--json"],
-            cwd=work_dir,
+        connect2 = invoke(
+            ["auth", "connect", "--no-input", *client_args, "--json"], cwd=work_dir
         )
-        rows = (
-            pairings_data
-            if isinstance(pairings_data, list)
-            else pairings_data.get("pairings", [])
-            if isinstance(pairings_data, dict)
-            and isinstance(pairings_data.get("pairings"), list)
-            else pairings_data.get("items", [])
-            if isinstance(pairings_data, dict)
-            and isinstance(pairings_data.get("items"), list)
-            else []
-        )
-        pairing_row: dict[str, Any] | None = None
-        for row in rows:
-            if isinstance(row, dict) and row.get("pairing_id") == pairing_id:
-                pairing_row = row
-                break
-        if pairing_row is None:
+        if (
+            not isinstance(connect2, dict)
+            or connect2.get("connected") is not True
+            or "token" in connect2
+        ):
             raise RuntimeError(
-                f"pending pairing {pairing_id!r} not observed in haeryong auth pairings"
-            )
-
-        intent_json = encode_pairing_approval_intent(
-            {
-                "origin": pairing_row.get("origin") or connect1.get("origin"),
-                "etag": pairing_row.get("etag") or connect1.get("etag"),
-            },
-            code=pairing_code,
-        )
-        invoke(
-            [
-                "auth",
-                "approve",
-                pairing_id,
-                *profile_data_args,
-                "--json",
-            ],
-            cwd=work_dir,
-            stdin_text=intent_json,
-        )
-        connect2 = invoke(["auth", "connect", *client_args, "--json"], cwd=work_dir)
-        if not isinstance(connect2, dict) or connect2.get("connected") is not True:
-            raise RuntimeError(
-                f"second haeryong auth connect did not complete pairing: {connect2!r}"
+                "haeryong auth connect --no-input did not reuse saved credential: "
+                f"{_redact_connect_summary(connect2)}"
             )
 
         status_data = invoke(["status", *client_args, "--json"], cwd=repo_dir)
@@ -718,7 +663,7 @@ def run_isolated_daemon_smoke(
         "profile": profile_name,
         "port": selected_port,
         "project_id": project_id,
-        "pairing_id": pairing_id,
+        "session_id": session_id,
         "ai_enabled": ai_enabled,
         "provider_reason": provider_reason,
         "features": features,

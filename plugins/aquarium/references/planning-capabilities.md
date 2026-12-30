@@ -65,7 +65,7 @@ Never proactively propose, auto-trigger, or weaken explicit-only authorization b
 
 - **`$use-sanho`:** Explicit user authorization only for Sanho-managed commits or pushes.
 - **`$use-dolgorae`:** Deferred (`TASK-096`/`TASK-097`); explicit user authorization only.
-- **Haeryong (`$use-haeryong`) and `$stack-diagram`:** Explicitly excluded from Track 2 proactive proposals and intentionally deferred until the next Haeryong release is adopted in Aquarium. [haeryong-integration.md](haeryong-integration.md) and its closed `8-skill` explicit-only allowlist remain untouched.
+- **Haeryong (`$use-haeryong`) and `$stack-diagram`:** Explicitly excluded from Track 2 proactive proposals. [haeryong-integration.md](haeryong-integration.md) stays unchanged in its closed `8-skill` explicit-only allowlist.
 - **Sorage `Project Memo` (`memo_*`):** Explicit user-directed local notes and same-Project reminders only.
 - **Class 1 and Class 2 `disable-model-invocation: true` suppression ([skill-invocation-gating.md](skill-invocation-gating.md)):** Proactive planning guidance never weakens Class 1/2 suppression or auto-invokes gated skills across any host (explicitly honoring the ZCode `0.18.0` caveat above).
 

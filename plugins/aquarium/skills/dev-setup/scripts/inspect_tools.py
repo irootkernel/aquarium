@@ -92,6 +92,7 @@ ZCODE_MCP_STRIPPED_OR_INVALID_KEYS = frozenset(
 )
 DOLGORAE_MINIMUM_VERSION = (0, 2, 1)
 DOLGORAE_API_VERSION = "v2"
+HAERYONG_MINIMUM_VERSION = (0, 1, 1)
 MULGAE_MINIMUM_VERSION = (0, 1, 29)
 MULGAE_NATIVE_CONTRACT: dict[str, Any] = {
     "minimum_command_schema": 27,
@@ -1178,10 +1179,15 @@ def supported_haepari_version(version: str | None) -> bool:
 
 
 def supported_haeryong_version(version: str | None) -> bool:
-    if not version:
+    if not isinstance(version, str) or not version:
         return False
-    match = re.fullmatch(rf"v?0\.1\.({CANONICAL_NUMERIC_COMPONENT})", version)
-    return bool(match and int(match.group(1)) >= 0)
+    major, minor, patch = HAERYONG_MINIMUM_VERSION
+    match = re.fullmatch(
+        rf"v?{major}\.{minor}\.({CANONICAL_NUMERIC_COMPONENT})", version
+    )
+    return bool(
+        match and canonical_numeric_components_at_least((match.group(1),), (patch,))
+    )
 
 
 def parse_haeryong_envelope(

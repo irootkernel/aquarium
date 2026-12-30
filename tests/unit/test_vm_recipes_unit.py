@@ -5391,7 +5391,7 @@ def test_selected_host_manual_qualification(
         == context.inputs["host_artifact_tree_sha256"][host]
     )
     if suite == haeryong.SUITE:
-        assert candidate_doc["haeryong_payload"]["haeryong_version"] == "v0.1.0"
+        assert candidate_doc["haeryong_payload"]["haeryong_version"] == "v0.1.1"
     for case_id, checks in manifest["cases"].items():
         emit_original(case_id, checks, case=case_id)
         assert recipe_mod.run(context, "capture", case_id) == 0

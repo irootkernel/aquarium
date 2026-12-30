@@ -1119,7 +1119,7 @@ def seal_mulgae(source, skill, bundle, baseline_sha, candidate_profile):
 def seal_haeryong_adoption(
     source: Path, bundle: Path
 ) -> tuple[list[str], dict[str, Any]]:
-    """Seal verified Haeryong v0.1.0 + stack-diagram v0.8.0 inputs with TOCTOU checks."""
+    """Seal verified Haeryong v0.1.1 + stack-diagram v0.8.0 inputs with TOCTOU checks."""
     if not source.is_absolute() or source.resolve() != source or not source.is_dir():
         raise BundleError(
             "Haeryong adoption input must be a physical absolute directory"

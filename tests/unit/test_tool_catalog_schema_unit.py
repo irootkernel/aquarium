@@ -258,7 +258,7 @@ def _catalog_fixture() -> dict:
         ),
         "haeryong": _tool(
             "haeryong",
-            minimum="0.1.0",
+            minimum="0.1.1",
             upper_bound_exclusive="0.2.0",
             home_env="HAERYONG_HOME",
             home_subpath="haeryong",

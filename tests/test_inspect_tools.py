@@ -8894,9 +8894,9 @@ raise SystemExit(2)
     def haeryong_version_response(
         self,
         *,
-        binary: str = "0.1.0",
+        binary: str = "0.1.1",
         target: str = "darwin/arm64",
-        skill: str = "1.2.0",
+        skill: str = "1.4.1",
         skill_sha256: str | None = None,
     ) -> dict[str, object]:
         return {
@@ -9039,9 +9039,9 @@ raise SystemExit(2)
             log_path=log_path,
         )
         self.assertEqual(tool["status"], "installed")
-        self.assertEqual(tool["version"], "0.1.0")
+        self.assertEqual(tool["version"], "0.1.1")
         self.assertTrue(tool["version_supported"])
-        self.assertEqual(tool["reported_skill_version"], "1.2.0")
+        self.assertEqual(tool["reported_skill_version"], "1.4.1")
         self.assertEqual(tool["reported_skill_sha256"], "a" * 64)
         self.assertEqual(tool["profile"], "work")
         self.assertEqual(tool["service"]["status"], "running")
@@ -9196,23 +9196,52 @@ raise SystemExit(2)
         self.assertEqual(missing_skill["global_skill_readiness"], "degraded")
         self.assertEqual(missing_skill["readiness_status"], "degraded")
 
-        # Unsupported version (0.2.0) skips dependent probes without executing them.
-        log_path = self.base / "haeryong-unsupported.log"
-        unsupported = self.run_haeryong_inspection(
-            {"version --json": self.haeryong_version_response(binary="0.2.0")},
-            log_path=log_path,
-        )
-        self.assertEqual(unsupported["status"], "degraded")
-        self.assertFalse(unsupported["version_supported"])
-        self.assertEqual(unsupported["readiness_status"], "unsupported_version")
-        self.assertEqual(unsupported["service"]["status"], "unsupported_version")
-        self.assertEqual(unsupported["daemon_status"]["status"], "unsupported_version")
-        self.assertEqual(unsupported["projects"]["status"], "unsupported_version")
-        self.assertEqual(unsupported["sources"]["status"], "unsupported_version")
-        self.assertEqual(
-            log_path.read_text(encoding="utf-8").splitlines(),
-            ["version --json"],
-        )
+        # Floor boundary checks: v0.1.1+ within 0.1.x accepted; <= v0.1.0, 0.2.0+, prereleases, +build, leading zeros rejected.
+        for accepted in ("0.1.1", "v0.1.1", "0.1.2", "0.1." + "9" * 5000):
+            with self.subTest(haeryong_accepted=accepted[:16]):
+                self.assertTrue(inspect_tools.supported_haeryong_version(accepted))
+        for rejected in (
+            None,
+            "",
+            "0.1.0",
+            "v0.1.0",
+            "0.0.9",
+            "0.2.0",
+            "1.0.0",
+            "0.1.1-rc.1",
+            "0.1.1+build",
+            "0.1.01",
+        ):
+            with self.subTest(haeryong_rejected=rejected):
+                self.assertFalse(inspect_tools.supported_haeryong_version(rejected))
+
+        # Unsupported versions (0.1.0 and 0.2.0) skip dependent probes without executing them.
+        for bad_ver in ("0.1.0", "0.2.0"):
+            with self.subTest(unsupported_version=bad_ver):
+                log_path = self.base / f"haeryong-unsupported-{bad_ver}.log"
+                unsupported = self.run_haeryong_inspection(
+                    {"version --json": self.haeryong_version_response(binary=bad_ver)},
+                    log_path=log_path,
+                )
+                self.assertEqual(unsupported["status"], "degraded")
+                self.assertFalse(unsupported["version_supported"])
+                self.assertEqual(unsupported["readiness_status"], "unsupported_version")
+                self.assertEqual(
+                    unsupported["service"]["status"], "unsupported_version"
+                )
+                self.assertEqual(
+                    unsupported["daemon_status"]["status"], "unsupported_version"
+                )
+                self.assertEqual(
+                    unsupported["projects"]["status"], "unsupported_version"
+                )
+                self.assertEqual(
+                    unsupported["sources"]["status"], "unsupported_version"
+                )
+                self.assertEqual(
+                    log_path.read_text(encoding="utf-8").splitlines(),
+                    ["version --json"],
+                )
 
         # Connected projects/sources invalid responses and Haeryong error envelopes.
         repo_path = str(self.repository.resolve())

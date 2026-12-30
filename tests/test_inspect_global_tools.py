@@ -4019,7 +4019,7 @@ def test_haeryong_envelope_parsing_pairing_service_and_size_diagnostics(
     skill_dir.mkdir(parents=True)
     skill_content = (
         "---\nname: use-haeryong\ndescription: Operate Haeryong safely.\n---\n"
-        + ("body line\n" * 2000)
+        + ("body line\n" * 2460)
     )
     (skill_dir / "SKILL.md").write_text(skill_content, encoding="utf-8")
     expected_sha = hashlib.sha256(skill_content.encode("utf-8")).hexdigest()
@@ -4033,21 +4033,32 @@ if sys.argv[1:3] == ["version", "--json"]:
     if mode == "ok":
         print(json.dumps({{
             "data": {{
-                "binary": "0.1.0",
+                "binary": "0.1.1",
                 "target": "darwin/arm64",
-                "skill": "1.2.0",
+                "skill": "1.4.1",
                 "skill_sha256": "{expected_sha}",
             }},
             "error": None,
             "request_id": "req-v1",
             "warnings": [],
         }}))
-    elif mode == "mismatch":
+    elif mode == "unsupported_v010":
         print(json.dumps({{
             "data": {{
                 "binary": "0.1.0",
                 "target": "darwin/arm64",
-                "skill": "1.4.0",
+                "skill": "1.2.0",
+                "skill_sha256": "{expected_sha}",
+            }},
+            "error": None,
+            "request_id": "req-v010",
+        }}))
+    elif mode == "mismatch":
+        print(json.dumps({{
+            "data": {{
+                "binary": "0.1.1",
+                "target": "darwin/arm64",
+                "skill": "1.4.1",
                 "skill_sha256": "{"a" * 64}",
             }},
             "error": None,
@@ -4055,7 +4066,7 @@ if sys.argv[1:3] == ["version", "--json"]:
         }}))
     elif mode == "bad_target":
         print(json.dumps({{
-            "data": {{"binary": "0.1.0", "target": "linux/amd64"}},
+            "data": {{"binary": "0.1.1", "target": "linux/amd64"}},
             "error": None,
             "request_id": "req-bad-target",
         }}))
@@ -4092,9 +4103,9 @@ sys.exit(2)
     )
     haeryong = ok_payload["tools"]["haeryong"]
     assert haeryong["status"] == "installed"
-    assert haeryong["cli"]["version"] == "0.1.0"
+    assert haeryong["cli"]["version"] == "0.1.1"
     assert haeryong["cli"]["version_supported"] is True
-    assert haeryong["reported_skill_version"] == "1.2.0"
+    assert haeryong["reported_skill_version"] == "1.4.1"
     assert haeryong["reported_skill_sha256"] == expected_sha
     assert haeryong["paired_skill"]["status"] == "configured"
     assert haeryong["skill_pairing"]["status"] == "matched"
@@ -4103,10 +4114,21 @@ sys.exit(2)
     assert haeryong["service"]["running"] is False
     assert haeryong["skill_size_diagnostics"]["advisory_only"] is True
     assert haeryong["skill_size_diagnostics"]["approaching_24000_bytes"] is True
+    assert haeryong["skill_size_diagnostics"]["exceeds_24000_bytes"] is True
     assert (
         haeryong["skill_size_diagnostics"]["zcode_metadata_budget_20000_chars"]
         == 20_000
     )
+
+    monkeypatch.setenv("FAKE_HAERYONG_MODE", "unsupported_v010")
+    v010_payload = inspect_global_tools.inspect_global(
+        str(tmp_path), 5.0, components=("haeryong",), host="agy"
+    )
+    v010 = v010_payload["tools"]["haeryong"]
+    assert v010["status"] == "degraded"
+    assert v010["cli"]["version"] == "0.1.0"
+    assert v010["cli"]["version_supported"] is False
+    assert v010["service"]["status"] == "unsupported_version"
 
     monkeypatch.setenv("FAKE_HAERYONG_MODE", "mismatch")
     mismatch_payload = inspect_global_tools.inspect_global(
@@ -4499,7 +4521,7 @@ def test_haeryong_service_status_and_pairing_edge_branches() -> None:
         "identity_stable": True,
         "arm64_macho": True,
         "version_supported": True,
-        "reported_skill_version": "1.2.0",
+        "reported_skill_version": "1.4.1",
         "reported_skill_sha256": "b" * 64,
     }
 

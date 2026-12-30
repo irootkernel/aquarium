@@ -1,9 +1,9 @@
-"""Offline envelope-faithful unit/integration tests for Haeryong and stack-diagram.
+"""Offline envelope-faithful unit/integration tests for Haeryong v0.1.1 and stack-diagram.
 
 These tests use synthetic fake binaries and archives emitting Haeryong's closed
-`{"data": ..., "error": null, "request_id": "..."}` JSON envelope. Synthetic
-`v0.1.1+` checks (`companion_skills`, `features.context_refs`) verify additive
-pass-through parsing only and do NOT establish live `v0.1.1+` qualification.
+`{"data": ..., "error": null, "request_id": "..."}` JSON envelope. They verify
+Aquarium's offline floor/archive/pairing/smoke contracts and do NOT establish
+live UTM macOS VM `haeryong-adoption` qualification for `v0.1.1`.
 """
 
 from __future__ import annotations
@@ -57,14 +57,17 @@ def _build_synthetic_haeryong_archive(
     tamper_inner_sums: bool = False,
     add_symlink: bool = False,
 ) -> tuple[Path, Path, dict[str, str]]:
-    """Build a synthetic `haeryong-0.1.0-darwin-arm64.tar.gz` + outer `SHA256SUMS`."""
+    """Build a synthetic `haeryong-0.1.1-darwin-arm64.tar.gz` + outer `SHA256SUMS`."""
     compat = (
         compat_doc
         if compat_doc is not None
         else {
             "schema": "haeryong-macos-distribution/v1",
-            "version": "0.1.0",
+            "version": "0.1.1",
             "target": "darwin/arm64",
+            "companion_skills": [
+                {"name": "stack-diagram", "repository": "caru-ini/stack-diagram"}
+            ],
         }
     )
     compat_bytes = (json.dumps(compat, indent=2, sort_keys=True) + "\n").encode("utf-8")
@@ -82,7 +85,7 @@ def _build_synthetic_haeryong_archive(
     inner_sums_bytes = "".join(inner_lines).encode("utf-8")
     inner_files["SHA256SUMS"] = inner_sums_bytes
 
-    archive_name = "haeryong-0.1.0-darwin-arm64.tar.gz"
+    archive_name = "haeryong-0.1.1-darwin-arm64.tar.gz"
     archive_path = dest_dir / archive_name
     prefix = f"{top_prefix.rstrip('/')}/" if top_prefix else ""
     with tarfile.open(archive_path, "w:gz") as tar:
@@ -117,8 +120,8 @@ def _write_fake_haeryong_cli(
     target: Path,
     *,
     skill_sha256: str,
-    skill_version: str = "1.2.0",
-    binary_version: str = "0.1.0",
+    skill_version: str = "1.4.1",
+    binary_version: str = "0.1.1",
     features: dict[str, bool] | None = None,
     warnings: list[str] | None = None,
 ) -> None:
@@ -142,17 +145,17 @@ if argv == ["version", "--json"]:
     reported_sha = "f" * 64 if mode == "mismatch" else {skill_sha256!r}
     emit({{
         "binary": {binary_version!r},
-        "source_revision": "4677c3e0c2fd5e5e45fdebc3a962a76292f1ff25",
+        "source_revision": "15f1b43f994461642510cede081d429964d538d1",
         "target": "darwin/arm64",
-        "go": "go1.24.0",
-        "local_control_api": "v1",
-        "product_api": "v1",
-        "package": "headless",
-        "sqlite_schema_revision": "1",
+        "go": "go1.27.1",
+        "local_control_api": "local-control-v1",
+        "product_api": "1.0",
+        "package": "1.0",
+        "sqlite_schema_revision": "36",
         "skill": {skill_version!r},
         "skill_sha256": reported_sha,
-        "codex_version": "",
-        "codex_darwin_arm64_sha256": "",
+        "codex_version": "0.164.0",
+        "codex_darwin_arm64_sha256": "d8990e3ee7acfbc26f91265b12a1a83f0fee40d0e0f8f1f40a37d4ec21f499cf",
     }})
 
 if argv[:2] == ["service", "status"] and "--json" in argv:
@@ -177,10 +180,10 @@ emit(None, {{"code": "UNSUPPORTED_COMMAND", "message": " ".join(argv)}}, code=2)
     target.chmod(0o755)
 
 
-def test_v010_archive_double_checksum_compatibility_and_skill_pairing_match_and_mismatch(
+def test_v011_archive_double_checksum_compatibility_and_skill_pairing_match_and_mismatch(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Verify v0.1.0 double-SHA256SUMS, compatibility.json, and data.skill_sha256 match/mismatch."""
+    """Verify v0.1.1 double-SHA256SUMS, compatibility.json, and data.skill_sha256 match/mismatch."""
     recipe = _load("haeryong_adoption_unit_recipe", HAERYONG_RECIPE_PATH)
     inspect_tools = _load("inspect_tools_haeryong_unit", INSPECT_TOOLS_PATH)
     inspect_global = _load("inspect_global_haeryong_unit", INSPECT_GLOBAL_PATH)
@@ -200,7 +203,7 @@ def test_v010_archive_double_checksum_compatibility_and_skill_pairing_match_and_
         stage,
         binary_bytes=binary_bytes,
         skill_bytes=skill_bytes,
-        top_prefix="haeryong-0.1.0-darwin-arm64",
+        top_prefix="haeryong-0.1.1-darwin-arm64",
     )
 
     extracted = tmp_path / "extracted"
@@ -213,7 +216,9 @@ def test_v010_archive_double_checksum_compatibility_and_skill_pairing_match_and_
         expected_skill_sha256=hashes["skill_sha256"],
     )
     assert verified["compatibility_schema"] == "haeryong-macos-distribution/v1"
-    assert verified["companion_skills"] is None
+    assert verified["companion_skills"] == [
+        {"name": "stack-diagram", "repository": "caru-ini/stack-diagram"}
+    ]
     assert verified["binary_sha256"] == hashes["binary_sha256"]
     assert verified["skill_sha256"] == hashes["skill_sha256"]
     assert (extracted / "haeryong").is_file()
@@ -285,7 +290,7 @@ def test_v010_archive_double_checksum_compatibility_and_skill_pairing_match_and_
     )
     hr = matched["tools"]["haeryong"]
     assert hr["status"] == "installed"
-    assert hr["cli"]["version"] == "0.1.0"
+    assert hr["cli"]["version"] == "0.1.1"
     assert hr["skill_pairing"]["status"] == "matched"
     assert hr["skill_pairing"]["matches"] is True
     assert hr["skill_pairing"]["observed_skill_sha256"] == skill_sha
@@ -293,7 +298,7 @@ def test_v010_archive_double_checksum_compatibility_and_skill_pairing_match_and_
 
     version_probe = inspect_versions.local_cli("haeryong")
     assert version_probe["status"] == "observed"
-    assert version_probe["version"] == "0.1.0"
+    assert version_probe["version"] == "0.1.1"
 
     # Mismatched `data.skill_sha256` must diagnose independently without mutating SKILL.md.
     monkeypatch.setenv("FAKE_HAERYONG_MODE", "mismatch")
@@ -306,15 +311,15 @@ def test_v010_archive_double_checksum_compatibility_and_skill_pairing_match_and_
     assert (skill_dir / "SKILL.md").read_bytes() == skill_bytes
 
 
-def test_synthetic_v011_plus_additive_companion_skills_and_context_refs_unit_only(
+def test_v011_companion_skills_context_refs_and_v010_rejection_unit_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Synthetic unit check for v0.1.1+ additive fields (NOT live v0.1.1+ qualification)."""
+    """Unit check for v0.1.1 companion_skills, context_refs, warnings, and v0.1.0 rejection."""
     recipe = _load("haeryong_adoption_v011_syn", HAERYONG_RECIPE_PATH)
     inspect_tools = _load("inspect_tools_v011_syn", INSPECT_TOOLS_PATH)
 
-    # Synthetic v0.1.1+ compatibility.json with additive `companion_skills`.
-    synthetic_compat = {
+    # v0.1.1 compatibility.json with `companion_skills`.
+    compat_doc = {
         "schema": "haeryong-macos-distribution/v1",
         "version": "0.1.1",
         "target": "darwin/arm64",
@@ -322,15 +327,13 @@ def test_synthetic_v011_plus_additive_companion_skills_and_context_refs_unit_onl
             {"name": "stack-diagram", "repository": "caru-ini/stack-diagram"}
         ],
     }
-    parsed = recipe.parse_compatibility_document(
-        json.dumps(synthetic_compat).encode("utf-8")
-    )
+    parsed = recipe.parse_compatibility_document(json.dumps(compat_doc).encode("utf-8"))
     assert parsed["schema"] == "haeryong-macos-distribution/v1"
     assert parsed["companion_skills"] == [
         {"name": "stack-diagram", "repository": "caru-ini/stack-diagram"}
     ]
 
-    # Synthetic v0.1.1+ `status --json` advertising `features.context_refs: true` + `warnings`.
+    # v0.1.1 `status --json` advertising `features.context_refs: true` + `warnings`.
     home = tmp_path / "home"
     bin_dir = home / ".local/bin"
     skill_dir = home / ".agents/skills/use-haeryong"
@@ -338,13 +341,13 @@ def test_synthetic_v011_plus_additive_companion_skills_and_context_refs_unit_onl
     bin_dir.mkdir(parents=True)
     skill_dir.mkdir(parents=True)
     repo.mkdir()
-    syn_skill_bytes = b"---\nname: use-haeryong\ndescription: Synthetic v0.1.1+.\n---\n"
-    (skill_dir / "SKILL.md").write_bytes(syn_skill_bytes)
+    skill_bytes = b"---\nname: use-haeryong\ndescription: Synthetic v0.1.1.\n---\n"
+    (skill_dir / "SKILL.md").write_bytes(skill_bytes)
     fake_bin = bin_dir / "haeryong"
     _write_fake_haeryong_cli(
         fake_bin,
-        skill_sha256=hashlib.sha256(syn_skill_bytes).hexdigest(),
-        skill_version="1.4.0",
+        skill_sha256=hashlib.sha256(skill_bytes).hexdigest(),
+        skill_version="1.4.1",
         binary_version="0.1.1",
         features={"drafts": True, "context_refs": True},
         warnings=["synthetic-unit-only"],
@@ -368,6 +371,18 @@ def test_synthetic_v011_plus_additive_companion_skills_and_context_refs_unit_onl
         "drafts": True,
         "context_refs": True,
     }
+
+    # Older v0.1.0 binary must fail closed as unsupported_version / degraded.
+    _write_fake_haeryong_cli(
+        fake_bin,
+        skill_sha256=hashlib.sha256(skill_bytes).hexdigest(),
+        skill_version="1.2.0",
+        binary_version="0.1.0",
+    )
+    old_result = inspect_tools.inspect_haeryong(repo, 5.0, profile="synthetic")
+    assert old_result["status"] == "degraded"
+    assert old_result["version_supported"] is False
+    assert old_result["readiness_status"] == "unsupported_version"
 
 
 def test_stack_diagram_v080_19_file_tree_and_missing_python_playwright_diagnostics(
@@ -570,39 +585,18 @@ def test_sibling_dot_dir_shadowing_for_use_haeryong_and_stack_diagram(
     assert {"use-haeryong", "stack-diagram"} <= colliding_names
 
 
-def test_pairing_approval_intent_and_isolated_daemon_smoke_with_fake_cli(
+def test_v011_local_auth_connect_and_isolated_daemon_smoke_with_fake_cli(
     tmp_path: Path,
 ) -> None:
-    """Verify exact 4-field stdin JSON intent and SSH-safe foreground daemon smoke."""
+    """Verify v0.1.1 HMAC loopback auth connect (+ --no-input reuse) and SSH-safe daemon smoke."""
     recipe = _load("haeryong_adoption_smoke_unit", HAERYONG_RECIPE_PATH)
+    assert not hasattr(recipe, "build_pairing_approval_intent")
+    assert not hasattr(recipe, "encode_pairing_approval_intent")
 
-    encoded = recipe.encode_pairing_approval_intent(
-        {
-            "id": "pair-1",
-            "code": "123456",
-            "origin": "http://127.0.0.1:19270",
-            "etag": '"pair-etag-1"',
-            "extra_ignored": "nope",
-        },
-        operation_id="op-0001",
-    )
-    parsed = json.loads(encoded)
-    assert parsed == {
-        "code": "123456",
-        "origin": "http://127.0.0.1:19270",
-        "etag": '"pair-etag-1"',
-        "operation_id": "op-0001",
-    }
-    with pytest.raises(ValueError, match="etag"):
-        recipe.build_pairing_approval_intent(
-            {"code": "1", "origin": "http://127.0.0.1:1"}
-        )
-
-    # Fake stateful Haeryong v0.1.0 binary exercising exact v0.1.0 CLI flags/envelopes:
+    # Fake stateful Haeryong v0.1.1 binary exercising exact v0.1.1 CLI flags/envelopes:
     # init (no --port, mode 0700 data/client dirs) -> daemon run (--data-dir, --port)
-    # -> service status (service.Identity) -> synchronous auth connect (pending, pairing_id+code)
-    # -> auth pairings (pairing_id, no code) -> auth approve (exact 4-field stdin)
-    # -> second auth connect (connected: true) -> status (provider + scheduler)
+    # -> service status (service.Identity) -> auth connect (connected: true, session_id, no raw token)
+    # -> auth connect --no-input (reuses remembered credential) -> status (provider + scheduler)
     # -> projects register -> authoring open (--project only)
     # -> authoring submit (draft.draft_id) -> drafts list (draft_id) -> authoring release.
     state_dir = tmp_path / "fake-state"
@@ -654,47 +648,28 @@ if argv[:2] == ["service", "status"]:
 if argv[:2] == ["auth", "connect"]:
     assert "--data-dir" in argv
     assert "--client-dir" in argv
-    if (state / "approved.json").exists():
-        emit({{
-            "connected": True,
+    if "--no-input" in argv:
+        assert (state / "connected.json").exists(), "auth connect --no-input called before connect"
+        payload = {{
+            "connected": False if fault == "REUSE_FALSE" else True,
             "library_id": "lib-1",
             "principal_id": "prin-1",
-            "session_id": "sess-1",
             "endpoint": "http://127.0.0.1:19270",
-        }})
-    (state / "pairing.json").write_text(json.dumps({{
-        "pairing_id": "pair-smoke-1",
-        "origin": "http://127.0.0.1:19270",
-        "etag": "\\"pair-etag\\"",
-    }}))
-    emit({{
-        "connected": False,
-        "state": "pending",
-        "pairing_id": "pair-smoke-1",
-        "code": "654321",
-        "origin": "http://127.0.0.1:19270",
-        "etag": "\\"pair-etag\\"",
-        "expires_at": "2026-12-07T00:00:00Z",
-    }})
-
-if argv[:2] == ["auth", "pairings"]:
-    assert "--data-dir" in argv
-    assert "--client-dir" not in argv
-    pfile = state / "pairing.json"
-    rows = [json.loads(pfile.read_text())] if pfile.exists() else []
-    assert all("code" not in r and "pairing_id" in r for r in rows)
-    emit(rows)
-
-if argv[:2] == ["auth", "approve"]:
-    assert "--data-dir" in argv
-    assert "--client-dir" not in argv
-    assert argv[2] == "pair-smoke-1"
-    body = json.loads(sys.stdin.read())
-    assert set(body) == {{"code", "origin", "etag", "operation_id"}}
-    assert body["code"] == "654321"
-    assert all(isinstance(v, str) and v for v in body.values())
-    (state / "approved.json").write_text(json.dumps(body))
-    emit({{"approved": True, "pairing_id": argv[2]}})
+        }}
+        if fault == "REUSE_TOKEN_LEAK":
+            payload["token"] = "raw-secret"
+        emit(payload)
+    payload = {{
+        "connected": False if fault == "CONNECT_FALSE" else True,
+        "library_id": "lib-1",
+        "principal_id": "prin-1",
+        "session_id": "sess-smoke-1",
+        "endpoint": "http://127.0.0.1:19270",
+    }}
+    if fault == "TOKEN_LEAK":
+        payload["token"] = "raw-secret"
+    (state / "connected.json").write_text(json.dumps(payload))
+    emit(payload)
 
 if argv[:1] == ["status"]:
     assert "--data-dir" in argv
@@ -765,7 +740,7 @@ emit(None, {{"code": "UNKNOWN", "message": " ".join(argv)}}, code=2)
     repo.mkdir()
     summary = recipe.run_isolated_daemon_smoke(fake_bin, work, repo, timeout=15.0)
     assert summary["project_id"] == "proj-smoke-1"
-    assert summary["pairing_id"] == "pair-smoke-1"
+    assert summary["session_id"] == "sess-smoke-1"
     assert summary["ai_enabled"] is False
     assert summary["provider_reason"] == "ai_disabled"
     assert summary["features"] is None
@@ -778,8 +753,32 @@ emit(None, {{"code": "UNKNOWN", "message": " ".join(argv)}}, code=2)
     assert (work / "daemon.log").is_file()
     assert not (state_dir / "running").exists()
 
-    # Negative controls for #2/#6/F4: missing provider, missing scheduler, missing reason, drafts=false, missing draft_id, unlisted draft.
+    # Negative controls: auth connect failure/leak, reuse failure/leak, missing provider/scheduler/reason, drafts=false, missing draft_id, unlisted draft.
     for fault_name, env_flag, exc_type, match_pattern in (
+        (
+            "connect-false",
+            "CONNECT_FALSE",
+            RuntimeError,
+            "did not establish local owner session",
+        ),
+        (
+            "token-leak",
+            "TOKEN_LEAK",
+            RuntimeError,
+            "did not establish local owner session",
+        ),
+        (
+            "reuse-false",
+            "REUSE_FALSE",
+            RuntimeError,
+            "did not reuse saved credential",
+        ),
+        (
+            "reuse-token-leak",
+            "REUSE_TOKEN_LEAK",
+            RuntimeError,
+            "did not reuse saved credential",
+        ),
         ("missing-provider", "MISSING_PROVIDER", TypeError, "status.provider"),
         ("missing-scheduler", "MISSING_SCHEDULER", TypeError, "status.scheduler"),
         (
@@ -808,7 +807,7 @@ emit(None, {{"code": "UNKNOWN", "message": " ".join(argv)}}, code=2)
         )
         fault_bin.chmod(0o755)
         fault_work = tmp_path / f"work-{fault_name}"
-        with pytest.raises(exc_type, match=match_pattern):
+        with pytest.raises(exc_type, match=match_pattern) as exc_info:
             recipe.run_isolated_daemon_smoke(
                 fault_bin,
                 fault_work,
@@ -816,4 +815,6 @@ emit(None, {{"code": "UNKNOWN", "message": " ".join(argv)}}, code=2)
                 timeout=15.0,
                 env={**os.environ, "FAULT": env_flag},
             )
+        if env_flag in {"TOKEN_LEAK", "REUSE_TOKEN_LEAK"}:
+            assert "raw-secret" not in str(exc_info.value)
         assert not (fault_state / "running").exists()

@@ -1640,7 +1640,7 @@ def test_task262_haeryong_adoption_registry_and_sealing(tmp_path):
     skill_bytes = b"---\nname: use-haeryong\ndescription: Synthetic.\n---\n"
     binary_bytes = b"#!/bin/sh\necho synthetic\n"
     compat_bytes = (
-        json.dumps({"schema": "haeryong-macos-distribution/v1", "version": "0.1.0"})
+        json.dumps({"schema": "haeryong-macos-distribution/v1", "version": "0.1.1"})
         + "\n"
     ).encode("utf-8")
     inner_files = {

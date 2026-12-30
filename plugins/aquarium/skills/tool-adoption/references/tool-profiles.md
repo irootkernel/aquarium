@@ -17,7 +17,7 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 | `sanho` | `irootkernel/sanho` | Optional | No | `make test-sanho-compat` (`SANHO_BIN`) | — (breaking adoption Dossier must plan installed VM verification) |
 | `dolgorae` | `irootkernel/dolgorae` | Optional | No (upstream optional, not auto-registered) | — | — (breaking adoption Dossier must plan installed VM verification) |
 | `haepari` | `irootkernel/haepari` | Optional | No | — | Haepari host/VM probes (`baseline`, `guard-failure-probe`, `immutability-probe`, `vm-blocked-probe`, etc.) |
-| `haeryong` | `irootkernel/haeryong` | Optional | No | — | `haeryong-adoption` |
+| `haeryong` | `irootkernel/haeryong` | Optional | No (upstream v0.1.1 internal Wiki Manager `haeryong manager-mcp` is opt-in and not auto-registered) | — | `haeryong-adoption` |
 | `herdr-zcode` | `irootkernel/herdr-zcode` | Optional | No | — | `mulgae-adoption` / `herdr-runtimes` |
 
 ## Shared Base Touchpoints (All 9 Tools)
@@ -131,7 +131,7 @@ External upstream tools (`ouroboros`, `herdr`, `stack-diagram`, `humanizer`, `im
 
 ### `haeryong` (`irootkernel/haeryong`)
 
-- **Role & paired skill:** Optional global/repo authoring tool, no MCP (closed 8-skill owner allowlist in [haeryong-integration.md](../../../references/haeryong-integration.md)); paired skill `use-haeryong` (AST symbol: `HAERYONG_SKILL_FILES`).
+- **Role & paired skill:** Optional global/repo authoring tool, no host MCP auto-registration (upstream `v0.1.1` internal Wiki Manager `haeryong manager-mcp` is opt-in and disabled by default; closed 8-skill owner allowlist in [haeryong-integration.md](../../../references/haeryong-integration.md)); paired skill `use-haeryong` (AST symbols: `HAERYONG_MINIMUM_VERSION`, `HAERYONG_SKILL_FILES = ("SKILL.md",)`).
 - **Compat & VM gates:** No standalone `make test-*-compat`; dedicated VM suite `haeryong-adoption`.
 - **Tool-specific touchpoints:**
   - `inspectors`: `plugins/aquarium/tools/aquarium-status/status_contract.py`, `plugins/aquarium/skills/dev-setup-bundle/scripts/normalize_manifest.py`.

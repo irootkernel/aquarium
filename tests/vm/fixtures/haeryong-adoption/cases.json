@@ -4,9 +4,9 @@
     "archive-and-skill-install": [
       "outer-and-inner-sha256sums-verified",
       "compatibility-json-and-arm64-binary-verified",
-      "use-haeryong-v120-installed-and-paired",
+      "use-haeryong-v141-installed-and-paired",
       "stack-diagram-v080-19-files-verified",
-      "claude-19-skill-symlinks-and-not-installed-verified"
+      "claude-21-skill-symlinks-and-not-installed-verified"
     ],
     "global-and-version-inspection": [
       "selected-host-inspection-verified",
@@ -22,7 +22,7 @@
     "headless-daemon-and-pairing": [
       "isolated-profile-data-dir-ephemeral-port-initialized",
       "foreground-daemon-run-started-over-ssh",
-      "auth-connect-pairings-approve-stdin-intent-verified"
+      "auth-connect-local-owner-session-verified"
     ],
     "local-non-ai-drafts-smoke": [
       "native-draft-turn",

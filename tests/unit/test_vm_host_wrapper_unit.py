@@ -3931,7 +3931,7 @@ class HostWrapperTest(unittest.TestCase):
                 if fault == "missing-baseline-key":
                     haeryong_baseline.pop("app_support_haeryong")
                 haeryong_payload = {
-                    "haeryong_version": "v0.1.0",
+                    "haeryong_version": "v0.1.1",
                     "archive_sha256": "a" * 64,
                     "skill_sha256": "b" * 64,
                     "stack_diagram_version": "v0.8.0",
