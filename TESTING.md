@@ -17,7 +17,7 @@ Ruby and Python validation is limited to objective package structure and executa
 - Unit tests: `make test-unit` (Gaori `unit`)
 - Integration tests: `make test-int` (Gaori `int`)
 - End-to-end tests: `make test-e2e` (Gaori `e2e`)
-- Zero-config dirty-worktree-safe deploy compatibility gate (Tier-2): `make test-deploy` (Gaori `deploy`)
+- Host-tool-independent dirty-worktree-safe deploy packaging gate (Tier-2): `make test-deploy` (Gaori `deploy`)
 - Fail-closed native host CLI release verification gate (Tier-3): `make test-release` (Gaori `test-release`)
 - Podway v0.2.20 compatibility in a disposable checkout: `PODWAY_BIN=<absolute-path> make test-podway-compat`
 - Gaori v0.1.20+ through v0.2.x compatibility: `GAORI_BIN=<absolute-physical-path> make test-gaori-compat`
@@ -58,7 +58,7 @@ Native framework pass/fail logs and optional Gaori existing-log extraction remai
 | `test-unit` | Parallel pytest (`-p xdist -n auto --dist worksteal`, `NO_NETWORK_ENV`) tests for isolated installed-plugin resource containment through the Ruby link checker, complete upstream skill inventories, Procedure routing and qualification harnesses, production-status contracts and storage, committed-payload packaging, release-QA evidence and publication helpers, VM host/guest harness helpers (including four waived pre-existing `unittest.TestCase` suites under `AQ-WAIVER-001`), deploy snapshot helpers (`tests/unit/test_run_deploy_compat_unit.py`), pure native `pytest` CodeGraph probe coverage (`tests/unit/test_probe_codegraph_unit.py`, unquarantined and outside `AQ-WAIVER-001`), and the setup, documentation, release-note, review-target, and tool-adoption inspectors/auditors. |
 | `test-int` | Unified parallel pytest (`-p xdist -n auto --dist worksteal`, `NO_NETWORK_ENV`) integration stage covering production-status persistence, concurrency, stored-key removal and inventory-retention scenarios, documentation, global-tool and testing inspectors, manifest normalization, commit gates, VM profile contracts, and the physical `AF_UNIX` / isolated `python3 -I -S -B` CLI boundary suite for `probe_herdr_core.py` (`tests/test_probe_herdr_core_int.py` using `tests/support/repo_config.py::allocate_short_socket_dir()`, `<= 96` UTF-8 bytes), plus the waived pre-existing `unittest.TestCase` tool-inspection suite (`tests/test_inspect_tools.py` under `AQ-WAIVER-001`). |
 | `test-e2e` | Parallel offline Python pytest (`-p xdist -n auto --dist worksteal`, `NO_NETWORK_ENV`) scenarios invoking the shipped production-status, test-setup, release-QA freeze/confirmation, and local release-orchestration fixture CLIs as black boxes against isolated temporary fixtures, plus deterministic four-host plugin package staging/artifact inspection with child-process manifest and hook checks. |
-| `test-deploy` | Zero-config, dirty/staged-worktree-safe outer compatibility gate (`tests/run_deploy_compat.py`). Fail-closed physical resolution of `PODWAY_BIN` (with adjacent `share/podway`), `GAORI_BIN`, and `SANHO_BIN`; materializes a disposable `/private/tmp` snapshot with a `[core]`-only 7-key `.git/config` and runs `verify_podway_compatibility.py`, `verify_gaori_compatibility.py`, and `verify_sanho_compatibility.py` (`0.2.10+`) sequentially (`chmod -R u+w` + delete on pass; preserve path on failure). |
+| `test-deploy` | Host-tool-version-independent, dirty/staged-worktree-safe outer deploy packaging gate (`tests/run_deploy_compat.py`). Materializes a disposable `/private/tmp` snapshot with a `[core]`-only 7-key `.git/config`, verifies reproducible four-host `candidate_artifact.py` staging, `plugin_manifest.py` identity, `payload_tree_sha256` parity, and excluded-path hygiene, and runs `verify_{podway,gaori,sanho}_compatibility.py` only when `PODWAY_BIN`/`GAORI_BIN`/`SANHO_BIN` are explicitly supplied (zero host `PATH`/`~/go/bin`/`~/.local/bin` auto-discovery; host suitability checks belong strictly to user-facing skills `$aquarium:dev-setup`, `$aquarium:dev-setup-global`, and `$aquarium:version`). Cleans up snapshot and staging dirs on pass (`chmod -R u+w`); preserves paths on failure. |
 | `test-release` | Strictly disjoint, fail-closed native host CLI release verification (`tests/verify_release_native_clis.py`). Fails closed if `agy`, `claude`, or `zcode` is missing on `PATH`; builds four-host staged packages from a disposable `/tmp` `main` snapshot via `tests/vm/candidate_artifact.py::build_host` and runs strict `agy`/`claude`/`zcode` validators on both staged packages and the unified source root. |
 
 ### Legacy v0.1.x Quarantine Marker (`@pytest.mark.legacy_v01_adaptive`)
@@ -812,7 +812,7 @@ remains authoritative.
 | `unit` | `make test-unit` | pytest | `pytest` |
 | `int` | `make test-int` | pytest | `pytest` |
 | `e2e` | `make test-e2e` | pytest | `pytest` |
-| `deploy` | `make test-deploy` | Mixed Python and Podway/Gaori/Sanho compatibility output | `generic` |
+| `deploy` | `make test-deploy` | Mixed Python deploy packaging and optional Podway/Gaori/Sanho compatibility output | `generic` |
 | `test-release` | `make test-release` | Mixed Python and native host CLI validation output | `generic` |
 | `test-podway-compat` | `make test-podway-compat` | Mixed Python and Podway runtime output | `generic` |
 | `test-gaori-compat` | `make test-gaori-compat` | Mixed Python and Gaori runtime output | `generic` |
