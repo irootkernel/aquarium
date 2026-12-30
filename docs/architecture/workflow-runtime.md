@@ -82,8 +82,12 @@ drift, or failed `Publication completion`, and otherwise finishing next-cycle
 `Unreleased` commit + push uninterrupted) with zero `~/.local` host overwrite
 ([ADR-0008](../architecture-decision-records/0008-separate-development-and-production-environments.md)).
 Pre-`v0.1.25` Sync Window 1 maintainer sessions read checkout-local
-`skills/{release-handler,tool-adoption,task-commit,task-close}` and
-`references/release-notes.md` directly by path under the `ADR-0008` bridge.
+`skills/{release-handler,task-commit}` and
+`references/release-notes.md` (for `$aquarium:release-handler`) or
+`plugins/aquarium/skills/{tool-adoption,task-handler,task-*,new-feature}/SKILL.md`
+(including `task-commit` and `task-close`), skill-local `references/*.md`, and
+shared `plugins/aquarium/references/*.md` (for `$aquarium:tool-adoption`)
+directly by path under the `ADR-0008` bridge.
 Standalone checks run via `$aquarium:release-handler --manual-e2e [ID|domain|all]`
 (`--qa-only` alias). Legacy `$aquarium:release-qa` and `manage_release_qa.py`
 remain on disk solely for unmigrated `v1` repositories, 34-skill parity, and
@@ -178,7 +182,9 @@ bundled `$aquarium:task-close` `Completed` + 3-question approval +
 acceptance + closeout commit deleting the Dossier at Epic closeout for `EPIC-NNN`
 or inside pre-review `task-document` keeping `EPIC-000` `In Progress` for
 single-Task `EPIC-000`). Pre-`v0.1.25` Sync Window 1 sessions read checkout-local
-`skills/{tool-adoption,task-commit,task-close}` directly under the `ADR-0008`
+`plugins/aquarium/skills/{tool-adoption,task-handler,task-*,new-feature}/SKILL.md`
+(including `task-commit` and `task-close`), skill-local `references/*.md`, and
+shared `plugins/aquarium/references/*.md` directly under the `ADR-0008`
 bridge.
 
 ## In-flow Auto-Dossier Podway v3 composition
